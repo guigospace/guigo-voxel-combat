@@ -19,7 +19,7 @@ Abra `http://localhost:5178/arena/`, escolha arma, magias e adversários. Em `/l
 
 - **Combate:** combos sem recompensa para spam, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
   stamina e mana.
-- **10 armas** e **46 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
+- **10 armas** e **144 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
 - **19 inimigos**, dois deles chefes, em **10 encontros**: bandidos, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
