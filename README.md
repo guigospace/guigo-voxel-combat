@@ -15,12 +15,22 @@ npm run dev
 
 Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e adversários. A tecla `K` abre o painel para ajustar a câmera e a linha em volta dos personagens durante a luta. Em `/lab/` dá para ver cada animação quadro a quadro.
 
+## Usar em um jogo
+
+Instale junto com os outros pacotes. Eles não estão no npm, então instalar só este dá erro:
+
+```powershell
+npm install github:guigospace/guigo-voxel-combat#v0.1.0 github:guigospace/guigo-voxel-character-creator#v0.5.1 github:guigospace/guigo-voxel-creature-creator#v0.2.0 github:guigospace/guigo-voxel-engine#v0.4.1 github:guigospace/guigo-voxel-rig#v0.4.0 three@0.187.0
+```
+
+Para ligar o combate ao seu jogo, siga o [guia de integração](skills/voxel-combat/references/game-integration.md) (em inglês).
+
 ## O que vem pronto
 
 - **Combate:** combos sem recompensa para spam, golpes pesados e arco com barra de carga, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
   stamina e mana.
-- **10 armas medievais** e **162 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
-- **26 inimigos**, dois deles chefes, em **18 encontros** e um campo de tiro: bandidos, cavaleiros, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **10 armas medievais** e **174 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
+- **30 inimigos**, dois deles chefes, em **20 encontros** e um campo de tiro: bandidos, cavaleiros, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
 - **Armas de fogo:** pistola, submetralhadora, fuzil, escopeta, rifle de precisão, lança-míssil e minigun, com munição, recarga, coice, dispersão, tiro na
   cabeça, quatro miras (duas com luneta) e troca entre duas armas. Dá para atirar andando, agachado e deitado.
 - **Cobertura:** você encosta em qualquer parede baixa ou alta, sai para atirar e volta. Os atiradores inimigos fazem o mesmo: cada um acha o seu
