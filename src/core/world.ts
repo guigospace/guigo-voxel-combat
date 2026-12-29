@@ -7,7 +7,7 @@ import { effects, type ActiveEffect } from './effect.js';
 import { PRESSURE_RULES, pressOn, relieve, stepPressure } from './suppression.js';
 import { EventBus } from './events.js';
 import { addAmmo, GUN_RULES, muzzleOf, startReload, stepGun } from './firearm.js';
-import { finishStride, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
+import { RIDE_RULES, finishStride, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
 import { releaseGrenade, stepGrenade, THROW_RULES } from './grenade.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
@@ -345,7 +345,10 @@ export class CombatWorld {
   aimOf(c: Combatant, p: ProjectileDefinition, lift = Infinity): { from: Vec3; yaw: number; pitch: number } {
     const [fx, fz] = forward(c.yaw), from = c.gun ? muzzleOf(c) : { x: c.position.x + fx * (c.radius + 0.25), y: c.position.y + c.height * 0.75, z: c.position.z + fz * (c.radius + 0.25) }, t = c.lock ?? (c.aiming ? null : this.targetOf(c, 14));
     if (!t) return { from, yaw: c.aiming ? c.intent.aimYaw : c.yaw, pitch: c.aiming ? c.intent.aimPitch : 0 };
-    const at = this.exposed(from, t) ?? t.center, d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
+    const at = { ...(this.exposed(from, t) ?? t.center) }, ridden = t.mount ?? (t.ride ? t : null);
+    // who rides goes straight and fast: aims at where it is going to be. Brains are not so sure of it
+    if (ridden) { const k = Math.min(1, flatDistance(from, at) / p.speed) * (c.brain ? RIDE_RULES.lead[0] + this.random() * (RIDE_RULES.lead[1] - RIDE_RULES.lead[0]) : 1); at.x += ridden.velocity.x * k; at.z += ridden.velocity.z * k; }
+    const d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
     // who does not see, or has its head down, misses
     const off = c.brain && c.gun && (c.pinned || this.smoked(from, at)) ? ((this.random() * 2 - 1) * PRESSURE_RULES.miss * Math.PI) / 180 : 0;
     return { from, yaw: yawTo(from, at) + off, pitch: Math.min(Math.atan2(at.y - from.y + 0.5 * (p.gravity ?? 0) * time * time, d), Math.atan2(at.y - from.y, d) + lift) };

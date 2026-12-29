@@ -127,7 +127,9 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
       attacker.offBalance = Math.max(attacker.offBalance, least + more * effect); attacker.offBalanceTotal = attacker.offBalance;
       world.events.emit('offBalance', { combatant: attacker, by: target, seconds: attacker.offBalance });
       world.damageGuard(attacker, RULES.parryGuardDamage * effect, target);
-      if (attacker.state !== 'broken') world.stagger(attacker, s, yaw + Math.PI, 3 * effect, RULES.parryStun * effect, true);
+      // the speed of the mount turns against the rider
+      const ride = attacker.mount?.ride, flung = ride && effect >= 0.7 && ride.speed >= ride.definition.trample.speed;
+      if (attacker.state !== 'broken') world.stagger(attacker, flung ? 'knockdown' : s, yaw + Math.PI, 3 * effect, RULES.parryStun * effect, true);
     }
   } else if (blocked) {
     const best = Math.max(target.shield?.block ?? 0, target.weapon?.block ?? 0.3), heavy = spec.kind === 'heavy' || spec.kind === 'aerial' || spec.kind === 'finisher', cost = guardDamage * RULES.blockStamina * target.stat('staminaCost');

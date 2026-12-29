@@ -32,6 +32,7 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-at{position:absolute;left:0;top:0;will-change:transform}
 .gvh-foe{width:7em;margin-left:-3.5em;text-align:center}
 .gvh-foe .gvh-bar{height:.5em;margin-top:.15em}.gvh-foe .gvh-bar.guard{height:.3em;width:84%;margin-left:8%}
+.gvh-foe.steed .gvh-bar{width:64%;margin-left:18%;opacity:.85;height:.36em}.gvh-foe.steed .gvh-bar.guard,.gvh-foe.steed .after{display:none}
 .gvh-foe .name{font-size:.78em;text-shadow:0 1px 2px #000,0 0 3px #000}
 .gvh-foe .after{font-size:.74em;line-height:1.1;height:1.1em;color:#bfe3ff;text-shadow:0 1px 2px #000,0 0 3px #000}.gvh-foe .after.me{color:#ff8a6a;font-size:.86em}
 .gvh-tactic{width:max-content;margin-bottom:.5em;padding:.2em .7em;background:rgba(12,62,102,.88);clip-path:var(--cut);color:#e4f5ff;font-size:.9em}.gvh-foe .after.chosen{color:#7fd2ff;font-size:.86em}.gvh-wheel .using{box-shadow:inset 0 -.25em #3fb8ff}.gvh.touch .gvh-tactic{position:absolute;top:8.4em;left:15em;margin:0}.gvh.touch.riding .gvh-tactic{top:11.4em}

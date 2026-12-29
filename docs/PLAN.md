@@ -328,7 +328,26 @@ O plano de aliados está completo.
 - **A pé quando precisa:** descem para usar a habilidade, levantar alguém, fazer curativo ou ficar atrás de um abrigo, e depois montam de novo.
 - **Trocar de personagem** não derruba ninguém: quem você deixa continua a cavalo.
 - **Ordem:** na visão tática, "Montaria" (L, ou segurar X no controle) manda montar ou descer quem está selecionado. "Voltar para mim" desfaz.
-- Ainda em aberto: os inimigos não desviam do galope, então a cavalo a luta fica mais fácil.
+
+### Cavalaria inimiga
+
+- **Quatro cavaleiros:** o bandido passa golpeando e volta; o lanceiro investe com a lança em riste e derruba; a arqueira circula de longe; a batedora faz o mesmo com submetralhadora.
+- **Derrubar:** golpe forte, matar o cavalo ou aparar no momento certo um golpe dado a galope. No chão, eles lutam a pé e tentam voltar ao cavalo se ninguém estiver perto.
+- **O cavalo de quem morreu é seu:** chegue perto e monte. Cavalos soltos não atrapalham a vitória.
+- **A pé contra o galope:** quem vê o cavalo vindo costuma correr para o lado ou rolar na última hora. Quem tem lança às vezes a firma e derruba quem vier de frente: contorne. Quem não viu é atropelado.
+- **Aliados** fazem o mesmo contra os cavaleiros inimigos.
+- **Tiros antecipados:** contra quem está a cavalo, a mira travada conta com a velocidade dele. Inimigos e aliados erram um pouco a conta.
+- **Encontros:** Cavaleiros bandidos, Batedoras montadas e Cavalaria, todos no campo aberto.
+
+Vitórias em lutas simuladas, com o líder também controlado pela máquina e três aliados (10 a 22 lutas cada, então são só uma ideia):
+
+| Encontro | A pé | A cavalo |
+| --- | --- | --- |
+| Cavaleiros bandidos | 100% | 82% |
+| Batedoras montadas (armas de fogo) | 80% | 80% |
+| Cavalaria | 20% | 48% |
+
+Parte do que falta para 100% são lutas que não terminaram, porque o líder simulado não vai atrás do último inimigo.
 
 ### Visão tática
 

@@ -26,6 +26,9 @@ for (const e of [
   { id: 'shooting_range', name: 'Campo de tiro', enemies: [at('dummy', -3, -4), at('dummy', 0, 1), at('dummy', 3.5, 6), at('dummy', -2, 9)] },
   { id: 'great_battle', name: 'Grande batalha (para o grupo)', enemies: [at('bandit', -5, 3), at('bandit', 5, 3), at('shield_guard', -1.5, 4), at('spearman', 1.8, 5), at('brute', 0, 9), at('rogue', -8, 9), at('bandit_archer', -4, 13), at('bandit_archer', 5, 13), at('shaman', 0, 15)] },
   { id: 'open_field', name: 'Campo aberto', enemies: [at('bandit', -6, 6), at('bandit', 5, 8), at('spearman', 0, 14), at('shield_guard', 9, 18), at('bandit_archer', -10, 20), at('bandit', -14, 12)] },
+  { id: 'riders', name: 'Cavaleiros bandidos', enemies: [at('rider', -5, 14), at('rider', 5, 16), at('horse_archer', 0, 22)] },
+  { id: 'cavalry', name: 'Cavalaria (para o grupo)', enemies: [at('lancer', -6, 20), at('lancer', 6, 20), at('rider', -12, 18), at('rider', 12, 18), at('horse_archer', -8, 28), at('horse_archer', 8, 28), at('spearman', -2, 14), at('spearman', 2, 14)] },
+  { id: 'gun_riders', name: 'Batedoras montadas', enemies: [at('outrider', -8, 16), at('outrider', 8, 16), at('outrider', -4, 24), at('outrider', 5, 25), at('spearman', -2, 14), at('spearman', 3, 15), at('marksman', 0, 30)] },
 ]) encounters.replace(e);
 
 /** Creates the group around a point, looking at `look` (default: towards -Z). */

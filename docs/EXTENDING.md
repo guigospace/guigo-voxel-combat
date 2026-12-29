@@ -226,4 +226,7 @@ spawnMount(world, 'pony', { x: 2 }, { owner: player });
   dano da queda.
 - `party.add('guardian', { mount: 'horse' })` ou `party.giveMount(aliado, 'pony')` dá uma montaria a um aliado. Ele segue o líder; `party.ride(quem, true | false | null)` decide por ele, e `null` devolve a decisão ao líder.
 - Qualquer inteligência de luta (`FighterBrain`, `GunnerBrain`) sabe cavalgar: basta o combatente estar montado. As distâncias ficam em `SADDLE_RULES`.
+- Um inimigo com `mount: 'raid_horse'` já chega montado, com o cavalo do lado dele. `spawnEnemy` cuida de tudo.
+- Em `tags` de um ataque: `saddle` só sai a cavalo, e `brace` é o golpe que firma contra quem vem a galope (nunca é escolhido fora disso; use `weight: 0`).
+- `CHARGE_RULES` diz com que antecedência e com que frequência quem está a pé reage a um galope, e quando quem caiu volta ao cavalo. `RIDE_RULES.lead` é quanto as inteligências antecipam o tiro em quem cavalga.
 - Da sela, só saem golpes sem salto, giro ou chute. Uma arma precisa ter pelo menos um golpe leve assim.

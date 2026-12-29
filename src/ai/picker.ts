@@ -51,7 +51,7 @@ export class AttackPicker {
   /** Surrounded, what hits all around is worth more. */
   private crowded(world: CombatWorld, self: Combatant, a: AttackDefinition): number { const area = areaOf(self, a); if (!area || self.party) return 1; let n = 0; for (const o of world.enemiesOf(self)) if (flatDistance(o.position, self.position) < area + self.radius) n++; return n > 1 ? n : 1; }
   private useful(world: CombatWorld, self: Combatant, a: AttackDefinition): boolean {
-    if (self.mount && !fromSaddle(a)) return false;
+    if (self.mount ? !fromSaddle(a) : a.tags?.includes('saddle')) return false;
     if (self.gun && a.motion.startsWith('shoot') && (self.gun.ammo <= 0 || self.gun.reload >= 0)) return false;
     for (const s of a.steps) {
       if (s.do === 'summon' && (!world.summoner || world.combatants.filter((c) => c.alive && c.kind === s.enemy && c.team === self.team).length >= (s.limit ?? Infinity))) return false;

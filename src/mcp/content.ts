@@ -12,6 +12,7 @@ import { enemies, type EnemyDefinition } from '../core/enemy.js';
 import { spells } from '../core/spell.js';
 import { BASE_STATS, type Stats } from '../core/stats.js';
 import { sights } from '../core/firearm.js';
+import { mounts } from '../core/mount.js';
 import { weapons, type WeaponDefinition } from '../core/weapon.js';
 import { arr, bool, check, closest, free, id, int, num, obj, one, str, type Fields, type Rule } from './check.js';
 
@@ -79,7 +80,7 @@ const WEAPON: Fields = {
 };
 const ENEMY: Fields = {
   'id!': id, 'name!': str(80), 'description!': str(600), 'body!': free, 'height!': num(0.1, 30), 'radius!': num(0.05, 15), flying: num(0, 30), 'stats!': stats(num(-1e4, 1e6)),
-  weapon: id, offhand: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool, group: obj({ health: num(-0.3, 5), guard: num(-0.3, 5), power: num(-0.3, 5) }),
+  weapon: id, offhand: id, mount: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool, group: obj({ health: num(-0.3, 5), guard: num(-0.3, 5), power: num(-0.3, 5) }),
 };
 /** Settings of the ready behaviours, checked against the type of their defaults. */
 const range = { t: 'arr', of: num(0, 100), min: 2, max: 2 } as const;
@@ -208,7 +209,7 @@ export function validateContent(input: unknown, options: ContentOptions = {}): s
   const brains = new Set([...Object.keys(BEHAVIOURS), ...enemies.list().map((e) => e.brain), ...options.brains ?? []]), spellIds = spells.list().map((s) => s.id);
   all.enemies.forEach((o, i) => {
     const path = label('enemies', o, i); check(o, obj(ENEMY), path, problems);
-    refer('weapons', o['weapon'], `${path}.weapon`); refer('weapons', o['offhand'], `${path}.offhand`);
+    refer('weapons', o['weapon'], `${path}.weapon`); refer('weapons', o['offhand'], `${path}.offhand`); if (typeof o['mount'] === 'string' && !mounts.has(o['mount'])) problems.push(`${path}.mount: mount "${o['mount']}" does not exist. Known: ${mounts.list().map((m) => m.id).join(', ')}`);
     if (Array.isArray(o['attacks'])) o['attacks'].forEach((a, n) => refer('attacks', a, `${path}.attacks[${n}]`));
     if (Array.isArray(o['spells'])) o['spells'].forEach((s, n) => { if (typeof s === 'string' && !spellIds.includes(s)) problems.push(`${path}.spells[${n}]: spell "${s}" does not exist.${closest(s, spellIds)}`); });
     if (typeof o['brain'] === 'string' && !brains.has(o['brain'])) problems.push(`${path}.brain: "${o['brain']}" is not a known behaviour.${closest(o['brain'], [...brains])} Known: ${[...brains].join(', ') || 'none'}`);

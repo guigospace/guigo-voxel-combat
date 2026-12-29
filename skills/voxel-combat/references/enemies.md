@@ -12,6 +12,7 @@ flying: number 0..30
 stats!: { maxHealth: number -10000..1000000, maxStamina: number -10000..1000000, maxMana: number -10000..1000000, maxGuard: number -10000..1000000, staminaRegen: number -10000..1000000, manaRegen: number -10000..1000000, guardRegen: number -10000..1000000, power: number -10000..1000000, reach: number -10000..1000000, attackSpeed: number -10000..1000000, tier: number -10000..1000000, poise: number -10000..1000000, weight: number -10000..1000000, moveSpeed: number -10000..1000000, sprint: number -10000..1000000, dodgeDistance: number -10000..1000000, jumpHeight: number -10000..1000000, damageTaken: number -10000..1000000, staminaCost: number -10000..1000000, manaCost: number -10000..1000000, castSpeed: number -10000..1000000, magicArea: number -10000..1000000, magicDuration: number -10000..1000000, visibility: number -10000..1000000, sight: number -10000..1000000, sneak: number -10000..1000000, threat: number -10000..1000000, pressure: number -10000..1000000 }
 weapon: id
 offhand: id
+mount: id
 attacks!: [id]
 spells: [id]
 brain!: id

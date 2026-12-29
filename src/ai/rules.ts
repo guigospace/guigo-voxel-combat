@@ -3,10 +3,25 @@
 export const SADDLE_RULES = {
   /** Circles who it fights at this distance while it waits, with a blade; from afar, between these two. */
   circle: 8, afar: [7, 16] as const,
+  /** The last enemy of its side does not run in circles from who cannot catch it: it shoots from this near. */
+  last: 4.5,
   /** With a blade: rides past, and turns back after this far or this long. */
   away: 10, pass: 2.2,
   /** Keeps this much breath of the mount: below it, only trots. */
   breath: 30,
+  /** Gives up only when this far from its post. */
+  leash: 70,
+};
+/** On foot, against somebody who comes at a gallop. Metres and seconds. */
+export const CHARGE_RULES = {
+  /** Sees it coming this long before, and decides once. */
+  see: 1.15,
+  /** Chance of getting out of the way, besides the one of dodging blows; who has an attack for it (tag `brace`) stands firm this often. */
+  evade: 0.55, brace: 0.75,
+  /** Of the ones who get out: part that runs aside at once; the others roll at the last moment. */
+  aside: 0.4, roll: 0.36,
+  /** Thrown: goes back to its mount when it is this near and nobody else is. */
+  remount: 14, alone: 5, rest: 3,
 };
 export const BRAIN_RULES = {
   /** Metres and half angle (radians) of the vision cone. */

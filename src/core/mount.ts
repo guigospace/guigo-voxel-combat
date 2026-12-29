@@ -36,6 +36,8 @@ export const mounts = new Registry<MountDefinition>('mount');
 
 /** Tunable numbers, the same for every mount. */
 export const RIDE_RULES = {
+  /** Part of the way of a rider that a brain counts on when it shoots at it, from the least to the most. The player, locked on it, counts on all of it. */
+  lead: [0.45, 1.05] as [number, number],
   /** Metres from which one can climb on, and seconds it takes. */
   reach: 2.3, climb: 0.45,
   /** Stamina of the mount per second of gallop, per jump and per person run over. */
@@ -72,8 +74,10 @@ export interface RideState {
   clock: GaitClock; lastYaw: number;
   /** Metres left to where a brain is taking it; it slows down to stop there. */
   gap: number;
+  /** Side it is going around something by, or 0. */
+  detour: -1 | 0 | 1;
 }
-export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN, gap: Infinity });
+export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN, gap: Infinity, detour: 0 });
 
 /** Puts a mount in the world. With `owner`, it is on the same side and comes when that one whistles. */
 export function spawnMount(world: CombatWorld, id: string, position: Partial<Vec3>, options: { owner?: Combatant; team?: string; yaw?: number; name?: string } = {}): Combatant {
@@ -84,6 +88,8 @@ export function spawnMount(world: CombatWorld, id: string, position: Partial<Vec
 /** 0 standing to 1 at full gallop. */
 export const paceOf = (mount: Combatant): number => (mount.ride ? clamp(mount.ride.speed / mount.ride.definition.gallop, 0, 1) : 0);
 
+/** Nobody alive owns it: the player can take it. */
+const masterless = (world: CombatWorld, mount: Combatant): boolean => !world.combatants.some((c) => c.alive && c.steed === mount);
 /** Attacks that make sense sitting down. */
 export const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
 /** A mount without rider, of the same side, close enough to climb on: its own first, and the one of somebody else last. */
@@ -91,7 +97,7 @@ export function mountNear(world: CombatWorld, c: Combatant): Combatant | null {
   if (c.mount || c.ride) return null;
   let best: Combatant | null = null, near = Infinity;
   for (const o of world.combatants) {
-    if (!o.ride || !o.alive || o.rider || o.team !== c.team || Math.abs(o.position.y - c.position.y) > 1.2) continue;
+    if (!o.ride || !o.alive || o.rider || (o.team !== c.team && (c.brain || !masterless(world, o))) || Math.abs(o.position.y - c.position.y) > 1.2) continue;
     const d = flatDistance(o.position, c.position); if (d >= RIDE_RULES.reach) continue;
     const cost = d + (o === c.steed ? -10 : world.combatants.some((w) => w !== c && w.alive && w.steed === o) ? 10 : 0); if (cost < near) { near = cost; best = o; }
   }
@@ -100,6 +106,8 @@ export function mountNear(world: CombatWorld, c: Combatant): Combatant | null {
 export function enterMount(world: CombatWorld, c: Combatant, mount: Combatant): boolean {
   if (c.mount || c.ride || !c.alive || !mount.ride || !mount.alive || mount.rider) return false;
   if (c.cover) leaveCover(world, c);
+  // taken from who does not need it any more: it comes when called, if there was no other
+  if (mount.team !== c.team) { mount.team = c.team; if (!c.steed?.alive) c.steed = mount; }
   c.mount = mount; mount.rider = c; mount.ride.called = null; c.swapTime = Math.max(c.swapTime, RIDE_RULES.climb); c.mountTime = RIDE_RULES.climb; c.mountFrom = { ...c.position };
   c.guarding = c.crouching = c.prone = c.sprinting = false; c.combo = 0; c.grounded = true; world.events.emit('mount', { combatant: c, mount, phase: 'up' });
   return true;
@@ -220,8 +228,16 @@ export function wayRound(world: CombatWorld, c: Combatant, wanted: number, gap =
     const rise = end > 0.3 && half > end * 0.25 ? end : Math.min(0, end); if (rise < -1.6 - look * 0.6) return false;
     return [-0.45, 0.45].every((s) => arena.clear({ x: p.x + z * s, y: p.y + y, z: p.z - x * s }, { x: p.x + x * look + z * s, y: p.y + y + rise, z: p.z + z * look - x * s }));
   };
-  if (open(wanted, 0.6)) return wanted;
-  if (open(wanted, r.definition.jump + 0.45) && r.speed > 2.5 && Math.abs(angleDelta(c.yaw, wanted)) < 0.4 && !c.exhausted) { jumpMount(world, c); return wanted; }
-  for (const turn of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7]) if (open(wanted + turn * side, 0.6)) return wanted + turn * side;
+  // the same with the whole body, near: a look passes between the rails of a fence
+  const fits = (yaw: number, y: number): boolean => {
+    const [x, z] = forward(yaw); let ground = p.y;
+    for (let d = 0.6; d <= Math.min(look, 3.3); d += 0.45) { const px = p.x + x * d, pz = p.z + z * d; ground = arena.floor(px, pz, ground + 0.5); const [ox, oz] = arena.pushOut(px, pz, c.radius * 0.7, ground + y, ground + c.height * 0.7); if (Math.hypot(ox - px, oz - pz) > 0.1) return false; }
+    return true;
+  };
+  if (open(wanted, 0.6) && fits(wanted, 0.5)) { r.detour = 0; return wanted; }
+  if (open(wanted, r.definition.jump + 0.45) && fits(wanted, r.definition.jump - 0.1) && r.speed > 2.5 && Math.abs(angleDelta(c.yaw, wanted)) < 0.4 && !c.exhausted) { jumpMount(world, c); return wanted; }
+  // keeps to the side it began with: where it wants to go moves to the other one as it advances along a wall
+  const kept = r.detour, turns = [0.5, 1, 1.5, 2.1, 2.7];
+  for (const turn of kept ? [...turns.map((t) => t * kept), ...turns.map((t) => -t * kept)] : turns.flatMap((t) => [t * side, -t * side])) if (open(wanted + turn, 0.6) && fits(wanted + turn, 0.5)) { r.detour = turn > 0 ? 1 : -1; return wanted + turn; }
   return wanted;
 }

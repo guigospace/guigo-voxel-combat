@@ -38,7 +38,8 @@ function placeFor(kind: Place, ready?: ReturnType<typeof createCountry>, drawn?:
   places.set(kind, p = { view: drawn ?? createWorldView(made, viewOptions(kind)), arena: createSceneryArena({ terrain, solids, bounds: { x: 0, z: 0, radius: kind === 'country' ? ROAM : kind === 'field' ? FIELD : 26 } }) });
   scene.add(p.view.group); if (barricaded) coverMapOf(p).near({ x: 0, y: 5, z: 0 }, 18, Infinity); return p;
 }
-const placeOf = (encounter: string): Place => (encounter === FREE ? 'country' : encounter === 'open_field' ? 'field' : gunfight(encounter) ? 'barricaded' : 'court');
+const ON_FIELD = new Set(['open_field', 'riders', 'cavalry', 'gun_riders']);
+const placeOf = (encounter: string): Place => (encounter === FREE ? 'country' : ON_FIELD.has(encounter) ? 'field' : gunfight(encounter) ? 'barricaded' : 'court');
 const gunfight = (encounter: string): boolean => encounters.get(encounter).enemies.some(({ enemy }) => ['gunner', 'dummy'].includes(enemies.get(enemy).brain));
 const doc = createPlace(); let { view, arena } = placeFor('barricaded');
 const air = createAtmosphere(scene, { ...doc.weather, renderer, shadowReach: 26, shadowMapSize: PHONE ? 1024 : 2048, lamps: () => view.lights() });
@@ -139,7 +140,7 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
     <fieldset><legend>Segunda arma</legend>${pick('radio', 'second', [{ id: '', name: 'Nenhuma' }, ...weapons.list()], (id) => id === choice.second)}</fieldset>
     <fieldset><legend>Outra mão</legend>${pick('checkbox', 'shield', [{ id: 'yes', name: 'Escudo' }], () => choice.shield)}</fieldset>
     <fieldset><legend>Magias (até 4)</legend>${pick('checkbox', 'spell', SPELLS.map((id) => spells.get(id)), (id) => choice.spells.includes(id))}</fieldset>
-    <fieldset><legend>Montaria</legend>${pick('radio', 'mount', [{ id: '', name: 'Nenhuma' }, ...mounts.list()], (id) => id === choice.mount)}<label class="with"><input type="checkbox" name="ridden" ${choice.ridden ? 'checked' : ''}> Uma para cada aliado: montam e descem com você</label></fieldset>
+    <fieldset><legend>Montaria</legend>${pick('radio', 'mount', [{ id: '', name: 'Nenhuma' }, ...mounts.list().filter((m) => !enemies.list().some((e) => e.mount === m.id))], (id) => id === choice.mount)}<label class="with"><input type="checkbox" name="ridden" ${choice.ridden ? 'checked' : ''}> Uma para cada aliado: montam e descem com você</label></fieldset>
     <fieldset class="team"><legend>Você e o grupo</legend>${member(HERO_NAME, choice.role, choice.ability, choice.posture)}${choice.allies.map((a, i) => member(`Aliado ${i + 1}`, a.role, a.ability, a.posture, paused, true)).join('')}</fieldset>
     <fieldset><legend>Adversários</legend>${pick('radio', 'encounter', encounters.list(), (id) => id === choice.encounter)}</fieldset>
     <div class="row">${paused ? '<button type="button" class="resume">Continuar</button>' : ''}<button type="submit">${paused ? 'Nova luta' : 'Lutar'}</button><button type="button" class="keys">Configurar botões</button><button type="button" class="camera">Ajustar câmera e linha</button><label><input type="checkbox" name="mute"${choice.mute ? ' checked' : ''}> Sem som</label></div></form>`;
@@ -193,7 +194,7 @@ function frame(dt: number): void {
     if ((menu.hidden || fight.over) && !tuner?.frozen && !arsenal.open) world.update(slow);
     for (const a of actors.values()) a.update(slow);
     follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; for (const c of party.companions) { const a = actors.get(c); if (a) a.group.visible = !follow.blocks(c, player); } above.draw(busy ? 0 : dt); fx.update(slow); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
-    const won = choice.encounter !== FREE && !world.combatants.some((c) => c.alive && c.team === 'enemies') && !world.combatants.some((c) => c.kind === 'dummy');
+    const won = choice.encounter !== FREE && !world.combatants.some((c) => c.alive && c.team === 'enemies' && !c.ride) && !world.combatants.some((c) => c.kind === 'dummy');
     if ((won || party.defeated) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : party.companions.length ? 'O grupo caiu' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
   } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 13.5, 10.5, Math.cos(a) * 13.5); camera.lookAt(0, 6, 0); }
   const centre = (fight?.above.open ? fight.above.view.focus : fight?.player.position) ?? { x: 0, y: 5, z: 0 };

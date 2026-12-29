@@ -26,7 +26,7 @@ const gun = (attack: string, style: Partial<BrainStyle>): Arms => ({ attacks: [a
 /** How a companion fights with each weapon when it is not the one of its role. Add the ones of your game. */
 export const ARMS: Record<string, Arms> = {
   sword1H: { attacks: ['blade_cut', 'blade_backhand', 'blade_overhead', 'heavy_cleave'], brain: 'melee' }, sword2H: { attacks: ['blade_cut', 'blade_backhand', 'blade_combo', 'blade_overhead', 'heavy_cleave'], brain: 'melee' },
-  axe2H: { attacks: ['blade_overhead', 'blade_whirl', 'heavy_crush'], brain: 'melee' }, spear: { attacks: ['pike_thrust', 'pike_dash', 'blade_whirl', 'heavy_pierce'], brain: 'melee' }, dagger: { attacks: ['stab_flurry', 'blade_backhand', 'heavy_frenzy'], brain: 'skirmisher' },
+  axe2H: { attacks: ['blade_overhead', 'blade_whirl', 'heavy_crush'], brain: 'melee' }, spear: { attacks: ['pike_thrust', 'pike_dash', 'blade_whirl', 'heavy_pierce', 'pike_brace'], brain: 'melee' }, dagger: { attacks: ['stab_flurry', 'blade_backhand', 'heavy_frenzy'], brain: 'skirmisher' },
   shield: { attacks: ['shield_bash', 'kick_away'], brain: 'melee' }, bow: BOW, crossbow: BOW, staff: MAGIC, wand: MAGIC,
   pistol: gun('squad_pistol', { distance: [8, 14] }), smg: gun('squad_auto', { distance: [6, 11], flank: 1 }), rifle: gun('squad_burst', { distance: [8, 14] }), minigun: gun('squad_hose', { distance: [9, 17], suppress: 1, stay: 10 }),
   rocketLauncher: gun('squad_rocket', { distance: [9, 17], suppress: 1 }), shotgun: gun('squad_shells', { distance: [4, 8], flank: 1, stay: 4 }), sniper: gun('squad_snipe', { distance: [14, 24], stay: 12, suppress: 0 }),

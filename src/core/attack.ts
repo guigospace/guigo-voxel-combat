@@ -118,6 +118,7 @@ export interface AttackDefinition extends Definition {
   air?: 'hover' | 'plunge';
   /** Radius within which others hear it. */
   noise?: number;
+  /** Brains know: support, back (from behind), brace (against who comes at a gallop) and saddle (only on horseback). */
   tags?: readonly string[];
   /** A shot that does not come out of the magazine: abilities with a pose of shooting. */
   free?: boolean;
