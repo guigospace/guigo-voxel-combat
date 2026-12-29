@@ -8,10 +8,13 @@ import type { CombatWorld } from '../core/world.js';
 import { abilitiesOf } from './abilities.js';
 import { CompanionBrain, COMPANION_RULES, PLACES } from './companion.js';
 import { roles } from './roles.js';
+import { cleanRules, type Rule } from './rules.js';
 import { tactics, type ActiveTactic } from './tactics.js';
 
-export const PARTY_RULES = { /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
-export interface CompanionOptions { ability?: string; posture?: string; options?: Partial<CombatantOptions> }
+export const PARTY_RULES = { /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Extra damage of everyone from behind while flanking. */ flank: 0.3, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
+/** Seconds: to get in place before it can spring, that it waits at most, and that each one stays unseen after springing. */
+export const AMBUSH = { arm: 1.5, longest: 25, surprise: 4 };
+export interface CompanionOptions { ability?: string; posture?: string; /** "If… then…", up to three. */ rules?: readonly Rule[]; options?: Partial<CombatantOptions> }
 
 /**
  * Who fights beside a leader.
@@ -32,8 +35,10 @@ export class Party {
     this.members.push(leader); this.brains.set(leader, new CompanionBrain(this, roles.get(leader.role || 'duelist')));
     this.undo = [world.events.on('spawn', ({ combatant }) => this.toughen(combatant)), world.events.on('death', ({ combatant }) => { if (this.tactic?.target === combatant) this.end(); if (combatant === this.leader) world.after(PARTY_RULES.passDelay, () => { if (combatant !== this.leader || combatant.alive) return; const to = this.next(); if (to) this.control(to); }); }), world.events.on('hit', (h) => {
       // from behind, those who live of surprises hurt more
-      if (h.attacker.role !== 'assassin' || h.spec.damage <= 0 || h.damage <= 0 || h.killed || !this.all.includes(h.attacker) || Math.abs(angleDelta(h.target.yaw, yawTo(h.attacker.position, h.target.position))) > PARTY_RULES.backAngle) return;
-      world.damage(h.target, h.damage * PARTY_RULES.backstab, h.attacker);
+      if (this.tactic?.definition.suppress && h.attacker !== this.leader && this.companions.includes(h.attacker) && (h.spec.kind === 'ranged' || h.spec.kind === 'magic') && !h.killed && h.target.team !== this.leader.team) world.applyEffect(h.target, 'pinned', h.attacker);
+      const more = h.attacker.role === 'assassin' ? PARTY_RULES.backstab : this.tactic?.definition.flank ? PARTY_RULES.flank : 0;
+      if (!more || h.spec.damage <= 0 || h.damage <= 0 || h.killed || !this.all.includes(h.attacker) || Math.abs(angleDelta(h.target.yaw, yawTo(h.attacker.position, h.target.position))) > PARTY_RULES.backAngle) return;
+      world.damage(h.target, h.damage * more, h.attacker);
     })];
   }
   /** The leader first. */
@@ -41,11 +46,11 @@ export class Party {
   /** Nobody is left standing. */
   get defeated(): boolean { return !this.all.some((c) => c.alive); }
 
-  add(role: string, { ability, posture, options }: CompanionOptions = {}): Combatant {
+  add(role: string, { ability, posture, rules, options }: CompanionOptions = {}): Combatant {
     if (this.companions.length >= PARTY_RULES.companions) throw new Error(`party: at most ${PARTY_RULES.companions} companions`);
     const { world, leader } = this, d = roles.get(role), brain = new CompanionBrain(this, d), n = this.companions.length, [x, z] = forward(leader.yaw), [side, back] = PLACES[n]!, p = leader.position;
     const same = this.companions.filter((c) => c.role === role).length, [px, pz] = world.arena.pushOut(p.x - z * side + x * back, p.z + x * side + z * back, d.radius, p.y + 0.4, p.y + d.height);
-    brain.setPosture(posture ?? 'balanced');
+    brain.setPosture(posture ?? 'balanced'); brain.rules = cleanRules(rules ?? []);
     const c = world.spawn({ team: leader.team, name: same ? `${d.companion} ${same + 1}` : d.companion, role, party: true, ability: abilities.get(ability ?? abilitiesOf(role)[0]!.id), position: { x: px, y: p.y, z: pz }, yaw: leader.yaw, height: d.height, radius: d.radius,
       stats: d.stats, weapon: weapons.get(d.weapon), offhand: d.offhand ? weapons.get(d.offhand) : null, spells: d.spells ?? [], brain, ...options });
     leader.party = true; this.brains.set(c, brain); this.companions.push(c); this.members.push(c); for (const o of world.combatants) this.toughen(o); return c;
@@ -66,7 +71,7 @@ export class Party {
     const brain = this.brainOf(from); hiveOf(world).release(from); brain.settle(world, from); calm(from); from.brain = brain; from.base.power *= PARTY_RULES.handicap; brain.arm(from);
     world.events.emit('control', { combatant: to, from }); return true;
   }
-  setRole(c: Combatant, role: string): void { if (c.role === role) return; const old = this.brainOf(c), brain = new CompanionBrain(this, roles.get(role)); brain.setPosture(old.posture.id); this.brains.set(c, brain); c.role = role; if (c.brain === old) c.brain = brain; }
+  setRole(c: Combatant, role: string): void { if (c.role === role) return; const old = this.brainOf(c), brain = new CompanionBrain(this, roles.get(role)); brain.setPosture(old.posture.id); brain.rules = old.rules; this.brains.set(c, brain); c.role = role; if (c.brain === old) c.brain = brain; }
   /** What the group is doing together; null when each one decides. */
   tactic: ActiveTactic | null = null;
   /** The whole group fights this way until told otherwise. The one in use, asked again, ends; `focus` on someone else only changes the target. */
@@ -77,11 +82,26 @@ export class Party {
       if (!target) { world.events.emit('denied', { combatant: leader, reason: 'target' }); return false; }
     }
     if (now?.definition === definition && now.target === target) { this.end(); return true; }
-    this.tactic = { definition, target, place: definition.around === 'place' ? { ...leader.position, yaw: leader.yaw } : null };
+    if (world.time < (this.ready.get(id) ?? 0)) { world.events.emit('denied', { combatant: leader, reason: 'cooldown' }); return false; }
+    if (now?.definition.ambush) this.end();
+    if (definition.ambush) for (const c of this.companions) if (c.alive) world.applyEffect(c, 'hidden', c, AMBUSH.longest + AMBUSH.surprise);
+    this.tactic = { definition, target, place: definition.around === 'place' ? { ...leader.position, yaw: leader.yaw } : null, since: world.time };
     for (const c of this.companions) this.brainOf(c).regard();
     world.events.emit('tactic', { leader, tactic: id, target, place: this.tactic.place, range: definition.range ?? 0 }); return true;
   }
-  private end(): void { this.tactic = null; this.world.events.emit('tactic', { leader: this.leader, tactic: null, target: null, place: null, range: 0 }); }
+  private readonly ready = new Map<string, number>();
+  /** Seconds until this tactic can be used again. */
+  waitOf(id: string): number { return Math.max(0, (this.ready.get(id) ?? 0) - this.world.time); }
+  /** @internal An ambush springs when someone gets near, when someone hiding is found, or after a while. */
+  watch(): void {
+    const t = this.tactic; if (!t?.definition.ambush || !t.place) return; const { world } = this, time = world.time - t.since, hidden = this.companions.filter((c) => c.alive), reach = t.definition.range ?? 4.5;
+    if (hidden.some((c) => !c.effect('hidden')) || time > AMBUSH.longest || (time > AMBUSH.arm && world.enemiesOf(this.leader).some((o) => flatDistance(o.position, t.place!) < reach))) this.end();
+  }
+  private end(): void {
+    const t = this.tactic; if (t?.definition.cooldown) this.ready.set(t.definition.id, this.world.time + t.definition.cooldown);
+    // still unseen for a moment: the first blow of each one is a surprise
+    if (t?.definition.ambush) for (const c of this.companions) { const e = c.effect('hidden'); if (e) e.remaining = Math.min(e.remaining, AMBUSH.surprise); this.brainOf(c).regard(); }
+    this.tactic = null; this.world.events.emit('tactic', { leader: this.leader, tactic: null, target: null, place: null, range: 0 }); }
   /** Asks a companion to use its ability on the target of the leader, or on its own. Says why when it cannot. */
   order(index: number): boolean {
     const c = this.companions[index], a = c?.ability; if (!c || !a) return false; const { world, leader } = this, deny = (reason: 'cooldown' | 'target' | 'ability'): boolean => { world.events.emit('denied', { combatant: c, reason }); return false; };
@@ -91,6 +111,8 @@ export class Party {
   }
   setAbility(c: Combatant, id: string): void { c.ability = abilities.get(id); }
   setPosture(who: number | Combatant, id: string): void { const c = typeof who === 'number' ? this.companions[who] : who; if (c) this.brainOf(c).setPosture(id); }
+  /** What a companion does by itself: the first rule that happens and can be done, wins. Works for the leader too, while someone else is played. */
+  setRules(who: number | Combatant, rules: readonly Rule[]): void { const c = typeof who === 'number' ? this.companions[who] : who; if (c) this.brainOf(c).rules = cleanRules(rules); }
   brainOf(c: Combatant): CompanionBrain { return this.brains.get(c)!; }
   dispose(): void { for (const f of this.undo) f(); }
 }

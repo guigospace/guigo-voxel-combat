@@ -179,7 +179,9 @@ party.setPosture(0, 'defensive');
 Para trocar de personagem, crie `const troca = new PartySwitcher(party, input)`, chame `world.update(dt * troca.update(dt))` depois de `input.update(dt)`, passe `switcher: troca` ao `CombatHud`
 e ouça `control`. A câmera lenta (`SlowMotion`, números em `SLOW_RULES`) também serve sozinha. `ARMS` diz como a IA luta com cada arma: inclua as suas.
 
-Táticas são dados: `tactics.register({ id, name, description, icon, focus | spread | around, leash, range })`; as quatro primeiras vão para a roda, e `party.command(id)` usa qualquer uma (evento `tactic`).
+Táticas são dados: `tactics.register({ id, name, description, icon, focus | spread | around, leash, range })`; `flank`, `suppress`, `ambush` e `cooldown` também são opções; as oito primeiras vão para a roda, e `party.command(id)` usa qualquer uma (evento `tactic`).
+
+Regras de aliados: `party.setRules(0, [{ when: 'group_hurt', then: 'ability' }])`. As partes são dados nos registros `conditions` (`find` devolve quem achou, `true` ou `false`) e `responses` (`act` devolve `false` quando não dá agora, e a próxima regra tem a vez). `ruleFits` diz se combinam e `RULE_ADVICE` tem a sugestão de cada papel.
 
 Um inimigo com `boss: true` cresce com o grupo: `PARTY_RULES.boss` diz quanto por aliado, e `group: { health, guard, power }` muda isso para ele. Em `brainOptions`, `outnumbered` encurta as pausas quando está cercado, `restless` é a chance de mudar de alvo depois de um ataque e `reinforce` é o ataque que chama ajuda a cada fase.
 

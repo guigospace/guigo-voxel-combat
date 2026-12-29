@@ -87,8 +87,8 @@ export class FighterBrain implements Brain {
 
   /** Something more important than fighting, for brains that have it. True when it is taking care of it. */
   protected duty(_world: CombatWorld, _self: Combatant, _dt: number): boolean { return false; }
-  /** In a group: is this a good place to strike from? By default, one where the target can see it. */
-  protected badPlace(world: CombatWorld, self: Combatant, target: Combatant, yaw: number): boolean { return !R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hiveOf(world).crowd(self, target) > 1; }
+  /** In a group: is this a good place to strike from? By default, one where the target can see it. 0 when it is; otherwise where to go around to: 1 to its front, -1 to its back. */
+  protected badPlace(world: CombatWorld, self: Combatant, target: Combatant, yaw: number): number { return !R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hiveOf(world).crowd(self, target) > 1 ? 1 : 0; }
 
   // ---- decisions ---------------------------------------------------------------------------------------------------
   protected chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
@@ -127,11 +127,11 @@ export class FighterBrain implements Brain {
     if (this.calling && !self.exhausted) { this.calling = false; if (this.opponents(world, self) > 1) { self.press({ type: 'attack', attack: s.reinforce }); return; } }
     if (!this.plan && this.wait <= 0) this.makePlan(world, self, target);
     if (this.plan) {
-      const { attack } = this.plan, range = rangeOf(self, target, attack), ranged = tokenOf(attack) === 'ranged';
+      const { attack } = this.plan, range = rangeOf(self, target, attack), ranged = tokenOf(attack) === 'ranged'; let around = 0;
       if (world.time > this.plan.giveUp || !hive.acquire(self, target, tokenOf(attack))) { this.dropPlan(world, self); this.wait = 0.3; }
       else if (d > range.max || (ranged && !isSupport(attack) && !world.arena.clear(self.center, target.center))) { self.intent.sprint = s.sprint && d > range.max + 1.5; steer(world, self, yaw, 1, this.side); return; }
       else if (d < range.min) { this.dropPlan(world, self); this.wait = 0.15; }
-      else if (this.badPlace(world, self, target, yaw)) { steer(world, self, yaw + (angleDelta(target.yaw, yaw + Math.PI) > 0 ? 1 : -1) * (Math.PI / 2), 1, this.side); return; }
+      else if ((around = this.badPlace(world, self, target, yaw)) !== 0) { steer(world, self, yaw + around * (angleDelta(target.yaw, yaw + Math.PI) > 0 ? 1 : -1) * (Math.PI / 2), 1, this.side); return; }
       else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { if (!hive.turn(target, self)) { this.hold(world, self, target, d, yaw); return; } this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
       else return;
     }

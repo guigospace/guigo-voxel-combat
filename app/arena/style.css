@@ -19,6 +19,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 .picks input:disabled + span { opacity: .4; }
 #menu .member { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
 #menu .member b { width: 74px; }
+#menu .rules { flex-basis: 100%; font-size: 15px; }
+#menu .rules summary { cursor: pointer; padding: 5px 0; color: #ffd24a; width: max-content; }
+#menu .rules p { margin: 0 0 6px; color: #cfc6b0; font-size: 14px; }
+#menu .rules button { font-size: 15px; padding: 8px 14px; min-height: 0; background: #2c3b30; }
+#menu .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+#menu .rule select { max-width: 100%; }
 #menu .member small { flex-basis: 100%; color: #cfc6b0; font-size: 14px; }
 #menu select { font: inherit; padding: 8px 10px; color: #f2ead8; background: #2a3327; border: 2px solid #3d4a38; max-width: 100%; color-scheme: dark; }
 #menu select[hidden] { display: none; } #menu select:disabled { opacity: .6; } #menu select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

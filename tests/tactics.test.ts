@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CombatWorld, enemies, flatArena, flatDistance, Party, PARTY_RULES, PartySwitcher, SLOW_RULES, spawnEnemy, tactics, type Combatant, type SwitchInput } from '../src/index.js';
+import { CombatWorld, enemies, flatArena, flatDistance, Party, PARTY_RULES, placeOf, PartySwitcher, SLOW_RULES, spawnEnemy, tactics, type Combatant, type SwitchInput } from '../src/index.js';
 import { run, until } from './helpers.js';
 
 const setup = (team = ['guardian', 'duelist', 'marksman']): { world: CombatWorld; player: Combatant; party: Party } => { const world = new CombatWorld({ arena: flatArena(60), seed: 5 }), player = world.spawn({ team: 'player', name: 'you' }), party = new Party(world, player); for (const r of team) party.add(r); return { world, player, party }; };
@@ -28,11 +28,11 @@ describe('the wheel of tactics', () => {
   const make = () => { let on = '' as string; const p = setup(), input: { -readonly [K in keyof SwitchInput]: SwitchInput[K] } = { enabled: true, look: { yaw: 0, pitch: 0 }, holds: (a) => on === a, onPick: null }, s = new PartySwitcher(p.party, input); return { ...p, input, s, press: (a: string) => { on = a; }, go: (t: number) => { let k = 1; for (let i = 0; i < t * 60; i++) k = s.update(1 / 60); return k; } }; };
   it('a tap is focus', () => { const { world, player, party, press, go } = make(); const e = foe(world, 0, 6, player); world.setLock(player, e); press('tactics'); go(0.1); press(''); go(0.1); expect(party.tactic!.target).toBe(e); expect(go(1)).toBe(1); });
   it('held, it slows time and chooses by direction or number', () => {
-    const { party, press, go, input, s } = make(); press('tactics'); expect(go(0.5)).toBe(SLOW_RULES.speed); input.look.yaw = 0.2; go(0.02); expect(s.tactics.marked!.id).toBe('hold'); press(''); go(0.05); expect(party.tactic!.definition.id).toBe('hold');
+    const { party, press, go, input, s } = make(); press('tactics'); expect(go(0.5)).toBe(SLOW_RULES.speed); input.look.yaw = 0.2; go(0.02); expect(s.tactics.marked!.id).toBe('cover_fire'); input.look.yaw = -0.4; go(0.02); expect(s.tactics.marked!.id).toBe('regroup'); press(''); go(0.05); expect(party.tactic!.definition.id).toBe('regroup'); party.command('regroup');
     press('tactics'); go(0.3); input.onPick!(2); expect(party.tactic!.definition.id).toBe('regroup'); expect(input.onPick).toBeNull(); press(''); go(0.1); expect(party.tactic!.definition.id).toBe('regroup');
   });
   it('one choice at a time', () => { const { press, go, s } = make(); press('tactics'); go(0.4); expect([s.choosing, s.tactics.choosing]).toEqual([false, true]); press('switch'); go(0.4); expect([s.choosing, s.tactics.choosing]).toEqual([true, false]); });
-  it('has four', () => { expect(tactics.list().slice(0, 4).map((t) => t.id)).toEqual(['focus', 'spread', 'regroup', 'hold']); });
+  it('has seven, and few options stay up, right, down and left', () => { expect(tactics.list().map((t) => t.id)).toEqual(['focus', 'spread', 'regroup', 'hold', 'flank', 'cover_fire', 'ambush']); expect([0, 1, 2, 3].map((n) => Math.round((placeOf(n, 3) * 180) / Math.PI))).toEqual([0, 90, 180, 270]); });
 });
 describe('a boss against a group', () => {
   it('measures up to how many there are, whoever comes first', () => {

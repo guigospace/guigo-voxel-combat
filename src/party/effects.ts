@@ -13,6 +13,7 @@ export const PARTY_EFFECTS: readonly EffectDefinition[] = [
   { id: 'smoked', name: 'Na fumaça', kind: 'debuff', tags: ['condition', 'sight'], duration: 3.5, multiply: { sight: 0, moveSpeed: 0.6 }, onApply({ world, owner }) { owner.awareness.clear(); world.setLock(owner, null); } },
   { id: 'marked', name: 'Marcado', kind: 'debuff', tags: ['condition'], duration: 9, multiply: { damageTaken: 1.35 } },
   { id: 'netted', name: 'Na rede', kind: 'debuff', tags: ['condition', 'web'], duration: 3.5, noMove: true, noDodge: true, noJump: true },
+  { id: 'pinned', name: 'Sob fogo', kind: 'debuff', tags: ['condition'], duration: 1.8, multiply: { moveSpeed: 0.55, attackSpeed: 0.85 } },
   // what it still absorbs, in points
   { id: 'warded', name: 'Escudo de luz', kind: 'buff', tags: ['condition', 'holy'], duration: 10, onApply({ effect }) { effect.data['left'] = 45; }, onHurt({ world, owner, effect }, hit) { const k = Math.min(effect.data['left']!, hit.damage); owner.health += k; if ((effect.data['left']! -= k) <= 0) world.removeEffect(owner, effect); } },
   { id: 'healing_aura', name: 'Aura de cura', kind: 'buff', tags: ['condition', 'holy'], duration: 8, interval: 1, onTick({ world, owner }) { for (const c of world.combatants) if (c.team === owner.team && c.alive && !c.ride && flatDistance(c.position, owner.position) <= 5) world.heal(c, c.stat('maxHealth') * 0.05, owner); } },

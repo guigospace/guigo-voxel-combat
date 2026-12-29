@@ -211,7 +211,14 @@ Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá m
 
 - Tocar Y: todos no seu alvo (Focar). Segurar abre a roda, com a mesma câmera lenta e a mesma barra azul da troca de personagem. Escolher a que está em uso a encerra.
 - Focar: até o alvo cair. Dividir: cada um pega um inimigo. Reagrupar: todos voltam e só lutam a até 5 m de você. Segurar posição: defendem o lugar onde você estava, a até 7 m dele, mesmo que você saia.
+- Flanquear: quem o inimigo não está olhando dá a volta e ataca pelas costas, com 30% mais dano. Fogo de cobertura: quem atira faz menos pausas e atrasa quem acerta; os outros só enfrentam quem está atrás do grupo. Emboscada: o grupo some e espera onde você estava; quando um inimigo chega a 4 m (ou depois de 25 s), cada um dá o primeiro golpe de surpresa. Depois, 25 s até poder repetir.
 - A tática vale acima da postura. Levantar quem caiu, sair de áreas perigosas e usar a habilidade que você pediu vêm antes dela.
+
+**Regras "se… então…"**
+
+- Cada aliado tem até três regras, escolhidas no menu: 12 condições (alguém com pouca vida, inimigos juntos, chefe, guarda quebrada…) e 6 respostas (usar a habilidade, atacar esse inimigo, proteger essa pessoa, recuar, postura defensiva ou agressiva).
+- Vale a primeira que acontecer e puder ser cumprida. As de postura são à parte e não impedem as outras. Sem regras, a habilidade do aliado só é usada quando você pede.
+- Cada papel tem uma sugestão pronta. As regras da sua personagem valem enquanto você joga com outra.
 
 **Quem é quem**
 
@@ -225,7 +232,7 @@ Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá m
 - Cercado, ele ataca com menos pausa, prefere golpes em área e muda de alvo. A cada fase (66% e 33% de vida) chama ajuda. Sozinho contra ele, nada disso acontece.
 - Medido em 48 simulações, com a IA no lugar do jogador e sem táticas: cerca de 95 s de luta e 50% de vitórias. Antes eram 28 s (cavaleiro) e 42 s (dragão), com 96% a 100%.
 
-Próximas etapas: regras "se… então…"; ataque combinado.
+Próxima etapa: ataque combinado.
 
 ### Câmera
 
@@ -245,7 +252,7 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Travar / trocar alvo | botão do meio (ou Q) / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
 | Sua habilidade / as dos três aliados | 5 / 6, 7 e 8 | RB + direcional ↑ / ←, ↓ e → | 4 botões verdes |
-| Táticas do grupo | Y: tocar foca no seu alvo; segurar escolhe com o mouse ou 1 a 4 | RB + LT, e analógico direito para escolher | botão ⚑: tocar / segurar e arrastar |
+| Táticas do grupo | Y: tocar foca no seu alvo; segurar escolhe com o mouse ou 1 a 7 | RB + LT, e analógico direito para escolher | botão ⚑: tocar / segurar e arrastar |
 | Trocar de personagem | H: tocar vai para o próximo; segurar escolhe com o mouse ou 1 a 4 | RB + LB, e analógico direito para escolher | botão ⇆: tocar / segurar e arrastar |
 | Levantar um aliado caído | E, ao lado dele | LB | botão da cobertura, que acende |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |

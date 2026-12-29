@@ -29,7 +29,7 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e 
 - **Montaria:** dois cavalos, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
   cavalo morrer. Assobie e ele vem.
 - **Aliados:** até três companheiros lutam sozinhos ao seu lado, entre seis papéis: Guardião, Duelista, Assassino, Atirador, Curandeiro e Mago. Cada um tem cinco
-  habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar ou segurar posição.
+  habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar, segurar posição, flanquear, fogo de cobertura ou emboscada. Cada aliado também segue até três regras "se… então…" que você escolhe.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
 - **Botões:** uma janela para trocar teclas e botões do mouse, inclusive os laterais. As dicas na tela acompanham a escolha.

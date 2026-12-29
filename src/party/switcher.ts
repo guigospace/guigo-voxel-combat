@@ -1,5 +1,5 @@
 import type { Combatant } from '../core/combatant.js';
-import { HoldChoice, type ChoiceInput } from './hold-choice.js';
+import { CHOICE_RULES, HoldChoice, type ChoiceInput } from './hold-choice.js';
 import type { Party } from './party.js';
 import { SlowMotion } from './slow-motion.js';
 import { tactics, type TacticDefinition } from './tactics.js';
@@ -11,8 +11,8 @@ export const SWITCH_RULES = { travel: 0.5 };
 /** A tap makes everyone attack the target of the leader; holding chooses a tactic. The one in use, chosen again, ends. */
 export class TacticWheel extends HoldChoice<TacticDefinition, 'switch' | 'tactics'> {
   constructor(private readonly party: Party, input: SwitchInput) { super(input, 'tactics'); }
-  get options(): readonly TacticDefinition[] { return tactics.list().slice(0, 4); }
-  protected can(): boolean { return true; }
+  get options(): readonly TacticDefinition[] { return tactics.list().slice(0, CHOICE_RULES.most); }
+  protected can(t: TacticDefinition): boolean { return this.party.waitOf(t.id) <= 0; }
   protected tap(): void { this.party.command(this.options[0]!.id); }
   protected pick(t: TacticDefinition): void { this.party.command(t.id); }
   /** @internal */ run(dt: number, allowed: boolean): boolean { return this.step(dt, allowed && this.party.companions.length > 0); }

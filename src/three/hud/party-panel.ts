@@ -2,6 +2,7 @@ import { ABILITY, RULES, type AbilityDefinition, type Combatant } from '../../co
 import type { Action } from '../../input/bindings.js';
 import type { Party } from '../../party/party.js';
 import type { PartySwitcher } from '../../party/switcher.js';
+import { placeOf } from '../../party/hold-choice.js';
 import { roles } from '../../party/roles.js';
 
 /** What the panel borrows from the interface around it. */
@@ -12,7 +13,7 @@ export interface PartyHost {
   touchButton(action: Action): HTMLElement | null;
   place(el: HTMLElement, x: number, y: number, z: number): boolean;
 }
-export const PARTY_TEXT = { fallen: 'Caído', lifting: 'Sendo levantado', busy: 'Indo usar a habilidade', helping: 'Levantando', down: 'Você caiu', wait: 'O controle vai passar para outra pessoa do grupo', playing: 'Você está aqui', stop: 'Em uso: escolha de novo para parar', coming: 'está levantando você', lift: 'Levantar', you: 'você' };
+export const PARTY_TEXT = { fallen: 'Caído', lifting: 'Sendo levantado', busy: 'Indo usar a habilidade', helping: 'Levantando', down: 'Você caiu', wait: 'O controle vai passar para outra pessoa do grupo', playing: 'Você está aqui', stop: 'Em uso: escolha de novo para parar', again: 'Pronta em', coming: 'está levantando você', lift: 'Levantar', you: 'você' };
 export const iconOf = (role: string): string => (roles.has(role) ? roles.get(role).icon : '✦');
 const text = (el: HTMLElement, v: string): void => { if (el.textContent !== v) el.textContent = v; }, flag = (el: HTMLElement, name: string, on: boolean): void => { if (el.classList.contains(name) !== on) el.classList.toggle(name, on); }, value = (el: HTMLElement, name: string, v: number): void => { const s = v.toFixed(2); if (el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s); };
 /** Part of the pause still to go. */
@@ -33,14 +34,16 @@ export class PartyPanel {
     if (this.tint.style.opacity !== dim.toFixed(2)) this.tint.style.opacity = dim.toFixed(2);
     const full = s.slow.share >= 0.999; if (this.slow.hidden !== full) this.slow.hidden = full; if (!full) { value(this.slow.firstChild as HTMLElement, '--v', s.slow.share); flag(this.slow, 'low', s.slow.left <= 0); }
     if (this.wheel.hidden !== !kind) this.wheel.hidden = !kind; if (!kind) return;
-    if (kind === 'tactics') { const list = s.tactics.options; for (let n = 0; n < Math.max(list.length, this.choices.length); n++) { const t = list[n], r = this.choice(n), now = party.tactic?.definition === t; r.root.hidden = !t; if (!t) continue; text(r.icon, t.icon); text(r.name, t.name); text(r.what, now ? PARTY_TEXT.stop : t.description); (r.bar.parentElement!).hidden = true; flag(r.root, 'marked', s.tactics.marked === t); flag(r.root, 'fallen', false); flag(r.root, 'now', false); flag(r.root, 'using', now); } return; }
+    if (kind === 'tactics') { const list = s.tactics.options; for (let n = 0; n < Math.max(list.length, this.choices.length); n++) { const t = list[n], r = this.choice(n), now = party.tactic?.definition === t; r.root.hidden = !t; if (!t) continue; text(r.icon, t.icon); text(r.name, t.name); const wait = party.waitOf(t.id); this.put(r.root, n, list.length); text(r.what, wait > 0 ? `${PARTY_TEXT.again} ${Math.ceil(wait)} s` : now ? PARTY_TEXT.stop : t.description); (r.bar.parentElement!).hidden = true; flag(r.root, 'marked', s.tactics.marked === t); flag(r.root, 'fallen', wait > 0); flag(r.root, 'now', false); flag(r.root, 'using', now); } return; }
     for (let n = 0; n < Math.max(party.members.length, this.choices.length); n++) {
-      const c = party.members[n], r = this.choice(n); r.root.hidden = !c; if (!c) continue; r.bar.parentElement!.hidden = false; flag(r.root, 'using', false);
+      const c = party.members[n], r = this.choice(n); this.put(r.root, n, party.members.length); r.root.hidden = !c; if (!c) continue; r.bar.parentElement!.hidden = false; flag(r.root, 'using', false);
       text(r.icon, iconOf(c.role)); text(r.name, c.name); text(r.what, c === party.leader ? PARTY_TEXT.playing : c.fallen ? PARTY_TEXT.fallen : c.weapon?.name ?? ''); value(r.bar, '--v', c.health / c.stat('maxHealth')); flag(r.root, 'marked', s.marked === c); flag(r.root, 'fallen', c.fallen); flag(r.root, 'now', c === party.leader);
     }
   }
+  /** Around the middle, where the mouse has to go. */
+  private put(el: HTMLElement, n: number, count: number): void { const a = placeOf(n, count), many = count > 4, x = `${(Math.sin(a) * (many ? 13.8 : 9.6)).toFixed(1)}em`, y = `${(-Math.cos(a) * (many ? 10 : 8)).toFixed(1)}em`; if (el.style.left !== x) el.style.left = x; if (el.style.top !== y) el.style.top = y; flag(this.wheel, 'many', many); }
   private choice(n: number): (typeof this.choices)[number] {
-    let r = this.choices[n]; if (r) return r; const { host } = this, root = host.el(`pick at${n}`, this.wheel), key = host.el('key', root); key.textContent = `${n + 1}`; const icon = host.el('icon', root), name = host.el('who', root), what = host.el('what', root), bar = host.el('gvh-bar', root), fill = root.ownerDocument.createElement('i'); bar.append(fill); return this.choices[n] = r = { root, icon, name, what, bar: fill };
+    let r = this.choices[n]; if (r) return r; const { host } = this, root = host.el('pick', this.wheel), key = host.el('key', root); key.textContent = `${n + 1}`; const icon = host.el('icon', root), name = host.el('who', root), what = host.el('what', root), bar = host.el('gvh-bar', root), fill = root.ownerDocument.createElement('i'); bar.append(fill); return this.choices[n] = r = { root, icon, name, what, bar: fill };
   }
   private row(c: Combatant, n: number): Row {
     let r = this.rows.get(c); if (r) return r; const h = this.host, root = h.el('ally', this.root), card = h.el('card', root), body = h.el('body', root), top = h.el('top', body), name = h.el('who', top), ability = h.el('ability', top), bar = h.el('gvh-bar', body), health = root.ownerDocument.createElement('i'), over = h.el('gvh-at', this.over), box = h.el('gvh-ally', over), tag = h.el('name', box), small = h.el('gvh-bar', box), fill = root.ownerDocument.createElement('i');
