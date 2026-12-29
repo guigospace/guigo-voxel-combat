@@ -5,7 +5,7 @@ import { createAtmosphere, createWorldView, createWorldViewAsync } from 'guigo-v
 import { abilities, abilitiesOf, CombatWorld, GUN_ROLES, conditions, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, leaderOptions, mounts, Party, PartySwitcher, postures, responses, roles, RULE_ADVICE, ruleFits, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout, type Rule } from '../../src/index.js';
 import { ControlsPanel, createPlayerInput, keyName, loadBindings } from '../../src/input/index.js';
 import { createSceneryArena } from '../../src/scenery/index.js';
-import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, FollowCamera, loadCameraOptions, type Actor } from '../../src/three/index.js';
+import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, createCommandMode, FollowCamera, loadCameraOptions, type Actor, type CommandMode } from '../../src/three/index.js';
 import { createCountry, createField, createPlace, FIELD, ROAM } from './place.js';
 
 /** Phones draw less: no distant trees, smaller shadows. */
@@ -59,7 +59,7 @@ const KITS: readonly { name: string; choice: Partial<Choice> }[] = [
   { name: 'Espadas e magia', choice: { weapon: 'sword1H', second: 'rifle', shield: true, role: 'duelist', ability: 'duelist_flash', posture: 'balanced', allies: [ally('guardian', 'guardian_rush'), ally('assassin', 'assassin_ambush'), ally('healer', 'healer_mend', 'support')], encounter: 'great_battle' } },
 ];
 
-interface Fight { world: CombatWorld; /** Who is being played now, and who the menu calls "você". */ player: Combatant; hero: Combatant; party: Party; switcher: PartySwitcher; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
+interface Fight { world: CombatWorld; /** Who is being played now, and who the menu calls "você". */ player: Combatant; hero: Combatant; party: Party; switcher: PartySwitcher; /** The view from above. */ above: CommandMode; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
 let fight: Fight | null = null;
 const CAMERA_KEY = 'gvc-arena-camera'; let tuner: CameraTuner | null = null;
 /** How the sides are told apart, kept in the browser. */
@@ -72,7 +72,7 @@ const LOOK_PANEL = { name: 'Aliados e inimigos', settings: [
 ] };
 const makeTuner = (follow: FollowCamera): CameraTuner => new CameraTuner(follow, { container: document.body, storage: CAMERA_KEY, extra: LOOK_PANEL, onOpen(open) { document.body.classList.toggle('tuning', open); if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (fight && menu.hidden && !PHONE) input.capture(); } });
 input.onOrder = (n) => { if (fight && !fight.over) fight.party.order(n); };
-input.onView = (action) => { if (!fight || !tuner) return; if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else { fight.follow.options.side *= -1; tuner.refresh(); } };
+input.onView = (action) => { if (!fight || !tuner) return; if (action === 'command') { if (menu.hidden && !fight.over && !tuner.open && !arsenal.open) fight.above.toggle(); } else if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else { fight.follow.options.side *= -1; tuner.refresh(); } };
 
 const carried = (): Loadout[] => [choice.weapon, ...(choice.second && choice.second !== choice.weapon ? [choice.second] : [])].map((id) => { const weapon = weapons.get(id); return { weapon, offhand: choice.shield && weapon.hands === 'one' ? weapons.get('shield') : null }; });
 /** Changes asked in the middle of the fight, made as soon as the character is free to. */
@@ -104,13 +104,14 @@ function begin(): void {
   const fx = new CombatFx(world, scene, lookup, { camera, player, reducedMotion, outline: look.outline, marks: look.marks, softness: look.softness / 100 });
   const hud = new CombatHud({ world, player, camera, actors: lookup, container: game, input, party, switcher, accessibility: { reducedMotion } });
   const sound = new CombatSound(world, () => { const c = fight?.player ?? player; return { position: c.position, yaw: follow.yaw, combatant: c }; }, { muted: choice.mute });
-  fight = { world, player, hero: player, party, switcher, follow, fx, hud, sound, actors, gone, over: 0 };
+  const above = createCommandMode({ party, input, camera, scene, element: renderer.domElement, container: game, actors: lookup, yaw: () => follow.yaw, hud, reducedMotion });
+  fight = { world, player, hero: player, party, switcher, above, follow, fx, hud, sound, actors, gone, over: 0 };
   if (player.gun) follow.pitch = -0.08;
   menu.hidden = true; input.reset(); input.enabled = true;
 }
 function end(): void {
   if (!fight) return;
-  for (const part of [fight.fx, fight.hud, fight.sound, fight.follow]) (part as { dispose?(): void }).dispose?.();
+  for (const part of [fight.above, fight.fx, fight.hud, fight.sound, fight.follow]) (part as { dispose?(): void }).dispose?.();
   for (const a of fight.actors.values()) { scene.remove(a.group); a.dispose(); }
   if (tuner) tuner.open = false;
   arsenal.open = false; wanted.clear(); single = false; fight = null;
@@ -185,17 +186,17 @@ let seconds = 0;
 function frame(dt: number): void {
   seconds += dt;
   if (fight) {
-    const { world, party, switcher, follow, fx, hud, sound, actors } = fight;
-    input.update(dt); const busy = !(menu.hidden || fight.over) || tuner?.frozen || arsenal.open, slow = dt * switcher.update(busy ? 0 : dt), player = fight.player; follow.rotate(input.look.yaw, input.look.pitch); input.apply(player, follow.yaw, follow.pitch, follow.aim(player));
+    const { world, party, switcher, above, follow, fx, hud, sound, actors } = fight; if (fight.over) above.hide(); document.body.classList.toggle('above', above.open);
+    input.update(dt); const busy = !(menu.hidden || fight.over) || tuner?.frozen || arsenal.open, fast = busy ? 0 : above.update(dt), slow = dt * fast * switcher.update(busy ? 0 : dt * fast), player = fight.player; follow.rotate(input.look.yaw, input.look.pitch); input.apply(player, follow.yaw, follow.pitch, follow.aim(player));
     for (const [slot, set] of wanted) if (!dressing?.alive || world.equip(dressing, set, slot)) wanted.delete(slot);
     if (single && !wanted.size && dressing) { if (dressing.slot > 0) dressing.press({ type: 'swap', slot: 0 }); else { dressing.loadout.length = 1; single = false; } }
     if ((menu.hidden || fight.over) && !tuner?.frozen && !arsenal.open) world.update(slow);
     for (const a of actors.values()) a.update(slow);
-    follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; for (const c of party.companions) { const a = actors.get(c); if (a) a.group.visible = !follow.blocks(c, player); } fx.update(slow); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
+    follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; for (const c of party.companions) { const a = actors.get(c); if (a) a.group.visible = !follow.blocks(c, player); } above.draw(busy ? 0 : dt); fx.update(slow); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
     const won = choice.encounter !== FREE && !world.combatants.some((c) => c.alive && c.team === 'enemies') && !world.combatants.some((c) => c.kind === 'dummy');
     if ((won || party.defeated) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : party.companions.length ? 'O grupo caiu' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
   } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 13.5, 10.5, Math.cos(a) * 13.5); camera.lookAt(0, 6, 0); }
-  const centre = fight?.player.position ?? { x: 0, y: 5, z: 0 };
+  const centre = (fight?.above.open ? fight.above.view.focus : fight?.player.position) ?? { x: 0, y: 5, z: 0 };
   air.update(dt, camera, centre); view.setWind(air.wind); view.update(camera, seconds); renderer.render(scene, camera);
 }
 // leaving pointer lock pauses

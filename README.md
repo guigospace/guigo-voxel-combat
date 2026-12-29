@@ -33,6 +33,7 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e 
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
 - **Grupo com armas de fogo:** mais seis papéis (Assalto, Suporte, Batedor, Franco-atirador, Médico e Demolidor), com cinco habilidades cada. Eles se protegem, cercam o inimigo, jogam granada e fumaça e arrastam quem caiu para longe dos tiros.
   Tiros que passam perto deixam qualquer um acuado. A cura é por curativos, e a vida tem blocos. No menu da arena, "Grupos prontos" monta tudo com um clique.
+- **Visão tática:** um botão mostra a luta de cima, quase parada, para dar ordens a um aliado, a vários ou a todos: mover, atacar, flanquear, prender, granada, esperar e outras, em sequência ou ao seu sinal. Antes de confirmar, bonecos mostram onde cada um vai ficar, o caminho e em quem vai atirar. No controle, uma ordem de ataque são três toques: quem, em quem, confirmar.
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
 - **Botões:** uma janela para trocar teclas e botões do mouse, inclusive os laterais. As dicas na tela acompanham a escolha.
 - **Armas a qualquer momento:** Tab abre a lista e troca a que está na mão ou a guardada, sem recomeçar a luta.

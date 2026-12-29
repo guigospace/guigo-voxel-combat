@@ -181,6 +181,12 @@ e ouça `control`. A câmera lenta (`SlowMotion`, números em `SLOW_RULES`) tamb
 
 Táticas são dados: `tactics.register({ id, name, description, icon, focus | spread | around, leash, range })`; `flank`, `suppress`, `ambush` e `cooldown` também são opções; as oito primeiras vão para a roda, e `party.command(id)` usa qualquer uma (evento `tactic`).
 
+Ordens: `party.assign('move', { who: [aliado], at, queue, signal })` devolve `{ who, reason }`: quem aceitou, ou por que ninguém aceitou. Sem `who`, vale para todos. `party.stay()`, `setFire(quem, 'free' | 'return' | 'hold')`, `recall()` e `go()` (dá o sinal) completam. Ordens novas entram no registro `orders`; o evento é `order` (`given`, `done`…).
+
+Previsão: `foreseeTactic(party, 'pincer', { target, at })` e `foreseeOrder(party, 'flank', { who, target })` devolvem `{ moves, areas, ends }` sem mudar nada, ou `null` se ninguém puder. `command` e `assign` mandam os aliados para os mesmos abrigos.
+
+Visão tática pronta: `createCommandMode({ party, input, camera, scene, element, container, actors, yaw, hud })`, de `/three`. A cada quadro: `const tempo = dt * visao.update(dt)` depois de `input.update(dt)`, e `visao.draw(dt)` depois da câmera e dos corpos. Chame `visao.toggle()` quando `input.onView` receber `command`. Os textos estão em `COMMAND_TEXT`, os números em `VIEW_RULES` e `COMMAND_INPUT`. Para outra interface, use só `CommandView`, que não depende de Three.js.
+
 Ataque combinado: `party.union.strike(aliado?)`, com a barra em `party.union.value` (0 a 1). O que cada papel faz está no registro `duos`, com o id do papel: `{ id, name, opener, finisher }`, e cada parte tem um ataque comum. Um papel sem registro usa o do Duelista. `DUO_RULES` tem os ganhos da barra; os eventos são `union` (encheu) e `duo` (`start`, `finish`, `end`).
 
 Armas de fogo: os papéis `assault`, `support`, `scout`, `sniper`, `medic` e `demolisher` usam `kit` (`grenades`, `smokes`, `bandages`, `sidearm`) e `aid` (rapidez para curar e levantar). Para a vida em blocos, crie o jogador com `blocks: 4, bandages: 2, smokes: 1`: os aliados seguem o líder. Os números estão em `PRESSURE_RULES`, `AID_RULES`, `SQUAD_RULES` e `GUN_RULES.flank`.

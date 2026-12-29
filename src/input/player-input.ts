@@ -3,6 +3,7 @@ import type { Combatant } from '../core/combatant.js';
 import { ActionState } from './actions.js';
 import { DEFAULT_BINDINGS, type Action, type Bindings, type Device } from './bindings.js';
 import { TouchControls } from './touch.js';
+import type { CommandControls } from './command-controls.js';
 
 export interface PlayerInputOptions {
   /** Usually the canvas. Receives the mouse and the fingers. */
@@ -36,6 +37,15 @@ export class PlayerInput {
   holds(action: Action): boolean { return this.actions.has(action); }
   /** Upright: the player passed to another character. */
   stand(): void { this.actions.prone = this.actions.crouching = false; }
+  /** While set, every device goes to it and the combatant stands still: the view from above. */
+  get commander(): CommandControls | null { return this.commanding; }
+  set commander(c: CommandControls | null) {
+    if (c === this.commanding) return; const pad = this.findPad(); this.release(); this.commanding = c;
+    // what is down now only counts after being let go
+    this.swallowed.clear(); if (pad) for (let i = 0; i < pad.buttons.length; i++) if (pad.buttons[i]!.pressed) this.swallowed.add(i);
+    if (this.touch) this.touch.visible = !c && this.current === 'touch'; c?.begin(this.current);
+  }
+  private commanding: CommandControls | null = null; private readonly swallowed = new Set<number>();
   private current: Device = 'keyboard';
   private readonly actions: ActionState; private readonly touch: TouchControls | null = null;
   private readonly undo: (() => void)[] = [];
@@ -53,12 +63,13 @@ export class PlayerInput {
     this.rebind();
     const on = (target: EventTarget, type: string, run: (e: never) => void, passive = true): void => { target.addEventListener(type, run as (e: Event) => void, { passive }); this.undo.push(() => target.removeEventListener(type, run as (e: Event) => void)); };
     const key = (code: string, down: boolean): boolean => {
+      const above = this.commanding; if (above && !/^(Mouse|Wheel)/.test(code)) { if (down && !this.enabled) return false; if (down) this.setDevice('keyboard'); return above.key(code, down); }
       const action = this.keys.get(code); if (!action) return false;
       if (down) { if (!this.enabled) return false; this.setDevice('keyboard'); this.actions.down(action, code, this.bindings.hold.heavy <= 0); } else this.actions.up(action, code);
       return true;
     };
     // repeats too: Alt held together with D or the arrows is a shortcut of the browser
-    on(win, 'keydown', (e: KeyboardEvent) => { if (typing(e.target)) return; if (e.repeat ? this.enabled && this.keys.has(e.code) : key(e.code, true)) e.preventDefault(); }, false);
+    on(win, 'keydown', (e: KeyboardEvent) => { if (typing(e.target)) return; if (e.repeat ? this.enabled && (this.commanding !== null || this.keys.has(e.code)) : key(e.code, true)) e.preventDefault(); }, false);
     // letting go of Alt would open the menu of the browser
     on(win, 'keyup', (e: KeyboardEvent) => { if (key(e.code, false) && !typing(e.target)) e.preventDefault(); }, false);
     const capture = options.pointerLock !== false && typeof element.requestPointerLock === 'function', captured = (): boolean => !capture || this.lockFailed || doc.pointerLockElement === element;
@@ -68,18 +79,20 @@ export class PlayerInput {
       if (!captured()) { this.setDevice('keyboard'); this.capture(); return; }
       // browsers refuse the lock for a moment after Esc: try again at the next click
       if (capture && this.lockFailed && doc.pointerLockElement !== element) this.capture();
+      if (this.commanding) { this.setDevice('keyboard'); this.spot(e); this.commanding.button(e.button, true); return; }
       key(`Mouse${e.button}`, true);
     }, false);
     // the side buttons would leave the page
-    on(win, 'mouseup', (e: MouseEvent) => { key(`Mouse${e.button}`, false); if (e.button > 2 && this.enabled) e.preventDefault(); }, false);
+    on(win, 'mouseup', (e: MouseEvent) => { if (this.commanding) this.commanding.button(e.button, false); else key(`Mouse${e.button}`, false); if (e.button > 2 && this.enabled) e.preventDefault(); }, false);
     on(element, 'auxclick', (e: Event) => { e.preventDefault(); }, false);
-    on(win, 'mousemove', (e: MouseEvent) => { if (captured() && this.enabled) { this.mouseX += e.movementX || 0; this.mouseY += e.movementY || 0; } });
+    on(win, 'mousemove', (e: MouseEvent) => { if (captured() && this.enabled && this.commanding) { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.setDevice('keyboard'); if (doc.pointerLockElement === element) this.commanding.mouse(e.movementX || 0, e.movementY || 0); else this.spot(e); } else if (captured() && this.enabled) { this.mouseX += e.movementX || 0; this.mouseY += e.movementY || 0; } });
     let wheel = 0;
-    on(element, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (!captured() || e.timeStamp - wheel < 160) return; wheel = e.timeStamp; const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; key(code, true); key(code, false); }, false);
+    on(element, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (this.commanding) { if (this.enabled) this.commanding.scroll(e.deltaY); return; } if (!captured() || e.timeStamp - wheel < 160) return; wheel = e.timeStamp; const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; key(code, true); key(code, false); }, false);
     on(element, 'contextmenu', (e: Event) => { e.preventDefault(); }, false);
     on(win, 'blur', () => this.release());
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.release(); });
     on(doc, 'pointerlockchange', () => { if (doc.pointerLockElement !== element) this.release(); else this.lockFailed = false; });
+    for (const [type, phase] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'cancel']] as const) on(element, type, (e: PointerEvent) => { if (!this.commanding || !this.enabled || e.pointerType !== 'touch') return; this.setDevice('touch'); const b = element.getBoundingClientRect(); this.commanding.finger(phase, e.pointerId, e.clientX - b.left, e.clientY - b.top); });
     if (options.touch !== false) {
       this.touch = new TouchControls(element, this.actions, () => this.setDevice('touch'));
       if (options.touch === true || win.matchMedia?.('(hover: none) and (pointer: coarse)').matches) this.setDevice('touch');
@@ -99,7 +112,13 @@ export class PlayerInput {
   /** Call after changing `bindings.keyboard`. */
   rebind(): void { this.version++; this.release(); this.keys.clear(); for (const [action, codes] of Object.entries(this.bindings.keyboard)) for (const c of codes ?? []) this.keys.set(c, action as Action); }
 
+  /** Where the free mouse is. */
+  private spot(e: MouseEvent): void { if (this.element.ownerDocument.pointerLockElement === this.element) return; const b = this.element.getBoundingClientRect(); this.commanding?.mouse(e.movementX || 0, e.movementY || 0, { x: e.clientX - b.left, y: e.clientY - b.top }); }
   update(dt: number): void {
+    if (this.commanding) {
+      const pad = this.enabled ? this.findPad() : null, above = this.commanding; this.actions.clear(); this.look.yaw = this.look.pitch = this.move.x = this.move.y = this.mouseX = this.mouseY = 0; if (this.touch) { this.touch.lookX = this.touch.lookY = this.touch.x = this.touch.y = 0; }
+      if (!this.enabled) return; if (pad && (pad.buttons.some((b, i) => b.pressed && !this.swallowed.has(i)) || pad.axes.slice(0, 4).some((v) => Math.abs(v) > 0.4))) this.setDevice('gamepad'); above.update(dt, pad); return;
+    }
     const b = this.bindings, flip = b.invertY ? -1 : 1, a = this.actions;
     let x = Number(a.has('right')) - Number(a.has('left')), y = Number(a.has('forward')) - Number(a.has('back'));
     // turning right lowers the yaw; looking up raises the pitch
@@ -150,16 +169,17 @@ export class PlayerInput {
 
   private setDevice(d: Device): void {
     if (d === this.current) return;
-    this.current = d; if (this.touch) this.touch.visible = d === 'touch'; this.onDevice?.(d);
+    this.current = d; if (this.touch) this.touch.visible = d === 'touch' && !this.commanding; this.onDevice?.(d);
   }
   private stick(x: number, y: number): [number, number] { const l = Math.hypot(x, y), d = this.bindings.deadZone; if (!(l > d)) return [0, 0]; const k = Math.min(1, (l - d) / (0.96 - d)) / l; return [x * k, y * k]; }
+  private findPad(): Gamepad | null { const all = this.gamepads(); return all[this.padIndex] ?? all.find((p) => p?.connected) ?? null; }
   private readPad(): Gamepad | null {
-    const all = this.gamepads(), pad = all[this.padIndex] ?? all.find((p) => p?.connected) ?? null;
+    const pad = this.findPad();
     if (!pad) { for (const [i, action] of this.pad) this.actions.up(action, `pad${i}`); this.pad.clear(); return null; }
     this.padIndex = pad.index;
     const { gamepad, gamepadGun, gamepadModifier: m } = this.bindings, shifted = Boolean(pad.buttons[m.button]?.pressed);
     for (let i = 0; i < pad.buttons.length; i++) {
-      const down = pad.buttons[i]!.pressed, active = this.pad.get(i);
+      const down = pad.buttons[i]!.pressed, active = this.pad.get(i); if (this.swallowed.has(i)) { if (down) continue; this.swallowed.delete(i); }
       if (down && active === undefined) {
         const action = (shifted ? find(m.actions, i) : undefined) ?? (this.actions.gun ? find(gamepadGun, i) : undefined) ?? find(gamepad, i);
         if (i !== m.button) { if (!action) continue; this.setDevice('gamepad'); this.pad.set(i, action); this.actions.down(action, `pad${i}`, true); }

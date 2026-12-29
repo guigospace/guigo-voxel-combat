@@ -31,6 +31,10 @@ export interface TacticDefinition {
   flush?: boolean;
   /** Each one aims at a foe and waits: the first shot of the leader is the sign. */
   sync?: boolean;
+  /** Shoots without stopping, so that the foe stays where it is. */
+  pin?: boolean;
+  /** Does not fight. */
+  quiet?: boolean;
   /** Metres from the leader where they take cover, instead of the ones of the posture. */
   roam?: number;
   /** Seconds it lasts. */
@@ -42,7 +46,8 @@ export interface TacticDefinition {
 }
 export const tactics = new Registry<TacticDefinition>('tactic');
 /** The one in use: whom it is about, or where. */
-export interface ActiveTactic { definition: TacticDefinition; target: Combatant | null; place: (Vec3 & { yaw: number }) | null; /** World time when it began. */ since: number }
+export interface ActiveTactic { definition: TacticDefinition; target: Combatant | null; place: (Vec3 & { yaw: number }) | null; /** World time when it began. */ since: number;
+  /** Which side to go round by, instead of taking turns. */ side?: -1 | 1; /** Someone to look after. */ ward?: Combatant; /** Exactly in that place, not around it. */ exact?: boolean }
 
 /** They go in the wheel in this order, from the top and clockwise. */
 export const TACTICS: readonly TacticDefinition[] = [

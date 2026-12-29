@@ -46,7 +46,7 @@ export class ActionState {
       case 'reload': case 'sight': case 'swap': case 'cover': case 'mount': case 'aid': this.commands.push({ type: action }); break;
       // who holds something else gets up to throw
       case 'grenade': case 'smoke': if (!this.gun) this.prone = false; break;
-      case 'shoulder': case 'camera': case 'arsenal': this.onView?.(action); break;
+      case 'shoulder': case 'camera': case 'arsenal': case 'command': this.onView?.(action); break;
       case 'ability1': this.commands.push({ type: 'ability' }); break;
       case 'ability2': case 'ability3': case 'ability4': this.onOrder?.(Number(action.slice(7)) - 2); break;
       case 'prone': this.prone = !this.prone; this.crouching = false; break;

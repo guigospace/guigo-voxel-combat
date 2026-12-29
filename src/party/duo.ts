@@ -97,10 +97,10 @@ export class Union {
   describe(c: Combatant): string { return partsOf(c).opener.description; }
 
   /** With this companion, or the nearest one to the target. Says why when it cannot. */
-  strike(partner?: Combatant): boolean {
+  strike(partner?: Combatant, on: Combatant | null = null): boolean {
     const { world, leader, companions } = this.party, deny = (reason: 'union' | 'partner' | 'target' | 'ability'): boolean => { world.events.emit('denied', { combatant: leader, reason }); return false; };
     if (this.running) return false; if (!this.full) return deny('union'); if (!leader.alive || leader.mount || leader.helping || leader.state === 'stun' || leader.state === 'broken') return deny('ability');
-    const near = (o: Combatant | null): Combatant | null => (o?.alive && o.stat('visibility') > 0 && flatDistance(o.position, leader.position) < (leader.gun ? DUO_RULES.gunRange : DUO_RULES.range) ? o : null), target = near(leader.lock) ?? near(world.pickTarget(leader, leader.intent.aimYaw, leader.gun ? DUO_RULES.gunRange : DUO_RULES.range, 1)) ?? near(world.pickTarget(leader, leader.yaw, DUO_RULES.range));
+    const near = (o: Combatant | null): Combatant | null => (o?.alive && o.stat('visibility') > 0 && flatDistance(o.position, leader.position) < (leader.gun ? DUO_RULES.gunRange : DUO_RULES.range) ? o : null), target = near(on) ?? near(leader.lock) ?? near(world.pickTarget(leader, leader.intent.aimYaw, leader.gun ? DUO_RULES.gunRange : DUO_RULES.range, 1)) ?? near(world.pickTarget(leader, leader.yaw, DUO_RULES.range));
     if (!target) return deny('target');
     const who = partner ? (this.able(partner) ? partner : undefined) : companions.filter((c) => this.able(c)).sort((a, b) => flatDistance(a.position, target.position) - flatDistance(b.position, target.position))[0]; if (!who) return deny('partner');
     this.value = 0; const r = this.running = { leader, partner: who, target, name: this.nameWith(who), lent: leader.lock !== target, until: world.time + DUO_RULES.longest, phase: 'open' } satisfies DuoRun;

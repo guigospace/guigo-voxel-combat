@@ -1,11 +1,12 @@
 import { Color, Object3D, PerspectiveCamera, Scene, type Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { attacks, barrage, breath, CombatWorld, effects, flatArena, idleIntent, quake, shot, spells, swing, type Arena, type Combatant } from '../src/index.js';
+import { attacks, barrage, breath, CombatWorld, effects, flatArena, idleIntent, quake, shot, boxArena, CommandView, Party, spells, swing, weapons, type Arena, type Combatant } from '../src/index.js';
 import { createPlayerInput } from '../src/input/index.js';
 import { FollowCamera } from '../src/three/camera/index.js';
 import type { Actor } from '../src/three/contracts.js';
 import { CombatFx, lookOf, LOOKS } from '../src/three/fx/index.js';
 import { CombatHud } from '../src/three/hud/index.js';
+import { createCommandMode, createCommandScreen } from '../src/three/command/index.js';
 import { testAttacks, weapon } from './helpers.js';
 
 /** Just enough DOM for the interface to run. */
@@ -17,6 +18,9 @@ class FakeElement extends EventTarget {
   get textContent(): string { return this.own + this.children.map((c) => c.textContent).join(''); } set textContent(v: string) { this.children = []; this.own = v; }
   classList = { toggle: (n: string, on: boolean): void => { const s = new Set(this.className.split(' ').filter(Boolean)); if (on) s.add(n); else s.delete(n); this.className = [...s].join(' '); }, add: (n: string): void => this.classList.toggle(n, true), remove: (n: string): void => this.classList.toggle(n, false), contains: (n: string): boolean => this.className.split(' ').includes(n) };
   append(...list: FakeElement[]): void { for (const e of list) { e.remove(); e.parent = this; this.children.push(e); } }
+  insertBefore(e: FakeElement, before: FakeElement | null): void { e.remove(); e.parent = this; const n = before ? this.children.indexOf(before) : -1; this.children.splice(n < 0 ? this.children.length : n, 0, e); }
+  get firstChild(): FakeElement | null { return this.children[0] ?? null; }
+  closest(): FakeElement | null { return this.dataset['press'] ? this : this.parent?.closest() ?? null; }
   remove(): void { const p = this.parent; if (p) p.children = p.children.filter((c) => c !== this); this.parent = null; }
   setAttribute(k: string, v: string): void { this.attributes[k] = v; }
   getBoundingClientRect(): object { return { left: 0, top: 0, width: 800, height: 600 }; }
@@ -88,5 +92,29 @@ describe('touch controls', () => {
     const light = input.touchButton('light')!; f(light, 'pointerdown', 3, 0, 0); input.update(0.1); f(light, 'pointerup', 3, 0, 0); input.apply(c, 0, 0);
     const lock = input.touchButton('lock')!; f(lock, 'pointerdown', 4, 0, 0); f(lock, 'pointermove', 4, 40, 0); f(lock, 'pointerup', 4, 40, 0); input.apply(c, 0, 0); expect(commands).toEqual([{ type: 'light' }, { type: 'lock', direction: 1 }]);
     f(canvas, 'pointerup', 1, 100, 300); input.update(1 / 60); input.apply(c, 0, 0); expect(c.intent.z).toBeCloseTo(0); input.dispose(); expect(host.children).toHaveLength(1);
+  });
+});
+
+describe('the view from above', () => {
+  const setup = (boxes: { x: number; z: number; w: number; d: number; h: number }[] = []) => {
+    const world = new CombatWorld({ arena: boxArena([{ x: 0, z: -24, w: 60, d: 1, h: 9 }, ...boxes]), seed: 5 }), player = world.spawn({ team: 'player', name: 'Cora', height: 1.72, weapon: weapons.get('sword1H') }), party = new Party(world, player); for (const r of ['guardian', 'duelist', 'mage']) party.add(r);
+    const still = { think() { /* stands there */ } }, seen = world.spawn({ team: 'enemies', name: 'Visto', height: 1.75, position: { x: 1, z: 7 }, brain: still }), hidden = world.spawn({ team: 'enemies', name: 'Escondido', height: 1.75, position: { x: 0, z: -34 }, yaw: Math.PI, brain: still }); seen.awareness.set(player.id, 1); world.update(1 / 60);
+    const doc = new FakeDocument(), container = doc.createElement('div'), canvas = doc.createElement('canvas'), camera = new PerspectiveCamera(50, 800 / 600, 0.1, 300), scene = new Scene(), actors = new Map(world.combatants.map((c) => [c, fakeActor(c)] as const)); camera.position.set(0, 2, -5); camera.lookAt(0, 1, 0);
+    const input = createPlayerInput({ element: canvas as unknown as HTMLElement, touch: false, gamepads: () => [] }), hud = new CombatHud({ container: container as unknown as HTMLElement, world, player, camera, actors: (c) => actors.get(c) }), above = createCommandMode({ party, input, camera, scene, element: canvas as unknown as HTMLElement, container: container as unknown as HTMLElement, actors: (c) => actors.get(c), yaw: () => 0, hud });
+    const frame = (seconds: number): void => { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) { input.update(1 / 60); world.update((1 / 60) * above.update(1 / 60)); camera.position.set(0, 2, -5); camera.lookAt(0, 1, 0); above.draw(1 / 60); } }; return { world, player, party, seen, hidden, doc, container, canvas, camera, scene, actors, input, hud, above, frame };
+  };
+  const all = (e: FakeElement): FakeElement[] => [e, ...e.children.flatMap(all)];
+  it('goes up, slows time almost to a stop, hides who nobody sees and gives everything back', () => {
+    const s = setup(), things = s.scene.children.length, group = (c: Combatant): Object3D => s.actors.get(c)!.group; s.above.toggle(); s.frame(0.8); expect(s.camera.position.y).toBeGreaterThan(15); expect(s.above.update(1 / 60)).toBeLessThan(0.08); expect(s.hud.hidden).toBe(true); expect(s.input.commander).toBe(s.above.controls); expect(group(s.seen).visible).toBe(true); expect(group(s.hidden).visible).toBe(false);
+    s.above.toggle(); s.frame(0.8); expect(s.camera.position.y).toBeCloseTo(2); expect(s.above.update(1 / 60)).toBeCloseTo(1, 1); expect(s.hud.hidden).toBe(false); expect(s.input.commander).toBeNull(); expect(group(s.hidden).visible).toBe(true); s.above.dispose(); expect(s.scene.children.length).toBeLessThanOrEqual(things); expect(all(s.container).some((e) => e.className.startsWith('gvc'))).toBe(false);
+  });
+  it('shows what each one was told, and why something was refused', () => {
+    const s = setup(); s.above.toggle(); s.frame(0.6); const { view } = s.above; view.select(s.party.companions[0]!); view.aim(s.seen.position, s.seen); view.smart(); s.frame(0.05); const root = all(s.container).find((e) => e.className.startsWith('gvc '))!; expect(root.textContent).toContain('Atacar: Visto'); expect(root.textContent).toContain('Granada');
+    expect(all(root).filter((e) => e.className.includes('gvc-tag')).map((e) => e.textContent)).not.toContain('Escondido'); const grenade = all(root).find((e) => e.tagName === 'button' && e.textContent.includes('Granada'))!; grenade.dispatchEvent(new Event('click', { cancelable: true })); s.frame(0.05); expect(view.armed).toBeNull(); expect(all(root).find((e) => e.className === 'note')).toMatchObject({ hidden: false, textContent: 'Sem granadas' });
+  });
+  it('presses its buttons with the captured mouse', () => { const s = setup(); s.above.toggle(); s.frame(0.6); const flank = all(s.container).find((e) => e.tagName === 'button' && e.textContent.includes('Flanquear'))!; Object.assign(s.doc, { elementFromPoint: () => flank.children[1] }); s.above.controls.button(0, true); expect(s.above.view.armed?.id).toBe('flank'); expect(s.above.view.party.brainOf(s.party.companions[0]!).orders.current).toBeNull(); });
+  it('finds people, the ground, and the ground beside a wall', () => {
+    const { party, camera, canvas, world, seen } = setup([{ x: 6, z: 3, w: 4, d: 1, h: 1 }]), view = new CommandView(party); view.show(0); view.update(1 / 60); camera.position.set(0, 22, -8); camera.lookAt(0, 0, 3); camera.updateMatrixWorld(); const screen = createCommandScreen(camera, view, canvas as unknown as HTMLElement, world.arena), px = (x: number, y: number, z: number): [number, number] => { const v = camera.position.clone().set(x, y, z).project(camera); return [(v.x * 0.5 + 0.5) * 800, (-v.y * 0.5 + 0.5) * 600]; };
+    expect(screen.pick(...px(1, 0.9, 7))?.who).toBe(seen); const g = screen.pick(...px(-6, 0, 9))!; expect(g.who).toBeNull(); expect(g.at.x).toBeCloseTo(-6, 0); expect(g.at.z).toBeCloseTo(9, 0); const w = screen.pick(...px(6, 1, 3))!; expect(w.at.y).toBeCloseTo(0, 1); expect(Math.abs(w.at.z - 3)).toBeGreaterThan(0.5);
   });
 });

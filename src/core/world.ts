@@ -68,6 +68,8 @@ export interface CombatEvents {
   aid: { combatant: Combatant; target: Combatant; phase: 'start' | 'end' | 'cancel' | 'add' };
   /** Something a companion shouts; the interface has the words. */
   callout: { combatant: Combatant; id: string };
+  /** What a companion was told by the player. `order` is null when it was let go. */
+  order: { combatant: Combatant; order: string | null; phase: 'given' | 'start' | 'done' | 'failed'; target: Combatant | null; place: Vec3 | null };
   /** Pressed itself against a wall, or left it. */
   cover: { combatant: Combatant; on: boolean };
   /** aim: holds one. add: found more. */

@@ -7,7 +7,7 @@ import { flatDistance, yawTo, type Vec3 } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
 
 /** Something a companion says; the interface has the words. */
-export type Callout = 'reload' | 'grenade' | 'smoke' | 'flank_left' | 'flank_right' | 'moving' | 'pinned' | 'rescue' | 'bandage' | 'sniper' | 'down' | 'ready' | 'throwing';
+export type Callout = 'reload' | 'grenade' | 'smoke' | 'flank_left' | 'flank_right' | 'moving' | 'pinned' | 'rescue' | 'bandage' | 'sniper' | 'down' | 'ready' | 'throwing' | 'roger' | 'no_way';
 /** Tunable numbers. Metres and seconds. */
 export const SQUAD_RULES = {
   /** From how far a shooter counts as a danger. */

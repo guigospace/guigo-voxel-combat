@@ -113,7 +113,10 @@ export function stepCover(world: CombatWorld, c: Combatant, dt: number): void {
   const v = c.cover; if (!v) return;
   const i = c.intent, moving = Math.hypot(i.x, i.z) > 0.2, sends = c.attack !== null && c.attack.definition.steps.some((s) => s.do === 'projectile'), melee = c.attack !== null && !sends && (c.attack.definition.steps.length === 0 || c.attack.definition.steps.some((s) => LEAVING.has(s.do)));
   const thrown = c.state === 'dodge' || c.state === 'broken' || c.state === 'dead' || (c.state === 'stun' && (c.stun === 'knockdown' || c.stun === 'launch'));
-  if (thrown || melee || !c.grounded || c.prone || i.prone || (i.sprint && moving) || flatDistance(c.position, v.position) > COVER_RULES.step + 0.6) { leaveCover(world, c); return; }
+  if (thrown || melee || !c.grounded || c.prone || i.prone || (i.sprint && moving) || flatDistance(c.position, v.position) > COVER_RULES.step + 0.6) {
+    // it had asked to leave as well: asking twice would put it back
+    if (c.buffered?.command.type === 'cover') c.buffered = null; leaveCover(world, c); return;
+  }
   if (c.state === 'stun') { v.out = Math.max(0, v.out - dt / COVER_RULES.hide); c.crouching = v.low; return; }
   const g = c.gun, wants = c.throwing ? !v.low : c.attack !== null ? sends : (g ? g.reload < 0 && c.swapTime <= 0 && (i.guard || i.trigger || g.wanted > 0 || g.hot > HOT - COVER_RULES.linger) : i.guard && Boolean(c.weapon?.ranged));
   if (wants) {

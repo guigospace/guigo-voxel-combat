@@ -26,13 +26,13 @@ export const HUD_TEXT = { chosen: '◎ alvo do grupo',
 };
 /** Buttons and what they do. In the ones of the keyboard, `{lock}` becomes the keys of that action, whatever the player chose. */
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:switch}', 'trocar de personagem (segure: escolher)'], ['{1:tactics}', 'táticas (segure: escolher)'], ['{1:duo}', 'ataque combinado (segure: com quem)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:switch}', 'trocar de personagem (segure: escolher)'], ['{1:command}', 'visão tática: ordens vistas de cima'], ['{1:tactics}', 'táticas (segure: escolher)'], ['{1:duo}', 'ataque combinado (segure: com quem)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
   gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)'], ['RB + segurar RT', 'mirar granada (solte: lançar)']],
   touch: [],
 };
 /** Shown instead while a firearm is in the hands. */
 export const GUN_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atirar'], ['{1:guard}', 'mirar'], ['{1:cover}', 'proteger-se'], ['{lock}', 'travar alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['Segurar {1:smoke}', 'mirar fumaça'], ['{1:aid}', 'curativo, ou arrastar quem caiu'], ['{1:reload}', 'recarregar'], ['{1:sight}', 'trocar de mira'], ['{1:swap}', 'trocar de arma'], ['{1:heavy}', 'coronhada'], ['{crouch}', 'agachar (segure: deitar)'], ['{1:prone}', 'deitar'], ['{1:dodge} / {1:sprint}', 'esquivar / correr'], ['{1:shoulder}', 'trocar de ombro'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atirar'], ['{1:guard}', 'mirar'], ['{1:cover}', 'proteger-se'], ['{lock}', 'travar alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['Segurar {1:smoke}', 'mirar fumaça'], ['{1:aid}', 'curativo, ou arrastar quem caiu'], ['{1:reload}', 'recarregar'], ['{1:sight}', 'trocar de mira'], ['{1:swap}', 'trocar de arma'], ['{1:heavy}', 'coronhada'], ['{crouch}', 'agachar (segure: deitar)'], ['{1:prone}', 'deitar'], ['{1:dodge} / {1:sprint}', 'esquivar / correr'], ['{1:shoulder}', 'trocar de ombro'], ['{1:command}', 'visão tática: ordens vistas de cima'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
   gamepad: [['RT', 'atirar'], ['LT', 'mirar'], ['LB', 'proteger-se'], ['RB + segurar RT', 'mirar granada (solte: lançar)'], ['RB + segurar Select', 'mirar fumaça'], ['RB + analógico esq.', 'curativo, ou arrastar quem caiu'], ['X', 'recarregar'], ['Direcional ↑ / ↓', 'trocar de arma / mira'], ['Y', 'coronhada'], ['Analógico esq.', 'agachar (segure: deitar)'], ['B', 'esquivar (segure: correr)']],
   touch: [],
 };
@@ -96,7 +96,7 @@ export class CombatHud {
   private readonly party: PartyPanel | null = null;
   /** The player passed to another character. */
   follow(player: Combatant): void { this.o.player = player; this.spellKey = '-'; this.root.classList.remove('riding'); this.steed.hidden = true; }
-  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB', tactics: 'RB + LT', duo: 'RB + R3', smoke: 'RB + Select', aid: 'RB + L3', cover: 'LB' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
+  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB', tactics: 'RB + LT', command: 'Start', duo: 'RB + R3', smoke: 'RB + Select', aid: 'RB + L3', cover: 'LB' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
   private ability: { root: HTMLElement; button: HTMLElement | null } | null = null;
   private updateAbility(): void {
     const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || p.mount !== null || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);
@@ -113,6 +113,9 @@ export class CombatHud {
     const m = this.o.player.mount; if (this.steed.hidden === (m !== null)) { this.steed.hidden = m === null; this.root.classList.toggle('riding', m !== null); } if (!m) return;
     text(this.steedName, m.name); const [health, breath] = this.steedBars, share = m.health / m.stat('maxHealth'); health.set(share, dt); health.low(share < 0.3); breath.set(m.stamina / m.stat('maxStamina'), dt); breath.low(m.exhausted);
   }
+  /** Everything out of sight: menus, the view from above. */
+  get hidden(): boolean { return this.root.style.visibility === 'hidden'; }
+  set hidden(v: boolean) { if (v !== this.hidden) this.root.style.visibility = v ? 'hidden' : ''; }
   /** Short message near the centre. */
   say(text: string, seconds = 0.9): void { this.note.textContent = text; this.note.style.opacity = '1'; this.noteTime = seconds; }
 

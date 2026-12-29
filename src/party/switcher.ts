@@ -14,7 +14,8 @@ export class TacticWheel extends HoldChoice<TacticDefinition, GroupAction> {
   constructor(private readonly party: Party, input: SwitchInput) { super(input, 'tactics'); }
   get options(): readonly TacticDefinition[] { return tacticsFor(this.party.armed).slice(0, CHOICE_RULES.most); }
   protected can(t: TacticDefinition): boolean { return this.party.waitOf(t.id) <= 0; }
-  protected tap(): void { this.party.command(this.options[0]!.id); }
+  /** With somebody waiting for the sign, the tap is the sign. */
+  protected tap(): void { if (!this.party.go()) this.party.command(this.options[0]!.id); }
   protected pick(t: TacticDefinition): void { this.party.command(t.id); }
   /** @internal */ run(dt: number, allowed: boolean): boolean { return this.step(dt, allowed && this.party.companions.length > 0); }
 }

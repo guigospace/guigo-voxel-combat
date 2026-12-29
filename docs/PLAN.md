@@ -320,6 +320,34 @@ São poucas lutas: servem para achar exageros, não para comparar grupos parecid
 
 O plano de aliados está completo.
 
+### Visão tática
+
+M, Start ou o botão ⌖ levam a câmera para cima da luta. O tempo cai para 5% da velocidade, sem limite. Só aparecem os inimigos que alguém do grupo vê, ou viu há pouco.
+
+**Ordens:** mover (e ficar lá), avançar lutando, atacar, flanquear, prender com tiros, granada, fumaça, habilidade, curativo, levantar, proteger alguém, proteger-se, trocar de arma, esperar aqui, ataque combinado e as táticas do grupo.
+**Comportamento:** atirar à vontade, só responder ou não atacar; postura; jogar com aquele aliado.
+**Encadear:** "em sequência" soma ordens, e "ao meu sinal" segura todas até você mandar, inclusive com a visão fechada (Y).
+
+- **Previsão:** antes de confirmar, um boneco mostra onde cada aliado vai ficar, com o caminho até lá, o alvo, o papel dele ("avança", "atira sem parar", "vigia") e a área da granada ou da fumaça. Mouse: pare sobre o botão, ou mova o cursor quando a ordem pede um lugar. Controle: incline na roda, sem soltar. Celular: arraste o dedo e solte; táticas que não pedem lugar confirmam no segundo toque.
+- Cantos quadrados marcam um lugar garantido, e os aliados vão para ele. Um círculo marca um lugar aproximado, que depende do que o inimigo fizer (espadas, por exemplo).
+- A ordem mais recente vale. Uma tática do grupo ou a troca de personagem apaga as ordens individuais.
+- Todos saem de perto de uma granada, mesmo com ordem de ficar, e depois voltam ao lugar.
+- Uma ordem impossível é recusada na hora, com o motivo.
+
+| Na visão tática | Mouse e teclado | Controle | Celular |
+|---|---|---|---|
+| Escolher aliado / todos | clique ou 1 a 3 / 4 ou Tab | direcional ← ↓ → / ↑ | tocar nele / em "Todos" |
+| Escolher vários | arrastar, ou Shift | duas direções juntas | tocar nos cartões |
+| Escolher inimigo ou lugar | apontar | RB e LB pulam de um para outro / analógico esquerdo | tocar |
+| A ordem óbvia (mover, atacar, levantar, proteger) | botão direito | A | o mesmo toque |
+| As outras ações | letra, com o cursor no alvo, ou a barra | segurar Y e inclinar o analógico; tocar Y usa a habilidade | barra, depois o alvo |
+| Comportamento | letra ou barra | segurar X; tocar X manda esperar | barra |
+| Táticas do grupo | barra | segurar Select | barra |
+| Em sequência / ao meu sinal | Shift / Espaço | LT / RT | botões ⋯ e ⚐ |
+| Voltar para mim | Z | segurar B | botão ⇲ |
+| Mover, girar e aproximar a visão | WASD ou bordas, botão do meio, roda | analógicos | arrastar, dois dedos |
+| Fechar | M | B ou Start | botão ✕ |
+
 ### Câmera
 
 `FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado, deitado e na cobertura. O `CameraTuner` mostra todos em controles
@@ -339,6 +367,7 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
 | Sua habilidade / as dos três aliados | 5 / 6, 7 e 8 | RB + direcional ↑ / ←, ↓ e → | 4 botões verdes |
 | Táticas do grupo | Y: tocar foca no seu alvo; segurar escolhe com o mouse ou 1 a 8 | RB + LT, e analógico direito para escolher | botão ⚑: tocar / segurar e arrastar |
+| Visão tática | M | Start | botão ⌖ |
 | Ataque combinado | J: tocar usa o aliado mais perto; segurar escolhe com quem | RB + apertar o analógico direito | botão ⚭: tocar / segurar e arrastar |
 | Fumaça | segurar U, soltar para lançar | RB + segurar Select | botão ☁: segurar e arrastar |
 | Curativo, ou arrastar quem caiu | N | RB + apertar o analógico esquerdo | botão ✚ |

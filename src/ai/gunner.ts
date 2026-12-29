@@ -25,6 +25,13 @@ export class GunnerBrain extends FighterBrain {
   /** move: on its way. hold: hidden or shooting from its cover. open: there is nowhere to hide. */
   stage: 'move' | 'hold' | 'open' = 'open';
   private way: Vec3[] = []; private decide = 0; private travel = 0; private since = 0; private flushed = 0; private blind = 0; private out = 0; private healthThere = 0; private tries = 0;
+  private wanted: { spot: CoverSpot; until: number } | null = null;
+  /** Goes to this cover now, if it still can. */
+  protected head(world: CombatWorld, self: Combatant, spot: CoverSpot): void {
+    this.dropPlan(world, self); for (let n = this.bad.length - 1; n >= 0; n--) if (flatDistance(this.bad[n]!.at, spot.position) < 1.2) this.bad.splice(n, 1);
+    if (this.spot && flatDistance(this.spot.position, spot.position) < 0.3) { this.wanted = null; return; }
+    this.wanted = { spot, until: world.time + 9 }; this.decide = 0; if (this.stage === 'move') { this.spot = null; this.way = []; this.stage = 'open'; } else if (this.spot) this.restless = true;
+  }
   /** Asked to go somewhere else as soon as there is a place. */
   protected restless = false;
   private readonly bad: { at: Vec3; until: number }[] = []; private glance = 0; private visible = false; private stuck = 0; private jams = 0; private last: Vec3 | null = null;
@@ -122,31 +129,32 @@ export class GunnerBrain extends FighterBrain {
   }
   private checked = 0; private shown = false;
   /** The best place now: hidden from the target, with a line to it, at the right distance and at an angle nobody else has. */
-  private choose(world: CombatWorld, self: Combatant, target: Combatant, known: Vec3): CoverSpot | null {
-    const { arena } = world, hive = hiveOf(world), [near, far] = this.style.distance, flank = this.style.flank, map = coverMapOf(world), also = this.around(), furthest = this.furthest, others = hive.places(self).map((p) => yawTo(known, p));
+  protected choose(world: CombatWorld, self: Combatant, target: Combatant, known: Vec3, /** Only thinking about it: where the others would be. */ plan: readonly Vec3[] | null = null): CoverSpot | null {
+    const w = this.wanted; if (w && !plan) { if (w.until < world.time) this.wanted = null; else if (!this.bad.some((b) => flatDistance(b.at, w.spot.position) < 0.3)) return w.spot; }
+    const { arena } = world, hive = hiveOf(world), places = plan ?? hive.places(self), budget = plan ? 2000 : 24, [near, far] = this.style.distance, flank = this.style.flank, map = coverMapOf(world), also = this.around(), furthest = this.furthest, others = places.map((p) => yawTo(known, p));
     for (let n = this.bad.length - 1; n >= 0; n--) if (this.bad[n]!.until < world.time) this.bad.splice(n, 1);
-    const all = [...map.near(known, Math.min(24, far + 3)), ...map.near(self.position, 8), ...(also ? map.near(also, 10) : [])], list: { spot: CoverSpot; score: number }[] = [];
+    const all = [...map.near(known, Math.min(24, far + 3), budget), ...map.near(self.position, 8, budget), ...(also ? map.near(also, 10, budget) : [])], list: { spot: CoverSpot; score: number }[] = [];
     for (const spot of new Set(all)) {
       const p = spot.position, dt = flatDistance(p, known), walk = flatDistance(p, self.position);
-      if (dt < near * 0.7 || dt > furthest || Math.abs(angleDelta(spot.yaw, yawTo(p, known))) > 1.15 || hive.taken(self, spot) || this.bad.some((b) => flatDistance(b.at, p) < 1.2)) continue;
+      if (dt < near * 0.7 || dt > furthest || Math.abs(angleDelta(spot.yaw, yawTo(p, known))) > 1.15 || places.some((o) => flatDistance(o, p) < 2.4) || this.bad.some((b) => flatDistance(b.at, p) < 1.2)) continue;
       const extra = this.judge(world, self, p, known); if (extra === null) continue;
       // passing beside the target to get there
       const u = Math.max(0, Math.min(1, ((known.x - self.position.x) * (p.x - self.position.x) + (known.z - self.position.z) * (p.z - self.position.z)) / (walk * walk || 1))), pass = Math.hypot(self.position.x + (p.x - self.position.x) * u - known.x, self.position.z + (p.z - self.position.z) * u - known.z);
       const past = this.cold > this.patience && target.cover && !hiddenAt(arena, target, target.cover, eyeOf(p, self.height)) ? 7 : 0;
       const angle = yawTo(known, p), crowd = others.reduce((sum, a) => sum + Math.max(0, 1.25 - Math.abs(angleDelta(a, angle))) * 4, 0), behind = Math.abs(angleDelta(target.yaw, angle)) / Math.PI;
-      list.push({ spot, score: -past + Math.max(0, near - dt) * 1.5 + Math.min(7, Math.max(0, dt - far) * 1.6) + extra + walk * 0.24 + (pass < near * 0.5 && walk > 2 ? 4 : 0) + crowd * flank * 1.4 - behind * flank * 2 + (this.since > this.style.stay && spot === this.spot ? 3 : 0) + world.random() });
+      list.push({ spot, score: -past + Math.max(0, near - dt) * 1.5 + Math.min(7, Math.max(0, dt - far) * 1.6) + extra + walk * 0.24 + (pass < near * 0.5 && walk > 2 ? 4 : 0) + crowd * flank * 1.4 - behind * flank * 2 + (plan ? 0 : (this.since > this.style.stay && spot === this.spot ? 3 : 0) + world.random()) });
     }
     list.sort((a, b) => a.score - b.score); let best: CoverSpot | null = null, score = 14;
     for (const c of list.slice(0, 16)) {
       if (c.score >= score) break;
       const j = judgeCover(arena, self, c.spot, known, target.height); if (!j.hidden) continue;
-      const total = c.score + (j.line === 'full' ? 0 : j.line === 'high' ? 1.5 : 7); if (total < score) { score = total; best = c.spot; }
+      if (plan && !map.path(self.position, c.spot.position, known, near * 0.8)) continue; const total = c.score + (j.line === 'full' ? 0 : j.line === 'high' ? 1.5 : 7); if (total < score) { score = total; best = c.spot; }
     }
     return best;
   }
   private go(world: CombatWorld, self: Combatant, spot: CoverSpot, danger: Vec3): void {
     const way = coverMapOf(world).path(self.position, spot.position, danger, this.style.distance[0] * 0.8);
-    if (!way) { this.bad.push({ at: spot.position, until: world.time + 20 }); return; }
+    if (!way) { this.wanted = null; this.bad.push({ at: spot.position, until: world.time + 20 }); return; }
     if (self.cover) self.press({ type: 'cover' });
     this.spot = spot; this.way = way; this.stage = 'move'; this.travel = 0; this.stuck = this.jams = 0; this.last = null; this.tries = 0; hiveOf(world).claim(self, spot); this.moved(world, self, spot.position, danger);
   }
@@ -156,6 +164,8 @@ export class GunnerBrain extends FighterBrain {
     if (left < 0.6) {
       this.checked = 0; this.shown = false; this.stage = 'hold'; this.since = this.blind = this.flushed = this.out = 0; this.healthThere = self.health; this.wait = Math.max(this.wait, 0.25 + world.random() * 0.5); return false;
     }
+    // finishing a burst, or on the ground, is not being stuck
+    if (self.state !== 'free') { this.stuck = 0; this.last = null; this.travel -= dt; return true; }
     if ((this.stuck += dt) > 0.6) { if (this.last && flatDistance(this.last, self.position) < 0.35) { this.jams++; this.jammed(world, self); this.way = coverMapOf(world).path(self.position, spot.position) ?? this.way; } this.last = { ...self.position }; this.stuck = 0; }
     if (this.jams > 2 || this.travel > 12) { this.bad.push({ at: spot.position, until: world.time + 12 }); this.abandon(world, self); return false; }
     this.follow(world, self, left > 1.6);
