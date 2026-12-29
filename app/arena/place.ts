@@ -32,3 +32,31 @@ export function createPlace(barricaded = false, seed = 11): WorldDocument {
   } else for (const [a, r] of [[80, 9.5], [260, 9.5]] as const) { add('rock', a, r, { seed: a }); add('crate', a + 9, r + 0.6); }
   return e.doc;
 }
+
+export const ROAM = 150;
+/** A whole country to wander through, with nobody in it: hills, woods, ruins and a road. No water, since nobody swims. */
+export function createCountry(seed = 5): WorldDocument {
+  return generateWorld({
+    name: 'Mapa aberto', seed, size: ROAM * 2 + 20, settlements: [],
+    pois: [{ id: 'ruins', x: 4, z: 68 }, { id: 'ruins', x: -88, z: -52, params: { seed: 8 } }, { id: 'ruins', x: 92, z: -30, params: { seed: 3 } }], rivers: 0, caves: 0, roads: { toEdge: 2 }, nature: { density: 0.4, meadows: 0.5, avoid: [{ x: 0, z: 0, radius: 16 }] }, weather: { kind: 'sunny', hour: 10 },
+    terrain: { preset: 'hills', voxelSize: 0.25, params: { relief: 0.8, scale: 1.7, waterLevel: -30, forest: 0.35 }, edits: [{ type: 'flatten', area: { shape: 'circle', x: 0, z: 0, radius: 12 }, height: 5, falloff: 24 }] },
+  });
+}
+
+export const FIELD = 46;
+/** A meadow to gallop in, with fences and logs low enough for a horse to jump. */
+export function createField(seed = 23): WorldDocument {
+  const circle = (radius: number): { shape: 'circle'; x: number; z: number; radius: number } => ({ shape: 'circle', x: 0, z: 0, radius });
+  const doc = generateWorld({
+    name: 'Campo aberto', seed, size: 160, settlements: [], pois: [], rivers: 0, caves: 0, roads: false, nature: { density: 0.8, meadows: 0, avoid: [{ x: 0, z: 0, radius: FIELD - 3 }] }, weather: { kind: 'sunny', hour: 10.5 },
+    terrain: { preset: 'hills', voxelSize: 0.25, edits: [{ type: 'flatten', area: circle(FIELD + 4), height: 5, falloff: 14 }] },
+  });
+  const e = new WorldEditor(doc);
+  const add = (asset: string, x: number, z: number, rotation: number, params: Record<string, string | number | boolean> = {}): void => { e.add({ asset, params: params as never, position: [x, 0, z], rotation }); };
+  for (const [x, z, r, length] of [[0, 9, 0, 9], [-17, 2, 70, 8], [18, -4, 100, 8], [-9, 27, 20, 9], [14, 24, -25, 9], [2, -24, 5, 10], [-26, -18, 40, 8], [29, 12, 80, 8]] as const) add('fence', x, z, r, { length, style: 'wood', height: 0.9 });
+  for (const [x, z, r] of [[-7, -9, 30], [10, 12, -50], [24, -22, 15], [-28, 14, 75], [3, 35, 100]] as const) add('fallen-log', x, z, r, { length: 3.5, diameter: 0.7 });
+  for (const [x, z, seed] of [[-13, 15, 1], [21, 6, 2], [-20, -28, 3], [12, -14, 4], [-34, 0, 5], [33, 29, 6]] as const) add('rock', x, z, seed * 50, { seed });
+  for (const [x, z, r] of [[-3, 19, 25], [16, 33, -40], [-23, 24, 110]] as const) add('cart', x, z, r, { load: 'hay' });
+  for (let i = 0; i < 90; i++) { const a = i * 2.4, r = 5 + Math.sqrt(i / 90) * (FIELD - 7); add(i % 5 ? 'grass-tuft' : 'flowers', Math.sin(a) * r, Math.cos(a) * r, i * 40, { seed: i % 4 }); }
+  return e.doc;
+}

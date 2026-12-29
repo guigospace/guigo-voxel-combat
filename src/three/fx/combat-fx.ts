@@ -47,6 +47,7 @@ export class CombatFx {
       events.on('guardBreak', ({ combatant: c }) => this.onBreak(c)),
       events.on('charged', ({ combatant: c }) => { this.ring(c.position.x, c.position.y + c.height * 0.5, c.position.z, 0.2, 1.3, 0.25, C.chargeFull, 0.08); if (this.options.flashes) this.actors(c)?.flash(C.chargeFull, 0.1); }),
       events.on('dodge', (e) => { const c = e.combatant; this.ghost(c, e.perfect ? C.parryPerfect : C.dodge, e.perfect ? 0.5 : 0.3); if (e.perfect) this.ring(c.position.x, c.position.y + 0.9, c.position.z, 0.3, 1.8, 0.35, C.dodge, 0.07); else this.puff(c, 5, 1.6); }),
+      events.on('hoof', ({ mount, strength, leg }) => { if (strength > 0.3 && (leg & 1) === 0) this.puff(mount, Math.round(1 + strength * 3), 0.8 + strength); }), events.on('mount', (e) => { if (e.phase === 'rear' || e.phase === 'thrown') this.puff(e.mount, 12, 2); }),
       events.on('jump', ({ combatant: c }) => this.puff(c, 6, 1.4)), events.on('land', ({ combatant: c, speed }) => { if (speed > 3.5) this.puff(c, Math.min(22, speed * 1.4), Math.min(4, speed * 0.28)); }),
       events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
       events.on('death', ({ combatant: c }) => { this.lags.delete(c.id); this.burst(c.center, 26, 2.6, C.hurt, 0x5a4a48, 0.09, 0.9, 6); }),

@@ -13,15 +13,20 @@ const euler = new Euler(0, 0, 0, 'YXZ'), qHip = new Quaternion(), qChest = new Q
 const centre = new Vector3(), pR = new Vector3(), pL = new Vector3(), sR = new Vector3(), sL = new Vector3(), v = new Vector3(), w = new Vector3(), n = new Vector3(), pole = new Vector3(), side = new Vector3(), mid = new Vector3(), m4 = new Matrix4(), foot = new Vector3();
 const DOWN = new Vector3(0, -1, 0), X = new Vector3(), Y = new Vector3(), Z = new Vector3();
 
+/** Legs around a back, as `ridingPosture` of the character package gives them. */
+export interface RidingSeat { lift: number; hips: Quaternion; legs: Record<'D' | 'E', { thigh: Quaternion; bend: number }>; lap: { rotation: Quaternion; scale: number[] } | null }
+
 export class Skeleton {
   readonly hip: Object3D; readonly chest: Object3D; readonly head: Object3D;
   readonly right: Arm; readonly left: Arm; private readonly legs: [Leg, Leg];
   private readonly cape: Object3D | undefined; private readonly skirt: Object3D | undefined; private readonly tail: Object3D | undefined; private readonly wings: (Object3D | undefined)[];
   private readonly stringTop: Object3D | undefined; private readonly stringBottom: Object3D | undefined; readonly arrow: Object3D | undefined; private readonly nock = new Vector3();
-  private readonly hipHeight: number;
+  readonly hipHeight: number;
   /** Arm length of the body relative to its shoulders: short arms need the hands closer to the middle. */
   readonly armUnit: number;
   second: SecondHand | null = null;
+  /** Sitting on something: how the legs go around it, and how much of it, 0 to 1. */
+  sit: RidingSeat | null = null; sitK = 0;
   /** 0 upright, 1 lying face down: where the elbows go. */
   prone = 0;
 
@@ -47,7 +52,7 @@ export class Skeleton {
   /** `time` only moves tails and wings. */
   apply(p: Pose, time: number): void {
     const { hip, chest, head } = this;
-    qHip.setFromEuler(euler.set(p[CH.hipRot]! * D2R, p[CH.hipRot + 1]! * D2R, p[CH.hipRot + 2]! * D2R)); qChest.setFromEuler(euler.set(p[CH.chest]! * D2R, p[CH.chest + 1]! * D2R, p[CH.chest + 2]! * D2R));
+    qHip.setFromEuler(euler.set(p[CH.hipRot]! * D2R, p[CH.hipRot + 1]! * D2R, p[CH.hipRot + 2]! * D2R)); const seat = this.sitK > 0 ? this.sit : null; if (seat) qHip.multiply(qi.identity().slerp(seat.hips, this.sitK)); qChest.setFromEuler(euler.set(p[CH.chest]! * D2R, p[CH.chest + 1]! * D2R, p[CH.chest + 2]! * D2R));
     v.set(p[CH.hip]!, this.hipHeight + p[CH.hip + 1]!, p[CH.hip + 2]!); hip.position.copy(v).multiplyScalar(VOXEL); hip.quaternion.copy(qHip);
     qi.copy(qHip).invert(); chest.quaternion.multiplyQuaternions(qi, qChest);
     head.quaternion.setFromEuler(euler.set(p[CH.head]! * D2R, p[CH.head + 1]! * D2R, p[CH.head + 2]! * D2R)).premultiply(qi.copy(qChest).invert());
@@ -66,7 +71,9 @@ export class Skeleton {
     this.arm(this.left, pL, sL, p, CH.turnL, p[CH.elbowL]!, this.second && !this.second.bow ? grip : 0);
     this.arm(this.right, pR, sR, p, CH.turnR, p[CH.elbowR]!, this.second?.bow ? grip : 0);
     this.leg(this.legs[0], p, CH.footR, p[CH.toeR]!); this.leg(this.legs[1], p, CH.footL, p[CH.toeL]!);
-    if (this.skirt) {
+    if (seat) for (const l of this.legs) { const w = seat.legs[l.side < 0 ? 'D' : 'E']; l.thigh.quaternion.slerp(w.thigh, this.sitK); l.shin.rotation.x += (w.bend * D2R - l.shin.rotation.x) * this.sitK; }
+    if (this.skirt && seat?.lap) { this.skirt.quaternion.slerp(seat.lap.rotation, this.sitK); this.skirt.scale.set(1, 1, 1).lerp(v.fromArray(seat.lap.scale), this.sitK); }
+    else if (this.skirt) {
       const a = this.legs[0].thigh.rotation.x, b = this.legs[1].thigh.rotation.x, m = (a + b) / 2, open = Math.abs(a - b);
       this.skirt.rotation.x = m * 0.75; this.skirt.scale.set(1 + 0.08 * open, 1, 1 + 0.55 * Math.min(1, open)); this.skirt.scale.z += 0.25 * Math.min(1, Math.abs(m));
     }
@@ -104,8 +111,8 @@ export class Skeleton {
     qi.copy(qChest).invert(); n.subVectors(mid, shoulder).applyQuaternion(qi).normalize(); a.upper.quaternion.setFromUnitVectors(a.ease, n).multiply(a.toEase); qUp.multiplyQuaternions(qChest, a.upper.quaternion);
     // forearm: rolls so the grip needs the least from the wrist
     qWeapon.set(p[turn]!, p[turn + 1]!, p[turn + 2]!, p[turn + 3]!); Y.subVectors(mid, target).normalize();
-    if (follow > 0.5 && this.second) { qWeapon.set(...(this.second.bow ? turnOf(p, CH.turnL) : turnOf(p, CH.turnR))); Z.set(0, 1, 0).applyQuaternion(qWeapon); }
-    else if (a.wrist) Z.set(0, 0, 1).applyQuaternion(q.multiplyQuaternions(qWeapon, a.mount)); else Z.set(-a.side * 0.35, 0.2, 1);
+    if (follow > 0.5 && this.second) { qWeapon.set(...(this.second.bow ? turnOf(p, CH.turnL) : turnOf(p, CH.turnR))); Z.set(0, 1, 0).applyQuaternion(qWeapon); this.thumb(); }
+    else if (a.wrist) Z.set(0, 0, 1).applyQuaternion(q.multiplyQuaternions(qWeapon, a.mount)); else { Z.set(-a.side * 0.35, 0.2, 1).normalize(); this.thumb(); }
     Z.x -= a.side * 0.12; Z.y += 0.2; Z.addScaledVector(Y, -Z.dot(Y)).normalize(); X.crossVectors(Y, Z); qFore.setFromRotationMatrix(m4.makeBasis(X, Y, Z));
     // the fist is not exactly at the end of the axis of the box
     w.copy(a.fist).applyQuaternion(qFore); w.normalize(); side.subVectors(target, mid).normalize(); qFore.premultiply(q.setFromUnitVectors(w, side));
@@ -113,6 +120,8 @@ export class Skeleton {
     if (a.wrist) { if (follow > 0.5) a.wrist.quaternion.identity(); else a.wrist.quaternion.multiplyQuaternions(qi.copy(qFore).invert(), qWeapon).multiply(a.mount); }
   }
 
+  /** What is almost in line with the forearm (Y) says nothing about its roll: then the thumb (Z) goes up, instead of twisting the arm. */
+  private thumb(): void { const k = Math.min(1, Math.max(0, (Math.abs(Z.dot(Y)) - 0.55) / 0.3)); if (k > 0) Z.lerp(w.set(0, 1, 0.3), k * k * (3 - 2 * k)); }
   private leg(l: Leg, p: Pose, at: number, toe: number): void {
     // where the sole should be, seen from the joint of the thigh, in the frame of the hips
     foot.set(l.root.x + p[at]! - p[CH.hip]!, p[at + 1]! - this.hipHeight - p[CH.hip + 1]!, p[at + 2]! - p[CH.hip + 2]!);

@@ -1,8 +1,8 @@
-export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'cover' | 'grenade' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
+export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'cover' | 'mount' | 'grenade' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'arsenal' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
 export type Device = 'keyboard' | 'gamepad' | 'touch';
 
 export interface Bindings {
-  /** `KeyboardEvent.code`, or Mouse0 (left), Mouse1 (middle), Mouse2 (right), WheelUp, WheelDown. */
+  /** `KeyboardEvent.code`, or Mouse0 (left), Mouse1 (middle), Mouse2 (right), Mouse3 and Mouse4 (sides), WheelUp, WheelDown. */
   keyboard: Partial<Record<Action, readonly string[]>>;
   /** Buttons of the standard gamepad mapping. */
   gamepad: Partial<Record<Action, number | readonly number[]>>;
@@ -22,10 +22,10 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   keyboard: {
     forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     light: ['Mouse0'], heavy: ['KeyF'], guard: ['Mouse2'], dodge: ['AltLeft', 'AltRight'], sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], crouch: ['ControlLeft', 'KeyC'], prone: ['KeyZ'],
-    reload: ['KeyR'], cover: ['KeyE'], grenade: ['Mouse1', 'KeyG'], swap: ['KeyX'], sight: ['KeyV'], shoulder: ['KeyB'], camera: ['KeyK'],
-    lock: ['KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
+    reload: ['KeyR'], cover: ['KeyE'], mount: ['KeyT'], grenade: ['KeyG'], swap: ['KeyX'], sight: ['KeyV'], shoulder: ['KeyB'], camera: ['KeyK'], arsenal: ['Tab'],
+    lock: ['Mouse1', 'KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
   },
-  gamepad: { jump: 0, dodge: 1, light: [2, 7], heavy: 3, guard: [4, 6], crouch: 10, lock: 11, swap: 12, sight: 13, previous: 14, next: 15 },
+  gamepad: { jump: 0, dodge: 1, mount: 8, light: [2, 7], heavy: 3, guard: [4, 6], crouch: 10, lock: 11, swap: 12, sight: 13, previous: 14, next: 15 },
   gamepadGun: { reload: 2, light: 7, cover: 4 },
   gamepadModifier: { button: 5, actions: { spell1: 0, spell2: 1, spell3: 2, spell4: 3, grenade: 7 } },
   hold: { heavy: 0.22, self: 0.25, sprint: 0.25, prone: 0.35 },

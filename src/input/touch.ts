@@ -16,10 +16,11 @@ export const TOUCH_LAYOUT: readonly ButtonSpec[] = [
   { action: 'swap', label: 'Trocar de arma', icon: '⇄', right: 20, bottom: 60, size: 12 },
   { action: 'sight', label: 'Trocar de mira', icon: '⊕', right: 34, bottom: 47, size: 10 },
   { action: 'grenade', label: 'Granada (segure e arraste para mirar, solte para lançar)', icon: '✹', right: 34, bottom: 60, size: 12 },
+  { action: 'mount', label: 'Montar, desmontar ou chamar o cavalo', icon: '♞', right: 20, bottom: 73, size: 12 },
   { action: 'spell1', label: 'Magia 1', icon: '1', right: 58, bottom: 21, size: 12.5 },
   { action: 'spell2', label: 'Magia 2', icon: '2', right: 43, bottom: 24, size: 12.5 },
   { action: 'spell3', label: 'Magia 3', icon: '3', right: 30, bottom: 32, size: 12.5 },
-  { action: 'spell4', label: 'Magia 4', icon: '4', right: 21, bottom: 44, size: 12.5 },
+  { action: 'spell4', label: 'Magia 4', icon: '4', right: 20.5, bottom: 45, size: 12.5 },
 ];
 const CSS = `
 .gvt{--u:min(1vh,.72vw,5px);position:absolute;inset:0;pointer-events:none;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
@@ -70,7 +71,7 @@ export class TouchControls {
   set visible(v: boolean) { this.root.hidden = !v; }
 
   /** Buttons that only some weapons use. */
-  show(gun: boolean, swap: boolean, grenade: boolean): void { if (!gun && this.aiming) this.aim(false); for (const [a, on] of [['reload', gun], ['sight', gun], ['cover', gun], ['swap', swap], ['grenade', grenade]] as const) { const b = this.buttons.get(a); if (b && b.hidden === on) b.hidden = !on; } }
+  show(cover: boolean, gun: boolean, swap: boolean, grenade: boolean, mount = false): void { if (!gun && this.aiming) this.aim(false); for (const [a, on] of [['reload', gun], ['sight', gun], ['cover', cover], ['swap', swap], ['grenade', grenade], ['mount', mount]] as const) { const b = this.buttons.get(a); if (b && b.hidden === on) b.hidden = !on; } }
   /** With firearms the aim button stays on, so that the same thumb can shoot. */
   private aiming = false;
   private aim(on: boolean): void { this.aiming = on; this.buttons.get('guard')?.classList.toggle('on', on); if (on) this.actions.down('guard', 'touch'); else this.actions.up('guard', 'touch'); }

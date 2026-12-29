@@ -2,9 +2,10 @@ import type { AttackDefinition, StepContext } from './attack.js';
 import { duckedTop, type CoverState } from './cover.js';
 import type { ActiveEffect } from './effect.js';
 import { grenades, type GrenadeDefinition, type ThrowState } from './grenade.js';
+import { newRide, type MountDefinition, type RideState } from './mount.js';
 import { newGun, type GunState } from './firearm.js';
 import { BASE_STATS, type StatName, type Stats } from './stats.js';
-import { idleIntent, type Command, type Intent, type Stun, type Vec3 } from './types.js';
+import { angleDelta, idleIntent, type Command, type Intent, type Stun, type Vec3 } from './types.js';
 import type { WeaponDefinition } from './weapon.js';
 import type { CombatWorld } from './world.js';
 
@@ -45,12 +46,16 @@ export interface CombatantOptions {
   brain?: Brain | null;
   /** Enemy definition or anything the game wants to remember. */
   kind?: string;
+  /** Makes it something to ride. Use `spawnMount`. */
+  ride?: MountDefinition;
   flying?: number;
 }
 
 export class Combatant {
   readonly name: string; readonly kind: string;
   team: string;
+  /** Where to draw it: between the last two steps, so that it moves evenly on any screen. */
+  readonly seen: Vec3; seenYaw: number; private readonly last: Vec3; private lastYaw: number;
   readonly position: Vec3; readonly velocity: Vec3 = { x: 0, y: 0, z: 0 };
   yaw: number;
   readonly height: number; readonly radius: number;
@@ -69,6 +74,10 @@ export class Combatant {
   grenades: number; grenade: GrenadeDefinition | null; throwing: ThrowState | null = null;
   /** The button is still down after giving up a throw. */
   throwSpent = false;
+  /** What makes this one a mount, and who is on it. */
+  readonly ride: RideState | null; rider: Combatant | null = null;
+  /** What it is riding, the one that comes when it whistles, and the seconds left of climbing on (from where). */
+  mount: Combatant | null = null; steed: Combatant | null = null; mountTime = 0; mountFrom: Vec3 | null = null;
   private readonly guns = new Map<string, GunState>();
   spells: string[];
   brain: Brain | null;
@@ -117,11 +126,12 @@ export class Combatant {
 
   constructor(readonly id: number, options: CombatantOptions) {
     this.name = options.name ?? `#${id}`; this.kind = options.kind ?? ''; this.team = options.team;
-    this.position = { x: 0, y: 0, z: 0, ...options.position }; this.yaw = options.yaw ?? 0;
+    this.position = { x: 0, y: 0, z: 0, ...options.position }; this.yaw = this.lastYaw = this.seenYaw = options.yaw ?? 0; this.last = { ...this.position }; this.seen = { ...this.position };
     this.height = options.height ?? 1.6; this.radius = options.radius ?? 0.35; this.flying = options.flying ?? 0;
     this.base = { ...BASE_STATS, ...options.stats };
     this.loadout = options.loadout?.length ? [...options.loadout] : [{ weapon: options.weapon ?? null, offhand: options.offhand ?? null }];
     this.weapon = this.loadout[0]!.weapon; this.offhand = this.loadout[0]!.offhand ?? null;
+    this.ride = options.ride ? newRide(options.ride) : null;
     this.grenades = options.grenades ?? 0; this.grenade = options.grenade || this.grenades > 0 ? grenades.get(options.grenade ?? 'frag') : null;
     this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
@@ -140,7 +150,20 @@ export class Combatant {
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
   get aiming(): boolean { return (this.guarding || (this.attack !== null && (this.intent.guard || (this.attack.charge?.auto === false && this.attack.charge.time > 0.25 && !this.lock)) || this.aimedShot)) && Boolean(this.weapon?.ranged); }
   /** Metres from the ground to the top of the body in its posture. */
-  get top(): number { return this.prone ? 0.5 : this.crouching ? this.cover ? duckedTop(this, this.cover) * (this.cover.low ? 1 : 0.7) : this.height * 0.7 : this.height; }
+  get top(): number { return this.ride ? this.ride.definition.back : this.prone ? 0.5 : this.crouching ? this.cover ? duckedTop(this, this.cover) * (this.cover.low ? 1 : 0.7) : this.height * 0.7 : this.height; }
+  /** What blows from the ground can reach: a rider counts from the feet of the mount. */
+  /** What is left of the last step up or down of the ground: the body glides over it, though the rules see it at once. */
+  private stair = 0; private lastStair = 0; private stood = true;
+  /** After moving: the ground may have changed height. */
+  settle(): void { const d = this.position.y - this.last.y; if (this.stood && this.grounded && !this.mount && Math.abs(d) > 0.02 && Math.abs(d) < 0.8) this.stair = Math.max(-0.7, Math.min(0.7, this.stair - d)); }
+  /** Before each step: remembers where it was. */
+  keep(): void { this.lastStair = this.stair; this.stair *= 0.8; this.stood = this.grounded; const { last, position: p } = this; last.x = p.x; last.y = p.y; last.z = p.z; this.lastYaw = this.yaw; }
+  /** After the steps: `k` of the way from the previous one (0) to the last (1). */
+  blend(k: number): void {
+    const { last, position: p, seen } = this, far = Math.abs(p.x - last.x) + Math.abs(p.y - last.y) + Math.abs(p.z - last.z) > 1.5; if (far) { k = 1; this.stair = this.lastStair = 0; }
+    seen.x = last.x + (p.x - last.x) * k; seen.y = last.y + (p.y - last.y) * k + this.lastStair + (this.stair - this.lastStair) * k; seen.z = last.z + (p.z - last.z) * k; this.seenYaw = this.lastYaw + angleDelta(this.lastYaw, this.yaw) * k;
+  }
+  get body(): Vec3 & { radius: number; height: number } { const m = this.mount, p = this.position; return m ? { x: p.x, y: m.position.y, z: p.z, radius: m.radius, height: p.y - m.position.y + this.top } : { ...p, radius: this.radius, height: this.top }; }
   /** Middle of the body. */
   get center(): Vec3 { return { x: this.position.x, y: this.position.y + (this.prone ? 0.25 : this.crouching && this.cover?.low ? this.top * 0.6 : this.height * 0.55), z: this.position.z }; }
 

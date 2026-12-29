@@ -1,0 +1,18 @@
+/** Ready mounts. `spawnMount(world, 'horse', position, { owner: player })`. */
+import { mounts } from '../core/mount.js';
+
+mounts.replace({
+  id: 'horse', name: 'Cavalo', description: 'Rápido e pesado: abre as curvas no galope, salta obstáculos baixos e derruba quem está na frente.',
+  body: { kind: 'creature', type: 'horse', scale: 1.2, config: { name: 'Cavalo', build: 'sturdy', fur: '8E5030', maneColor: '2E211B', socks: 'light', blaze: true } },
+  height: 2.15, radius: 0.6, back: 1.46, seat: { height: 0.91, forward: -0.03 },
+  stats: { maxHealth: 170, maxStamina: 100, staminaRegen: 13, weight: 8, poise: 3, power: 10 },
+  walk: 1.7, trot: 4.6, gallop: 9, accelerate: 5.5, brake: 9, turn: [3.2, 1.5], jump: 1.3,
+  trample: { damage: 22, guard: 60, push: 6, speed: 5.4 },
+});
+mounts.extend('horse', {
+  id: 'warhorse', name: 'Cavalo de guerra', description: 'Mais lento e muito mais resistente: atropela com força.',
+  body: { kind: 'creature', type: 'horse', scale: 1.3, config: { name: 'Cavalo de guerra', build: 'heavy', fur: '34323B', maneColor: '17161B', points: '1B1A1F', socks: 'none', blaze: false, feathers: true, barding: true, cloth: '2F3E5C', trim: 'C9A84A', eyes: '7A4A22' } },
+  height: 2.3, radius: 0.66, back: 1.58, seat: { height: 1.03, forward: -0.03 },
+  stats: { maxHealth: 260, maxStamina: 90, staminaRegen: 11, weight: 11, poise: 3, power: 10 },
+  trot: 4.2, gallop: 7.8, accelerate: 4.4, turn: [2.8, 1.35], jump: 1.05, trample: { damage: 34, guard: 90, push: 7.5, speed: 5 },
+});

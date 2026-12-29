@@ -25,6 +25,8 @@ export type Command =
   | { type: 'reload' | 'sight' }
   /** Presses the body against the nearest wall, or leaves it. */
   | { type: 'cover' }
+  /** Climbs on the mount beside, gets off, or whistles for one's own. */
+  | { type: 'mount' }
   /** Lets go of the grenade that `intent.throw` was aiming. */
   | { type: 'throw' }
   /** Next set of `combatant.loadout`, or a certain one. */

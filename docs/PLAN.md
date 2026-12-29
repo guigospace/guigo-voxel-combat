@@ -11,7 +11,7 @@ Os números de equilíbrio deste documento são pontos de partida, para ajustar 
 
 ## 1. O que os packages já dão
 
-Medido com character-creator 0.4.0, rig 0.4.0, engine 0.4.1 e world-creator `c362b35`. Os pontos de que o plano depende são conferidos em
+Medido com character-creator 0.5.1, rig 0.4.0, engine 0.4.1 e world-creator `c362b35`. Os pontos de que o plano depende são conferidos em
 `tests/packages.test.ts`.
 
 | Precisamos de | Já existe | Falta |
@@ -173,17 +173,20 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Esquiva / pulo | Alt / Espaço | B / A | botões |
 | Correr | Shift | segurar B | segurar a esquiva |
 | Agachar / deitar | Ctrl ou C: tocar / segurar (Z deita) | analógico esquerdo: tocar / segurar | botão: tocar / segurar |
-| Travar / trocar alvo | Q / roda | analógico direito | botão / deslizar nele |
+| Travar / trocar alvo | botão do meio (ou Q) / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
-| Granada: segurar mira, soltar lança | botão do meio (ou G) | RB + RT | botão (arraste para mirar) |
+| Montar, desmontar, chamar o cavalo | T (ou E, ao lado dele) | Select | botão ♞ |
+| Granada: segurar mira, soltar lança | G | RB + RT | botão (arraste para mirar) |
 | Recarregar | R | X | botão |
 | Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |
+| Escolher armas sem parar a luta | Tab (ou "Armas", na tela, e na pausa) | não tem | botão Armas |
 | Coronhada | F | Y | não tem |
-| Trocar de ombro / painel da câmera | B / K | não tem | botão Câmera |
+| Trocar de ombro / painel da câmera | B / K (ou "Ajustar câmera", no menu e na pausa) | não tem | botão Câmera |
 
-Arco e besta miram com o botão de defesa; o arco também mira enquanto é puxado. Tudo pode ser remapeado.
+Arco e besta miram com o botão de defesa; o arco também mira enquanto é puxado. Teclado e mouse são trocados na janela "Configurar botões"
+(`ControlsPanel`); o controle, só pelo código. O navegador reconhece cinco botões do mouse: os demais precisam virar teclas no programa do mouse.
 
 ### Animação e feedback
 

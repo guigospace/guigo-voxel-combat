@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { angleDelta, CombatWorld, coverMapOf, flatDistance, forgetCover, GunnerBrain, judgeCover, spawnEnemy, spawnEncounter, weapons, yawTo, boxArena as boxes, type Box, type Combatant } from '../src/index.js';
 import { run, until } from './helpers.js';
 
 const LOW = (x: number, z: number, w = 3, d = 0.6): Box => ({ x, z, w, d, h: 1.2 }), TALL = (x: number, z: number, w = 3, d = 0.5): Box => ({ x, z, w, d, h: 2.4 });
 const shooter = (world: CombatWorld, x: number, z: number, more = {}): Combatant => world.spawn({ team: 'player', height: 1.75, position: { x, z }, stats: { maxHealth: 100 }, weapon: weapons.get('rifle'), ...more });
 
+// whole fights: seconds of processor each, more when other tests run at the same time
+vi.setConfig({ testTimeout: 20000 });
 describe('cover of the player', () => {
   it('presses against a low wall, crouches, stands up to shoot and hides again', () => {
     const world = new CombatWorld({ arena: boxes([LOW(0, 1)]) }), p = shooter(world, 0, 0); let shots = 0, early = 0; world.events.on('shot', () => { shots++; if (p.crouching) early++; });

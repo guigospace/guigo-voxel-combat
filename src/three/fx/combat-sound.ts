@@ -13,6 +13,11 @@ export const SOUNDS: Record<string, readonly Part[]> = {
   hitHeavy: [{ noise: { from: 1200, to: 200, q: 0.6, time: 0.16, gain: 0.5 } }, { tone: { wave: 'sine', from: 150, to: 42, time: 0.24, gain: 0.8 } }],
   hitStealth: [{ noise: { from: 3200, to: 900, q: 2, time: 0.12, gain: 0.35 } }, { tone: { wave: 'sine', from: 170, to: 50, time: 0.3, gain: 0.7 } }, { tone: { wave: 'triangle', from: 880, to: 660, time: 0.3, gain: 0.12, delay: 0.03 } }],
   hurt: [{ noise: { from: 700, to: 180, q: 0.7, time: 0.16, gain: 0.5 } }, { tone: { wave: 'square', from: 130, to: 60, time: 0.18, gain: 0.25 } }],
+  // one hoof on turf: a short low thump, the ground under it, and a little of the shoe; the rhythm comes from the legs
+  hoof: [{ tone: { wave: 'sine', from: 96, to: 48, time: 0.11, gain: 0.6, attack: 0.006 } }, { noise: { type: 'lowpass', from: 520, to: 150, q: 0.4, time: 0.075, gain: 0.5, attack: 0.003 } }, { noise: { from: 1500, to: 900, q: 0.8, time: 0.022, gain: 0.07, attack: 0.002 } }],
+  neigh: [{ tone: { wave: 'sawtooth', from: 980, to: 620, time: 0.2, gain: 0.1, attack: 0.03 } }, { tone: { wave: 'sawtooth', from: 860, to: 360, time: 0.5, gain: 0.12, delay: 0.17, attack: 0.02 } }, { noise: { from: 1700, to: 700, q: 2.5, time: 0.6, gain: 0.12, attack: 0.05 } }],
+  whistle: [{ tone: { wave: 'sine', from: 1500, to: 2300, time: 0.16, gain: 0.2, attack: 0.02 } }, { tone: { wave: 'sine', from: 2300, to: 1700, time: 0.26, gain: 0.2, delay: 0.17, attack: 0.01 } }],
+  saddle: [{ noise: { from: 900, to: 300, q: 1.5, time: 0.12, gain: 0.25, attack: 0.02 } }, { tone: { wave: 'sine', from: 140, to: 80, time: 0.1, gain: 0.3, delay: 0.05 } }],
   tick: [{ tone: { wave: 'sine', from: 520, to: 300, time: 0.07, gain: 0.08 } }],
   block: [{ noise: { from: 1000, to: 600, q: 3, time: 0.08, gain: 0.4 } }, { tone: { wave: 'square', from: 320, to: 210, time: 0.08, gain: 0.14 } }],
   parry: [{ tone: { wave: 'triangle', from: 1760, to: 1720, time: 0.5, gain: 0.26 } }, { tone: { wave: 'sine', from: 2637, time: 0.7, gain: 0.16 } }, { tone: { wave: 'sine', from: 3951, time: 0.35, gain: 0.08 } }, { noise: { from: 5000, q: 1, time: 0.05, gain: 0.35 } }],
@@ -82,6 +87,9 @@ export class CombatSound {
       events.on('reload', (e) => { if (e.phase !== 'cancel') this.play(e.phase === 'start' ? 'reloadStart' : e.phase === 'round' ? 'reloadRound' : 'reloadEnd', at(e.combatant)); }),
       events.on('grenade', (e) => { if (e.phase === 'aim') this.play('grenadePin', at(e.combatant)); else if (e.phase === 'add' && mine(e.combatant)) this.play('ammo', at(e.combatant)); }),
       events.on('swap', (e) => this.play('swap', at(e.combatant))), events.on('sight', (e) => { if (mine(e.combatant)) this.play('sight', at(e.combatant)); }), events.on('ammo', (e) => { if (mine(e.combatant)) this.play('ammo', at(e.combatant)); }), events.on('prone', (e) => this.play('prone', at(e.combatant))), events.on('cover', (e) => { if (e.on) this.play('swap', at(e.combatant)); }),
+      // hinds lower than fores, and never twice the same
+      events.on('hoof', (e) => this.play('hoof', at(e.mount), (0.34 + 0.4 * e.strength) * (0.8 + Math.random() * 0.35), [1.75, 1.4, 1.9, 1.5][e.leg])),
+      events.on('mount', (e) => { if (e.phase === 'call') this.play('whistle', at(e.combatant)); else if (e.phase === 'up' || e.phase === 'down') this.play('saddle', at(e.mount)); else this.play('neigh', at(e.mount)); }),
       events.on('hit', (h) => { if (h.head && h.attacker && mine(h.attacker)) this.play('headshot'); }),
       events.on('zone', ({ zone }) => this.play(zone.definition.look === 'explosion' ? 'explosion' : zone.definition.band ? 'wave' : zone.definition.delay ? 'warn' : 'whooshHeavy', zone.position)),
       events.on('castStart', (e) => this.play('castStart', at(e.caster))), events.on('castEnd', (e) => { if (!e.interrupted) { const id = e.self ? e.spell.onSelf?.effect : e.spell.onTarget?.effect; this.play(threadIn(e.spell.id, id ? [...e.caster.effects, ...e.target?.effects ?? []].find((x) => x.definition.id === id)?.definition.tags : undefined), at(e.target ?? e.caster)); } }),
@@ -98,7 +106,7 @@ export class CombatSound {
   /** Plays a recipe. `size` in metres lowers the pitch of big bodies. */
   play(id: string, at?: Vec3, gain = 1, size = 1.6): void {
     const ctx = this.context, recipe = SOUNDS[id]; if (!ctx || !this.master || !recipe || this.silent || ctx.state !== 'running') return;
-    const now = ctx.currentTime; if (this.voices > 28 || now - (this.last.get(id) ?? -1) < 0.035) return; this.last.set(id, now);
+    const now = ctx.currentTime; if (this.voices > 28 || now - (this.last.get(id) ?? -1) < (id === 'hoof' ? 0.012 : 0.035)) return; this.last.set(id, now);
     const ears = this.listener(); let loud = gain, pan = 0;
     if (at && ears) { const dx = at.x - ears.position.x, dz = at.z - ears.position.z, d = Math.hypot(dx, dz); loud *= 1 / (1 + (d / 7) ** 2); if (loud < 0.02) return; if (d > 0.5) pan = Math.max(-0.8, Math.min(0.8, ((-Math.cos(ears.yaw) * dx + Math.sin(ears.yaw) * dz) / d) * Math.min(1, d / 5))); }
     const out = ctx.createGain(), panner = ctx.createStereoPanner(); out.gain.value = loud; panner.pan.value = pan; out.connect(panner).connect(this.master);
@@ -110,7 +118,7 @@ export class CombatSound {
       if ('tone' in part) { const o = ctx.createOscillator(); o.type = part.tone.wave ?? 'sine'; frequency = o.frequency; o.connect(env); source = o; }
       else { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); s.buffer = this.noise; s.loop = true; f.type = part.noise.type ?? 'bandpass'; f.Q.value = part.noise.q ?? 1; frequency = f.frequency; s.connect(f).connect(env); source = s; }
       frequency.setValueAtTime(p.from * pitch, start); if (p.to) frequency.exponentialRampToValueAtTime(p.to * pitch, end);
-      source.onended = () => { env.disconnect(); done(); }; source.start(start); source.stop(end + 0.02);
+      source.onended = () => { env.disconnect(); done(); }; 'tone' in part ? source.start(start) : (source as AudioBufferSourceNode).start(start, Math.random() * 0.9); source.stop(end + 0.02);
     }
   }
   dispose(): void { for (const f of this.off) f(); void this.context?.close(); this.context = this.master = this.noise = null; }

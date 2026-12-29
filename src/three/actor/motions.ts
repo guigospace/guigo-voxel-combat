@@ -2,7 +2,7 @@
  * How people stand and strike. Positions of hands are in arm lengths from the middle of the shoulders, seen from the
  * character: x left, y up, z ahead. `tip` is where the weapon points and `edge` where its edge goes.
  */
-import { GUN_POSES, gunShoot, holdPose, isGun } from './guns.js';
+import { carryPose, GUN_POSES, gunShoot, holdPose, isGun } from './guns.js';
 import type { MotionKey, PoseSpec, V3 } from './pose.js';
 
 export type Style = 'empty' | 'one' | 'dagger' | 'two' | 'axe' | 'spear' | 'staff' | 'wand' | 'bow' | 'crossbow' | 'shield' | 'gun';
@@ -16,17 +16,28 @@ const FREE: PoseSpec = { L: [0.68, -0.62, 0.42] };
 
 export const STANCES: Record<Style, PoseSpec> = {
   empty: { chest: [3, -8, 0], R: [-0.62, -0.55, 0.5], L: [0.6, -0.5, 0.6], footR: [-1, 0, -2], footL: [1, 0, 2] },
-  one: { chest: [3, -12, 0], R: [-0.75, -0.6, 0.48], tipR: [0.18, 0.42, 1], edgeR: [0, -1, 0.4], ...FREE, footR: [-1.2, 0, -2.5], footL: [1.2, 0, 2.5], hip: [0, -0.6, 0] },
+  one: { chest: [3, -6, 0], R: [-0.78, -0.66, 0.46], tipR: [-0.05, 0.36, 1], edgeR: [0, -1, 0.36], ...FREE, footR: [-1.2, 0, -2.5], footL: [1.2, 0, 2.5], hip: [0, -0.6, 0] },
   dagger: { chest: [8, -20, 0], R: [-0.55, -0.42, 0.68], tipR: [0.35, 0.45, 0.85], edgeR: [0.3, -1, 0.3], L: [0.55, -0.35, 0.75], footR: [-1.5, 0, -3], footL: [1.5, 0, 3], hip: [0, -1.4, 0] },
-  two: { chest: [3, -24, 0], R: [-0.3, -0.62, 0.72], tipR: [-0.5, 0.75, 0.55], edgeR: [0.5, -0.1, 0.8], L: [0, -0.8, 0.6], grip: 1, footR: [-1.5, 0, -3], footL: [1.5, 0, 3], hip: [0, -0.8, 0] },
-  axe: { chest: [4, -28, 0], R: [-0.34, -0.6, 0.7], tipR: [-0.72, 0.55, 0.3], edgeR: [0.3, 0.1, 0.9], L: [0, -0.8, 0.6], grip: 1, footR: [-2, 0, -3], footL: [2, 0, 3], hip: [0, -1.2, 0] },
-  spear: { chest: [3, -38, 0], R: [-0.72, -0.62, 0.12], tipR: [0.38, 0.2, 1], edgeR: [0, -1, 0.2], L: [0.2, -0.5, 0.7], grip: 1, footR: [-1.5, 0, -3.5], footL: [1.5, 0, 3.5], hip: [0, -1, 0] },
+  two: { chest: [3, -8, 0], R: [-0.24, -0.6, 0.68], tipR: [-0.62, 0.7, 0.36], edgeR: [0.45, -0.05, 0.9], L: [0, -0.8, 0.6], grip: 1, footR: [-1.5, 0, -2.5], footL: [1.5, 0, 2.5], hip: [0, -0.8, 0] },
+  axe: { chest: [4, -8, 0], R: [-0.26, -0.58, 0.68], tipR: [-0.78, 0.55, 0.22], edgeR: [0.25, 0, 0.95], L: [0, -0.8, 0.6], grip: 1, footR: [-1.6, 0, -2.5], footL: [1.6, 0, 2.5], hip: [0, -1, 0] },
+  spear: { chest: [3, -14, 0], R: [-0.68, -0.72, 0.16], tipR: [0.42, 0.42, 0.9], edgeR: [0, -1, 0.4], L: [0.2, -0.5, 0.7], grip: 1, footR: [-1.5, 0, -2.8], footL: [1.5, 0, 2.8], hip: [0, -0.8, 0] },
   staff: { chest: [2, -10, 0], R: [-0.95, -0.42, 0.45], tipR: [-0.1, 1, 0.14], edgeR: [0, -0.1, 1], ...FREE, footR: [-1, 0, -2], footL: [1, 0, 2] },
   wand: { chest: [2, -14, 0], R: [-0.6, -0.4, 0.66], tipR: [0.15, 0.65, 0.8], edgeR: [0, -1, 0.6], ...FREE, footR: [-1, 0, -2], footL: [1, 0, 2] },
-  bow: { chest: [2, -26, 0], L: [0.6, -0.55, 0.55], tipL: [0.55, 0.75, 0.1], edgeL: [0.45, -0.4, 0.85], R: [-0.55, -0.6, 0.45], grip: 0, footR: [-1.5, 0, -2.5], footL: [1.5, 0, 2.5] },
-  crossbow: { chest: [3, -34, 0], R: [-0.32, -0.5, 0.55], tipR: [0.45, -0.25, 0.9], edgeR: [0, 1, 0.3], grip: 1, footR: [-1.5, 0, -2.5], footL: [1.5, 0, 2.5] },
-  gun: holdPose(GUN_POSES['rifle']!.hold),
+  // upright beside the body, the string towards it
+  bow: { chest: [2, -4, 0], L: [0.78, -0.58, 0.42], tipL: [0, 1, 0.1], edgeL: [0, -0.1, 1], R: [-0.68, -0.72, 0.32], grip: 0, footR: [-1.3, 0, -2], footL: [1.3, 0, 2] },
+  crossbow: { chest: [3, -8, 0], R: [-0.36, -0.5, 0.52], tipR: [0.82, -0.16, 0.5], edgeR: [0.15, 0.98, 0.06], grip: 1, footR: [-1.5, 0, -2], footL: [1.5, 0, 2] },
+  gun: carryPose(GUN_POSES['rifle']!.carry),
   shield: { chest: [4, 18, 0], R: [-0.65, -0.5, 0.45], footR: [-1, 0, -2.5], footL: [1, 0, 2.5], hip: [0, -0.8, 0] },
+};
+/** Running: what changes from the stance. The weapon stays still in front or beside the body, in as many hands as before. */
+export const RUNS: Partial<Record<Style, PoseSpec>> = {
+  one: { chest: [3, 0, 0], R: [-0.82, -0.6, 0.38], tipR: [-0.1, 0.3, 1], edgeR: [0, -1, 0.3] },
+  dagger: { chest: [4, 0, 0], R: [-0.79, -0.58, 0.5], tipR: [0, 0.48, 0.92], edgeR: [0, -0.92, 0.48] },
+  two: { chest: [3, 0, 0], R: [-0.24, -0.52, 0.7], tipR: [-0.95, 0.3, 0.1], edgeR: [0.1, 0, 1] },
+  axe: { chest: [3, 0, 0], R: [-0.24, -0.52, 0.7], tipR: [-0.95, 0.3, 0.1], edgeR: [0.1, 0, 1] },
+  spear: { chest: [3, -6, 0] },
+  bow: { chest: [3, 0, 0], L: [0.8, -0.55, 0.4], tipL: [0, 1, 0.3], edgeL: [0, -0.3, 1] },
+  crossbow: { chest: [3, 0, 0], tipR: [0.88, -0.12, 0.4], edgeR: [0.12, 0.99, 0.04] },
 };
 export const withShield = (s: PoseSpec): PoseSpec => ({ ...s, ...SHIELD_REST });
 
@@ -37,7 +48,8 @@ export const GUARDS: Record<Style, PoseSpec> = {
   dagger: { chest: [10, -26, 0], R: [-0.2, -0.08, 0.86], tipR: [0.85, 0.45, 0.1], edgeR: [0, 0.1, 1], L: [0.4, -0.35, 0.75], hip: [0, -3, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
   two: { chest: [7, -14, 0], R: [-0.42, -0.1, 0.78], tipR: [0.75, 0.62, 0.16], edgeR: [0.1, 0.1, 1], grip: 1, hip: [0, -2.6, -0.8], footR: [-2, 0, -4], footL: [2, 0, 3] },
   axe: { chest: [7, -14, 0], R: [-0.42, -0.16, 0.78], tipR: [0.75, 0.6, 0.16], edgeR: [0.1, 0.1, 1], grip: 1, hip: [0, -2.8, -0.8], footR: [-2, 0, -4], footL: [2, 0, 3] },
-  spear: { chest: [8, -10, 0], R: [-0.6, -0.42, 0.7], tipR: [0.88, 0.45, 0.12], edgeR: [0, 0, 1], grip: 1, hip: [0, -2.6, -0.8], footR: [-2, 0, -4], footL: [2, 0, 3] },
+  // the shaft across the body, both thumbs up
+  spear: { chest: [8, -12, 0], R: [-0.42, -0.66, 0.62], tipR: [0.36, 0.92, 0.16], edgeR: [0, -0.16, 1], grip: 1, hip: [0, -2.6, -0.8], footR: [-2, 0, -4], footL: [2, 0, 3] },
   staff: { chest: [6, -14, 0], R: [-0.3, -0.2, 0.9], tipR: [0.5, 0.86, 0.1], edgeR: [0, 0, 1], L: [0.5, -0.35, 0.7], hip: [0, -2.4, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
   wand: { chest: [8, -20, 0], R: [-0.25, -0.1, 0.88], tipR: [0.8, 0.55, 0.2], edgeR: [0, 0, 1], L: [0.5, -0.3, 0.7], hip: [0, -2.4, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
   bow: { chest: [0, -62, 0], head: [0, 0, 0], L: [-0.36, -0.14, 0.98], tipL: [-0.12, 1, 0], edgeL: [0, 0, 1], grip: 1, draw: 0.85, footR: [-2, 0, -4], footL: [2, 0, 3], hipRot: [0, -30, 0] },
@@ -45,6 +57,8 @@ export const GUARDS: Record<Style, PoseSpec> = {
   gun: holdPose(GUN_POSES['rifle']!.aim),
   shield: { chest: [10, 16, 0], L: [0.1, -0.12, 0.92], tipL: [0, 1, 0.05], edgeL: [0.05, 0, 1], hip: [0, -3, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
 };
+/** The shield covers the front of the body. */
+export const SHIELD_RUN: PoseSpec = { L: [0.42, -0.36, 0.72], tipL: [0, 1, 0.12], edgeL: [0.4, -0.05, 0.9] };
 export const SHIELD_GUARD: PoseSpec = { chest: [10, 20, 0], L: [0.12, -0.12, 0.92], tipL: [0, 1, 0.05], edgeL: [0.05, 0, 1], R: [-0.95, -0.35, 0.25], hip: [0, -3, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] };
 
 // ---- building blocks for the body: every strike starts in the feet and the hips ------------------------------------

@@ -19,11 +19,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 .picks input:disabled + span { opacity: .4; }
 #menu button { font: inherit; font-weight: 700; font-size: 19px; padding: 12px 30px; border: 0; background: #c4472f; color: #fff; cursor: pointer; }
 #menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#menu :is(.keys, .camera) { background: #2c3340; font-size: 17px; padding: 13px 18px; } #menu :is(.keys, .camera):hover { background: #3d4759; }
+#menu button:disabled { opacity: .45; cursor: default; }
 #menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #menu .row label { color: #cfc6b0; }
 /* the touch controls rest while the menu is open */
-body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause, #tune) { visibility: hidden; }
+body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause, #tune, #arms) { visibility: hidden; }
 #pause { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 16px/1 inherit; cursor: pointer; }
-#tune { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 52px); height: 44px; padding: 0 14px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 14px/1 inherit; cursor: pointer; }
-body.tuning :is(#tune, #pause, .gvh-spells, .gvh-tip, .gvh-gun) { visibility: hidden; }
+:is(#tune, #arms) { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 52px); height: 44px; padding: 0 14px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 14px/1 inherit; cursor: pointer; }
+body.tuning :is(#arms, #tune, #pause, .gvh-spells, .gvh-tip, .gvh-gun) { visibility: hidden; }
 @media not (pointer: coarse) { #pause { display: none; } #tune { right: 8px; } }
+#arms { right: calc(max(8px, env(safe-area-inset-right)) + 140px); }
+@media not (pointer: coarse) { #arms { right: 130px; } }

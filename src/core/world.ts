@@ -1,9 +1,10 @@
 import { attacks, stepHandler, type AttackDefinition, type ProjectileDefinition, type StepContext, type ZoneDefinition } from './attack.js';
-import { Combatant, type CombatantOptions, type CombatState } from './combatant.js';
+import { Combatant, type CombatantOptions, type CombatState, type Loadout } from './combatant.js';
 import { coverPoint, enterCover, leaveCover, stepCover } from './cover.js';
 import { effects, type ActiveEffect } from './effect.js';
 import { EventBus } from './events.js';
 import { addAmmo, GUN_RULES, muzzleOf, startReload, stepGun } from './firearm.js';
+import { finishStride, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
 import { releaseGrenade, stepGrenade, THROW_RULES } from './grenade.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
@@ -36,7 +37,7 @@ export interface CombatEvents {
   alert: { combatant: Combatant; target: Combatant; noticed: boolean };
   lock: { combatant: Combatant; target: Combatant | null };
   /** The action was refused: the interface should say why. */
-  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' | 'ammo' | 'cover' | 'grenade' | 'hold' };
+  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' | 'ammo' | 'cover' | 'grenade' | 'hold' | 'mount' };
   /** The bar of a held attack is full. */
   charged: { combatant: Combatant; attack: AttackDefinition };
   /** A firearm shot: degrees the view climbs and turns. */
@@ -54,9 +55,15 @@ export interface CombatEvents {
   cover: { combatant: Combatant; on: boolean };
   /** aim: holds one. add: found more. */
   grenade: { combatant: Combatant; phase: 'aim' | 'throw' | 'cancel' | 'add' };
+  /** up, down: climbed on or got off. thrown: fell. call: whistled for it. rear: it stood on its hind legs. */
+  mount: { combatant: Combatant; mount: Combatant; phase: 'up' | 'down' | 'thrown' | 'call' | 'rear' };
+  /** One hoof touches the ground; `strength` 0 (walking) to 1 (full gallop); `leg` in the order of `GAITS`. */
+  hoof: { mount: Combatant; strength: number; leg: number };
   /** Was parried and cannot attack for a while. */
   offBalance: { combatant: Combatant; by: Combatant; seconds: number };
 }
+/** Attacks that work sitting down: nothing that leaps, spins or uses the legs. */
+const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
 /** Extra rules that run every step: brains, resonances, whatever the game needs. */
 export interface CombatSystem { start?(world: CombatWorld): void; update?(world: CombatWorld, dt: number): void }
 
@@ -89,12 +96,15 @@ export class CombatWorld {
   }
   remove(c: Combatant): void {
     const i = this.combatants.indexOf(c); if (i < 0) return;
-    this.combatants.splice(i, 1);
+    this.combatants.splice(i, 1); if (c.mount) leaveMount(this, c); if (c.rider) leaveMount(this, c.rider);
     for (const o of this.combatants) { if (o.lock === c) this.setLock(o, null); if (o.taunt === c) o.taunt = null; }
     this.events.emit('remove', { combatant: c });
   }
   find(id: number): Combatant | undefined { return this.combatants.find((c) => c.id === id); }
-  enemiesOf(c: Combatant): Combatant[] { return this.combatants.filter((o) => o.alive && o.team !== c.team); }
+  /** Mounts do not count: nobody chooses them as a target. See `bodiesAgainst`. */
+  enemiesOf(c: Combatant): Combatant[] { return this.combatants.filter((o) => o.alive && o.team !== c.team && !o.ride); }
+  /** Everybody a projectile of `c` can hit: enemies, and the mounts under them. */
+  bodiesAgainst(c: Combatant): Combatant[] { return this.combatants.filter((o) => o.alive && o.team !== c.team && (!o.ride || o.rider)); }
   /** 0 to 1, from the seed. */
   random(): number { this.seed = (this.seed + 0x6d2b79f5) >>> 0; let t = this.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   /** Runs something later, in simulation time. */
@@ -104,18 +114,22 @@ export class CombatWorld {
   update(seconds: number): void {
     this.rest = Math.min(this.rest + seconds, 0.25);
     while (this.rest >= STEP) { this.rest -= STEP; this.step(); }
+    // what is drawn goes between the last two steps, or it would jump on screens that do not follow them exactly
+    const k = this.rest / STEP; for (const c of this.combatants) c.blend(k);
   }
   /** One fixed step of 1/60 s. */
   step(): void {
-    const dt = STEP; this.time += dt;
+    const dt = STEP; this.time += dt; for (const c of this.combatants) c.keep();
     const due = this.scheduled.filter((s) => s.at <= this.time);
     if (due.length) { this.scheduled = this.scheduled.filter((s) => s.at > this.time); for (const s of due) s.run(); }
     for (const c of [...this.combatants]) if (c.alive && c.brain) c.brain.think(this, c, dt);
     for (const c of [...this.combatants]) this.stepCombatant(c, dt);
     this.separate();
+    for (const c of this.combatants) if (c.mount) placeRider(c);
     for (const p of [...this.projectiles]) this.stepProjectile(p, dt);
     for (const z of [...this.zones]) this.stepZone(z, dt);
     for (const s of this.systems) s.update?.(this, dt);
+    for (const c of this.combatants) { c.settle(); c.blend(1); }
   }
 
   // ---- resources -------------------------------------------------------------------------------------------------
@@ -130,9 +144,10 @@ export class CombatWorld {
     if (c.health > before) this.events.emit('heal', { combatant: c, amount: c.health - before });
   }
   damageGuard(c: Combatant, amount: number, by: Combatant | null): void {
-    if (!c.alive || c.state === 'broken') return;
+    if (!c.alive || c.ride || c.state === 'broken') return;
     c.guard = Math.max(0, c.guard - amount); c.guardDelay = RULES.guardDelay;
     if (c.guard > 0) return;
+    if (c.mount) leaveMount(this, c, true);
     this.interrupt(c); this.setState(c, 'broken', RULES.brokenTime); c.guarding = false;
     this.events.emit('guardBreak', { combatant: c, by });
   }
@@ -149,6 +164,7 @@ export class CombatWorld {
     if (!c.alive) return;
     this.interrupt(c); c.health = 0; for (const e of [...c.effects]) this.removeEffect(c, e);
     this.setState(c, 'dead', Infinity); c.guarding = false; c.buffered = null;
+    if (c.mount) leaveMount(this, c, true); if (c.rider) throwRider(this, c.rider, by);
     for (const o of this.combatants) if (o.lock === c) this.passLock(o, c);
     this.events.emit('death', { combatant: c, by });
     if (by?.alive && by.team !== c.team) for (const weapon of new Set([by.weapon, ...by.loadout.map((l) => l.weapon)])) if (weapon?.gun) addAmmo(this, by, Math.ceil(weapon.gun.magazine * GUN_RULES.ammoOnKill), weapon);
@@ -182,6 +198,7 @@ export class CombatWorld {
     const level = STUN_LEVEL[stun], poise = c.stat('poise') + (c.attack?.definition.armor ?? 0) + (c.resilience > 0 ? 1 : 0) + (c.prone ? 1 : 0), [x, z] = forward(yaw), k = push / Math.max(0.2, c.stat('weight')), resisted = !force && level <= poise;
     c.velocity.x += x * k * (resisted ? 0.35 : 1); c.velocity.z += z * k * (resisted ? 0.35 : 1);
     if (level === 0 || !c.alive || resisted || c.state === 'broken') return false;
+    if (c.mount && level >= 3) { throwRider(this, c, null); return true; }
     this.interrupt(c); c.stun = stun; c.stunYaw = yaw; c.guarding = false; c.buffered = null;
     if (stun === 'launch') { c.velocity.y = 6.5; c.grounded = false; }
     this.setState(c, 'stun', seconds ?? RULES.stunTime[stun]);
@@ -202,6 +219,7 @@ export class CombatWorld {
   // ---- movement --------------------------------------------------------------------------------------------------
   /** Moves on the ground plane, respecting walls and steps. */
   move(c: Combatant, dx: number, dz: number): void {
+    if (c.mount) return;   // goes where the mount goes
     const p = c.position, free = (x: number, z: number): boolean => c.flying > 0 || !c.grounded || this.arena.floor(x, z, p.y + CLIMB) - p.y <= CLIMB;
     let x = p.x + dx, z = p.z + dz;
     if (!free(x, z)) { if (free(x, p.z)) z = p.z; else if (free(p.x, z)) x = p.x; else return; }
@@ -209,7 +227,7 @@ export class CombatWorld {
   }
   /** Bodies do not overlap; the lighter one gives way. */
   private separate(): void {
-    const list = this.combatants.filter((c) => c.alive);
+    const list = this.combatants.filter((c) => c.alive && !c.mount);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i]!, b = list[j]!, d = flatDistance(a.position, b.position), min = (a.radius + b.radius) * 0.95;
       if (d >= min || a.position.y > b.position.y + b.height || b.position.y > a.position.y + a.height || a.state === 'dodge' || b.state === 'dodge') continue;
@@ -241,8 +259,8 @@ export class CombatWorld {
   /** Who an attack or spell goes to: the lock, or the most likely one in front. */
   targetOf(c: Combatant, range = 6): Combatant | null {
     if (c.lock?.alive) return c.lock;
-    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2, yaw = moving ? Math.atan2(c.intent.x, c.intent.z) : c.aiming ? c.intent.aimYaw : c.yaw;
-    return this.pickTarget(c, yaw, range, 1.4);
+    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2, yaw = c.mount ? c.intent.aimYaw : moving ? Math.atan2(c.intent.x, c.intent.z) : c.aiming ? c.intent.aimYaw : c.yaw;
+    return this.pickTarget(c, yaw, range, c.mount ? 1.8 : 1.4);
   }
   private switchLock(c: Combatant, direction: -1 | 1): void {
     if (!c.lock) return;
@@ -264,7 +282,7 @@ export class CombatWorld {
   /** Metres to the first enemy of `c` or wall in a direction, at most `max`. For crosshairs. */
   raycast(c: Combatant, from: Vec3, yaw: number, pitch: number, max: number): number {
     const flat = Math.cos(pitch), dx = Math.sin(yaw) * flat, dy = Math.sin(pitch), dz = Math.cos(yaw) * flat, at = (t: number): Vec3 => ({ x: from.x + dx * t, y: from.y + dy * t, z: from.z + dz * t }); let best = max;
-    for (const o of this.enemiesOf(c)) {
+    for (const o of this.bodiesAgainst(c)) {
       const x = o.position.x - from.x, z = o.position.z - from.z, along = (x * dx + z * dz) / Math.max(1e-6, flat * flat), miss = Math.hypot(x - dx * along, z - dz * along), r = o.prone ? 0.6 : o.radius;
       if (miss >= r) continue;
       const t = along - Math.sqrt(r * r - miss * miss) / Math.max(1e-3, flat), y = from.y + dy * t - o.position.y; if (t > 0 && t < best && y > -0.05 && y < o.top + 0.05) best = t;
@@ -307,7 +325,7 @@ export class CombatWorld {
     // fast ones cover more than a metre per step: a wall in the way ends the step there, before who is behind it
     const from = { ...p.position }, ahead = { x: from.x + v.x * dt, y: from.y + v.y * dt, z: from.z + v.z * dt }, wall = this.wallAt(from, ahead), to = wall ?? ahead;
     Object.assign(p.position, to);
-    for (const t of this.enemiesOf(p.owner)) {
+    for (const t of this.bodiesAgainst(p.owner)) {
       if (p.hit.has(t.id)) continue;
       const at = this.touches(t, from, to, d.radius); if (!at) continue; const { x, y, z } = at;
       p.hit.add(t.id);
@@ -343,7 +361,7 @@ export class CombatWorld {
     for (const t of this.enemiesOf(z.owner)) {
       const dist = flatDistance(z.position, t.position), last = z.hit.get(t.id);
       if (dist - t.radius > z.radius || (d.band && dist + t.radius < z.radius - d.band)) continue;
-      if (t.position.y > z.position.y + (d.height ?? 2) || t.position.y + t.height < z.position.y - 0.5) continue;
+      if ((t.mount ?? t).position.y > z.position.y + (d.height ?? 2) || t.position.y + t.height < z.position.y - 0.5) continue;
       if (last !== undefined && (d.interval === undefined || z.age - last < d.interval)) continue;
       z.hit.set(t.id, z.age); this.hit(z.owner, t, d.hit, { attack: z.attack, from: { ...z.position }, area: true });
     }
@@ -389,19 +407,35 @@ export class CombatWorld {
     } else if (c.relock > 0) { c.relock -= dt; const next = this.pickTarget(c, c.intent.aimYaw); if (next) { c.relock = 0; this.setLock(c, next); } }
   }
   private stepPosture(c: Combatant, dt: number): void {
-    const free = c.state === 'free', down = free && c.intent.prone && c.grounded && !c.flying;
+    const free = c.state === 'free', down = free && c.intent.prone && c.grounded && !c.flying && !c.mount;
     if (!free) { c.prone = false; c.postureTime = 0; } else if (down !== c.prone && c.postureTime <= 0) { c.prone = down; c.postureTime = down ? GUN_RULES.proneDown : GUN_RULES.proneUp; this.events.emit('prone', { combatant: c, down }); }
     const wants = free && !c.throwing && c.intent.guard && c.grounded && c.swapTime <= 0 && c.postureTime <= 0 && (!c.prone || c.weapon?.gun !== undefined);
     if (wants && !c.guarding) {
       c.guarding = true; c.guardTime = 0; c.parryWindow = c.sinceGuard < RULES.parryHurry ? RULES.parryWindowHurried : RULES.parryWindow; c.sinceGuard = 0;
       this.events.emit('guardRaise', { combatant: c });
     } else if (!wants) c.guarding = false; else { c.guardTime += dt; c.sinceGuard = 0; }
-    if (free) c.crouching = c.intent.crouch && c.grounded && !c.intent.sprint && !c.prone;
+    if (free) c.crouching = c.intent.crouch && !c.mount && c.grounded && !c.intent.sprint && !c.prone;
     const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
-    c.sprinting = free && !c.throwing && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted && !c.prone && c.postureTime <= 0 && !(c.gun && (c.gun.reload >= 0 || c.gun.hot > 0.4 || c.intent.trigger));
+    c.sprinting = free && !c.mount && !c.throwing && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted && !c.prone && c.postureTime <= 0 && !(c.gun && (c.gun.reload >= 0 || c.gun.hot > 0.4 || c.intent.trigger));
     if (c.sprinting) { this.spendStamina(c, 11 * c.stat('staminaCost') * dt); if (Math.floor(c.stateTime * 3) !== Math.floor((c.stateTime - dt) * 3)) this.events.emit('noise', { position: c.position, radius: 7 * c.stat('visibility'), by: c }); }
   }
   /** Can it start something new now? After contact, attacks open a window; pressing before contact makes it open later. */
+  /** Takes the set of that place in the hands. */
+  private wield(c: Combatant, slot: number): void {
+    if (c.attack) this.endAttack(c, false);
+    const from = c.weapon, g = c.gun, set = c.loadout[slot]!; if (g) { g.reload = -1; g.aimed = g.spin = 0; }
+    c.slot = slot; c.weapon = set.weapon; c.offhand = set.offhand ?? null; c.combo = 0; c.guarding = false; c.swapTime = GUN_RULES.swapTime;
+    this.events.emit('swap', { combatant: c, from, to: c.weapon });
+  }
+  /**
+   * Changes what is carried in a place of the loadout (default: what is in the hands; the next one after the last adds a place).
+   * False when it cannot be done now, in the middle of a blow or a fall: try again in the next frame.
+   */
+  equip(c: Combatant, set: Loadout, slot = c.slot): boolean {
+    if (!c.alive || slot < 0 || slot > c.loadout.length) return false;
+    if (slot === c.slot) { if (set.weapon === c.weapon && (set.offhand ?? null) === c.offhand) return true; if (!this.ready(c, 'attack') || c.throwing || c.swapTime > 0 || c.postureTime > 0) return false; }
+    c.loadout[slot] = set; if (slot === c.slot) this.wield(c, slot); return true;
+  }
   private ready(c: Combatant, kind: 'attack' | 'escape' | 'cast'): boolean {
     if (c.state === 'free') return true;
     const a = c.attack;
@@ -421,7 +455,10 @@ export class CombatWorld {
     if (c.throwing && (type === 'light' || type === 'heavy' || type === 'charge' || type === 'attack' || type === 'cast' || type === 'reload')) return true;
     if (type === 'reload') { if (c.gun && c.swapTime > 0) return false; startReload(this, c); return true; }
     if (type === 'sight') { const g = c.gun, d = c.weapon?.gun; if (g && d && d.sights.length > 1) { g.sight = (g.sight + 1) % d.sights.length; g.aimed = 0; this.events.emit('sight', { combatant: c, sight: d.sights[g.sight]! }); } return true; }
+    if (type === 'mount') { if (!c.mount && (c.prone || c.postureTime > 0 || !c.grounded)) return false; if (c.swapTime > 0 || c.throwing || !this.ready(c, 'escape')) return false; if (c.attack) this.endAttack(c, true); if (c.state !== 'free') this.setState(c, 'free'); toggleMount(this, c); return true; }
     if (type === 'cover') {
+      // the same button climbs on what is beside, and gets off
+      const near = c.mount || c.cover ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
       if (c.cover) leaveCover(this, c); else if (c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; else if (!enterCover(this, c)) this.events.emit('denied', { combatant: c, reason: 'cover' });
       return true;
     }
@@ -432,19 +469,18 @@ export class CombatWorld {
       case 'swap': {
         if (!this.ready(c, 'attack')) return false;
         const n = c.loadout.length, to = command.slot ?? (c.slot + 1) % n, set = c.loadout[to]; if (!set || to === c.slot) return true;
-        if (c.attack) this.endAttack(c, false);
-        const from = c.weapon, g = c.gun; if (g) { g.reload = -1; g.aimed = g.spin = 0; }
-        c.slot = to; c.weapon = set.weapon; c.offhand = set.offhand ?? null; c.combo = 0; c.guarding = false; c.swapTime = GUN_RULES.swapTime;
-        this.events.emit('swap', { combatant: c, from, to: c.weapon }); return true;
+        this.wield(c, to); return true;
       }
       case 'lock': c.relock = 0; if (command.direction) this.switchLock(c, command.direction); else this.setLock(c, c.lock ? null : this.pickTarget(c, c.intent.aimYaw, LOCK_RANGE, 1.2) ?? this.pickTarget(c, c.intent.aimYaw)); return true;
       case 'jump': {
+        if (c.mount) return jumpMount(this, c.mount);
         if (!this.ready(c, 'escape') || !c.grounded || c.forbids('noJump') || c.flying) return false;
         if (c.attack) this.endAttack(c, true);
         this.setState(c, 'free'); c.crouching = c.guarding = false; c.velocity.y = Math.sqrt(2 * GRAVITY * c.stat('jumpHeight')); c.grounded = false; c.airAttacked = false;
         this.events.emit('jump', { combatant: c }); return true;
       }
       case 'dodge': {
+        if (c.mount) return true;
         if (!this.ready(c, 'escape') || (!c.grounded && !c.flying) || c.forbids('noDodge')) return false;
         if (c.exhausted) { this.events.emit('denied', { combatant: c, reason: 'stamina' }); return true; }
         if (c.attack) this.endAttack(c, true);
@@ -471,6 +507,10 @@ export class CombatWorld {
   }
   private chooseAttack(c: Combatant, type: 'light' | 'heavy'): string | null {
     const m = c.weapon?.moves; if (!m) return null;
+    if (c.mount) {
+      const seated = (type === 'heavy' ? [m.heavy, m.light] : [m.light]).map((l) => l.filter((id) => fromSaddle(attacks.get(id)))).find((l) => l.length); if (!seated) return null;
+      const id = seated[c.combo % seated.length]!; c.combo = type === 'light' ? (c.combo + 1) % seated.length : 0; return id;
+    }
     if (!c.grounded && !c.flying) { if (c.airAttacked) return null; c.airAttacked = true; return type === 'light' ? m.airLight : m.airHeavy; }
     if (type === 'heavy') { const t = this.targetOf(c, 2.6); if (t?.state === 'broken' && flatDistance(c.position, t.position) < 2.6 + t.radius) return m.finisher; }
     if (c.crouching) return m.sneak;
@@ -533,7 +573,7 @@ export class CombatWorld {
     const a = c.attack!, d = a.definition; let advance = dt * c.stat('attackSpeed') * (c.exhausted && !c.brain ? 0.7 : 1);
     // a plunge waits for the ground at the edge of contact
     if (d.air === 'plunge' && !c.grounded && a.time + advance >= 0 && !a.contacted) { advance = Math.max(0, -1e-3 - a.time); c.velocity.y = Math.min(c.velocity.y, -15); }
-    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
+    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : c.mount ? c.intent.aimYaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
     const turn = angleDelta(c.yaw, wanted), max = ((rate * Math.PI) / 180) * advance; c.yaw += clamp(turn, -max, max);
     if (a.charge) { if (this.stepCharge(c, advance)) return; } else a.time += advance;
     if (!a.contacted && a.time >= 0) { a.contacted = true; this.events.emit('attackContact', { attacker: c, attack: d }); if (d.noise ?? 5) this.events.emit('noise', { position: c.position, radius: d.noise ?? 5, by: c }); }
@@ -574,7 +614,15 @@ export class CombatWorld {
     this.events.emit('castEnd', { caster: c, spell, self, target, interrupted: false });
   }
   private stepMotion(c: Combatant, dt: number): void {
-    const p = c.position, v = c.velocity, i = c.intent, strength = Math.min(1, Math.hypot(i.x, i.z)), hover = c.attack?.definition.air === 'hover';
+    if (c.mount) { turnRider(c, dt); return; }
+    if (c.ride) steerMount(this, c, dt); else this.walk(c, dt);
+    const p = c.position, v = c.velocity, hover = c.attack?.definition.air === 'hover', before = { x: p.x, z: p.z };
+    if (Math.abs(v.x) + Math.abs(v.z) > 1e-4) this.move(c, v.x * dt, v.z * dt);
+    if (c.ride) finishStride(this, c, before, dt);
+    this.fall(c, dt, hover);
+  }
+  private walk(c: Combatant, dt: number): void {
+    const p = c.position, v = c.velocity, i = c.intent, strength = Math.min(1, Math.hypot(i.x, i.z));
     let wx = 0, wz = 0;
     if ((c.state === 'free' || c.state === 'cast' || c.attack?.charge) && strength > 0.05 && !c.forbids('noMove')) {
       const speed = c.stat('moveSpeed') * (c.attack ? 0.45 : c.postureTime > 0 ? 0 : c.prone ? GUN_RULES.proneSpeed * (c.guarding ? 0.5 : 1) : c.sprinting ? c.stat('sprint') : c.throwing ? THROW_RULES.speed * (c.crouching ? 0.7 : 1) : c.crouching ? (c.guarding && c.gun ? 0.35 : 0.45) : c.guarding ? c.weapon?.gun ? c.weapon.gun.aimSpeed ?? 0.55 : 0.5 : c.gun && c.gun.reload >= 0 ? 0.75 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
@@ -589,7 +637,9 @@ export class CombatWorld {
       const wanted = c.throwing ? c.throwing.yaw : c.cover && c.cover.out < 0.35 && !c.aiming ? c.cover.yaw + (c.cover.side * Math.PI) / 2 : c.gun && (c.aiming || c.gun.hot > 0 || c.prone) && !c.sprinting ? (c.lock && !c.aiming ? yawTo(p, c.lock.position) : i.aimYaw) : c.aiming ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
       c.yaw += angleDelta(c.yaw, wanted) * (1 - Math.exp(-dt * (c.prone ? 6 : c.gun ? 22 : 14)));
     }
-    if (Math.abs(v.x) + Math.abs(v.z) > 1e-4) this.move(c, v.x * dt, v.z * dt);
+  }
+  private fall(c: Combatant, dt: number, hover: boolean): void {
+    const p = c.position, v = c.velocity;
     if (c.attack && [...c.attack.running.values()].some((s) => s.step.do === 'leap')) return;
     const floor = this.arena.floor(p.x, p.z, p.y + CLIMB);
     if (c.flying && c.alive && c.state !== 'broken' && c.stun !== 'knockdown') {

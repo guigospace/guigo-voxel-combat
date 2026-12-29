@@ -39,7 +39,7 @@ export class PlayerInput {
 
   constructor(options: PlayerInputOptions) {
     const element = this.element = options.element, doc = element.ownerDocument, win = doc.defaultView ?? globalThis.window;
-    this.bindings = { ...DEFAULT_BINDINGS, ...options.bindings }; this.actions = new ActionState(this.bindings);
+    this.bindings = { ...DEFAULT_BINDINGS, ...options.bindings }; this.bindings.keyboard = Object.fromEntries(Object.entries(this.bindings.keyboard).map(([a, codes]) => [a, [...codes ?? []]])); this.actions = new ActionState(this.bindings);
     this.gamepads = options.gamepads ?? (() => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []));
     this.rebind();
     const on = (target: EventTarget, type: string, run: (e: never) => void, passive = true): void => { target.addEventListener(type, run as (e: Event) => void, { passive }); this.undo.push(() => target.removeEventListener(type, run as (e: Event) => void)); };
@@ -61,7 +61,9 @@ export class PlayerInput {
       if (capture && this.lockFailed && doc.pointerLockElement !== element) this.capture();
       key(`Mouse${e.button}`, true);
     }, false);
-    on(win, 'mouseup', (e: MouseEvent) => { key(`Mouse${e.button}`, false); });
+    // the side buttons would leave the page
+    on(win, 'mouseup', (e: MouseEvent) => { key(`Mouse${e.button}`, false); if (e.button > 2 && this.enabled) e.preventDefault(); }, false);
+    on(element, 'auxclick', (e: Event) => { e.preventDefault(); }, false);
     on(win, 'mousemove', (e: MouseEvent) => { if (captured() && this.enabled) { this.mouseX += e.movementX || 0; this.mouseY += e.movementY || 0; } });
     let wheel = 0;
     on(element, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (!captured() || e.timeStamp - wheel < 160) return; wheel = e.timeStamp; const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp'; key(code, true); key(code, false); }, false);
@@ -83,8 +85,10 @@ export class PlayerInput {
   get device(): Device { return this.current; }
   /** On-screen button of an action, to draw cooldowns on it. Null without touch controls. */
   touchButton(action: Action): HTMLElement | null { return this.touch?.buttons.get(action) ?? null; }
+  /** Goes up when the keys change: who shows them reads them again. */
+  version = 0;
   /** Call after changing `bindings.keyboard`. */
-  rebind(): void { this.release(); this.keys.clear(); for (const [action, codes] of Object.entries(this.bindings.keyboard)) for (const c of codes ?? []) this.keys.set(c, action as Action); }
+  rebind(): void { this.version++; this.release(); this.keys.clear(); for (const [action, codes] of Object.entries(this.bindings.keyboard)) for (const c of codes ?? []) this.keys.set(c, action as Action); }
 
   update(dt: number): void {
     const b = this.bindings, flip = b.invertY ? -1 : 1, a = this.actions;
@@ -106,14 +110,17 @@ export class PlayerInput {
   private flickX = 0;
   /** Writes what the player wants in the combatant. `yaw` and `pitch` are where the camera looks. */
   apply(c: Combatant, yaw: number, pitch: number, aim?: { yaw: number; pitch: number }): void {
-    const a = this.actions, i = c.intent, [fx, fz] = forward(yaw), { x, y } = this.move;
+    const a = this.actions, i = c.intent, m = c.mount, free = m !== null && (a.has('guard') || c.attack !== null || (c.gun?.hot ?? 0) > 0),
+      // riding, who aims or strikes to a side keeps steering from the point of view of the mount
+      [fx, fz] = forward(free ? m.yaw : yaw), { x, y } = this.move;
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
     i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.throw = a.has('grenade');
     // only firearms fight lying down
+    if (c.mount) a.stand();
     if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();
-    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show(a.gun, c.loadout.length > 1, c.grenade !== null);
+    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show(a.gun && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true);
     // flicking the right stick changes target
     if (c.lock && Math.abs(this.flickX) > 0.8) { if (!this.flicked) c.press({ type: 'lock', direction: this.flickX > 0 ? 1 : -1 }); this.flicked = true; } else if (Math.abs(this.flickX) < 0.4) this.flicked = false;
     for (const command of a.commands) c.press(command);

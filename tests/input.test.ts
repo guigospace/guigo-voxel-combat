@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CombatWorld, flatArena, weapons, type Combatant, type Command } from '../src/index.js';
-import { createPlayerInput, type PlayerInput } from '../src/input/index.js';
+import { assignKey, cleanBindings, createPlayerInput, DEFAULT_BINDINGS, keyName, withKeys, type PlayerInput } from '../src/input/index.js';
 
 const fire = (target: EventTarget, type: string, fields: object = {}): void => { target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), fields)); };
 let win: EventTarget, element: EventTarget, pad: { index: number; connected: boolean; axes: number[]; buttons: { pressed: boolean }[] } | null, input: PlayerInput, player: Combatant, commands: Command[];
@@ -83,8 +83,32 @@ describe('firearms and lying down', () => {
     p.buttons[7]!.pressed = true; frame(); expect(player.intent.trigger).toBe(true);
   });
   it('a grenade is held to aim and leaves when the button goes up, but not when the window loses focus', () => {
-    fire(element, 'mousedown', { button: 1 }); frame(0.5); expect(player.intent.throw).toBe(true); expect(commands).toEqual([]); fire(win, 'mouseup', { button: 1 }); frame(); expect(player.intent.throw).toBe(false); expect(commands).toEqual([{ type: 'throw' }]);
+    press('KeyG'); frame(0.5); expect(player.intent.throw).toBe(true); expect(commands).toEqual([]); release('KeyG'); frame(); expect(player.intent.throw).toBe(false); expect(commands).toEqual([{ type: 'throw' }]);
     press('KeyG'); frame(0.5); fire(win, 'blur'); frame(); expect(player.intent.throw).toBe(false); expect(commands).toHaveLength(1);
     const p = newPad(); player.weapon = weapons.get('rifle'); frame(); p.buttons[5]!.pressed = true; frame(); p.buttons[7]!.pressed = true; frame(); expect(player.intent.throw).toBe(true); expect(player.intent.trigger).toBe(false); p.buttons[5]!.pressed = p.buttons[7]!.pressed = false; frame(); expect(commands[1]).toEqual({ type: 'throw' });
+  });
+  it('rides: T climbs on, and aiming to a side does not turn the horse', () => {
+    press('KeyT'); frame(); expect(commands).toEqual([{ type: 'mount' }]); release('KeyT');
+    player.mount = { yaw: 0 } as Combatant; press('KeyW'); frame(1 / 60, Math.PI / 2); expect(player.intent.x).toBeCloseTo(1);
+    fire(element, 'mousedown', { button: 2 }); frame(1 / 60, Math.PI / 2); expect(player.intent.x).toBeCloseTo(0); expect(player.intent.z).toBeCloseTo(1);
+  });
+  it('locks with the middle button and throws with G', () => {
+    fire(element, 'mousedown', { button: 1 }); frame(); expect(commands).toEqual([{ type: 'lock' }]); fire(win, 'mouseup', { button: 1 });
+    press('KeyG'); frame(0.2); expect(player.intent.throw).toBe(true); release('KeyG'); frame(); expect(commands.slice(1)).toEqual([{ type: 'throw' }]);
+  });
+});
+describe('chosen keys', () => {
+  it('moves a button from one action to another, side buttons too', () => {
+    const { keyboard } = input.bindings; expect(assignKey(keyboard, 'grenade', 'Mouse3')).toBeNull(); expect(assignKey(keyboard, 'reload', 'Mouse1', 'KeyR')).toBe('lock'); expect(keyboard.lock).toEqual(['KeyQ']); expect(keyboard.reload).toEqual(['Mouse1']); input.rebind();
+    fire(element, 'mousedown', { button: 3 }); frame(); expect(player.intent.throw).toBe(true); fire(win, 'mouseup', { button: 3 }); fire(element, 'mousedown', { button: 1 }); frame(); expect(commands).toEqual([{ type: 'throw' }, { type: 'reload' }]);
+    // the defaults of everybody else stay as they were
+    expect(DEFAULT_BINDINGS.keyboard.lock).toEqual(['Mouse1', 'KeyQ']);
+  });
+  it('reads saved keys without trusting them', () => {
+    expect(cleanBindings('x')).toEqual({}); const b = cleanBindings({ keyboard: { light: ['Mouse4', 'Escape', 7, '<b>'], jump: ['Mouse4', 'KeyJ'], forward: [] }, mouse: 99, invertY: 'yes' });
+    expect(b.keyboard!.jump).toEqual(['Mouse4', 'KeyJ']); expect(b.keyboard!.light).toEqual([]); expect(b.keyboard!.forward).toEqual([]); expect(b.keyboard!.lock).toEqual(['Mouse1', 'KeyQ']); expect(b.mouse).toBe(0.01); expect(b.invertY).toBeUndefined();
+  });
+  it('writes the hints with the keys in use', () => {
+    expect(keyName('Mouse3')).toBe('Botão lateral 1'); expect(keyName('KeyG')).toBe('G'); expect(withKeys('Segurar {1:grenade}: {lock}', { keyboard: { grenade: ['Mouse4'], lock: ['Mouse1', 'KeyQ'] } })).toBe('Segurar Botão lateral 2: Botão do meio ou Q'); expect(withKeys('{lock}', { keyboard: {} })).toBe('—');
   });
 });

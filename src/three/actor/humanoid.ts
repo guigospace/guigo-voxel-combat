@@ -1,10 +1,12 @@
 /** People: decides the pose from the state of the combatant. The pose of an attack depends only on the time of the attack, so the blade arrives exactly at contact. */
+import { ridingPosture } from 'guigo-voxel-character-creator';
 import { Quaternion, Vector3, type Mesh, type Object3D } from 'three';
-import { clamp, muzzleOf, type Combatant } from '../../core/index.js';
+import { clamp, muzzleOf, paceOf, RIDE_RULES, type Combatant } from '../../core/index.js';
 import { CH, CHANNELS, compileMotion, Inertia, mixPose, sampleMotion, toPose, type Motion, type MotionKey, type Pose, type PoseSpec } from './pose.js';
-import { coverPose, GUN_POSES, gunShoot, holdPose, pronePose, type GunPose } from './guns.js';
-import { GUARDS, HUMAN_FALLBACK, MOTIONS_BY_STYLE, SECOND, SHIELD_GUARD, STANCES, styleOf, withShield, type Style } from './motions.js';
-import { Skeleton, VOXEL } from './skeleton.js';
+import { carryPose, coverPose, GUN_POSES, gunShoot, holdPose, pronePose, type GunPose } from './guns.js';
+import { GUARDS, HUMAN_FALLBACK, MOTIONS_BY_STYLE, RUNS, SECOND, SHIELD_GUARD, SHIELD_RUN, STANCES, styleOf, withShield, type Style } from './motions.js';
+import type { Steed } from './horse.js';
+import { Skeleton, VOXEL, type RidingSeat } from './skeleton.js';
 
 const smooth = (x: number): number => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -40,7 +42,6 @@ const FALL_FRONT: readonly MotionKey[] = [
   { at: 1.6, hip: [0, -7, 0], hipRot: [6, 0, 0], chest: [26, 0, 0], head: [2, 0, 0], tiltX: 0, lift: 0, footR: [-2, 0, -5], footL: [2, 0, 5], cape: 16 },
 ];
 const BROKEN: PoseSpec = { hip: [0, -6.5, -1.5], hipRot: [6, 0, 0], chest: [34, 8, 6], head: [22, 6, 10], R: [-0.7, -0.85, 0.32], tipR: [-0.2, -0.45, 0.9], edgeR: [0, -1, -0.4], L: [0.65, -0.85, 0.35], grip: 0, footR: [-3, 0, -4], footL: [3, 0, 3], cape: 14 };
-const SPRINT: PoseSpec = { R: [-0.98, -0.55, -0.2], tipR: [-0.35, 0.18, -0.92], edgeR: [-0.2, -1, 0], grip: 0 };
 const RISE: PoseSpec = { hip: [0, 0, 0], hipRot: [4, 0, 0], chest: [6, 0, 0], footR: [-1, 3, -5], footL: [1, 9, 4], cape: 2 }, DROP: PoseSpec = { hip: [0, 0, 0], hipRot: [0, 0, 0], chest: [14, 0, 0], footR: [-2.5, 5, -3], footL: [2.5, 3, 3], cape: 46 };
 
 const TURN = new Quaternion(), HELD = new Quaternion(), TIPPED = new Vector3(), SIDE = new Vector3(1, 0, 0);
@@ -61,7 +62,7 @@ export class Humanoid {
   private coverK = 0; private duckK = 0; private proneK = 0; private reloadK = 0; private pitch = 0; private shots = 0; private sinceShot = 9; private swapped = 9; private readonly kick = new Spring(520, 30);
   private readonly rightMesh: Mesh | null; private readonly leftMesh: Mesh | null;
 
-  constructor(private readonly c: Combatant, private readonly root: Object3D, private readonly scale: number) {
+  constructor(private readonly c: Combatant, private readonly root: Object3D, private readonly scale: number, private readonly character: { group: Object3D; measurements: unknown }) {
     this.skeleton = new Skeleton(root);
     const mesh = (n: string): Mesh | null => (root.getObjectByName(n)?.children.find((o) => (o as Mesh).isMesh) as Mesh | undefined) ?? null;
     this.rightMesh = mesh('ArmaD'); this.leftMesh = mesh('ArmaE');
@@ -70,12 +71,11 @@ export class Humanoid {
     this.gun = this.style === 'gun' ? GUN_POSES[r!]! : null; const part = (n: string): { node: Object3D; y: number } | null => { const node = this.gun && root.getObjectByName(n); return node ? { node, y: node.position.y } : null; };
     this.parts = { Ferrolho: part('Ferrolho'), Telha: part('Telha'), Canos: part('Canos'), Missil: part('Missil'), Clarao: part('Clarao') };
     const second = this.gun?.second ?? SECOND[this.style]; if (second) this.skeleton.second = { point: new Vector3(...second), bow: this.style === 'bow' };
-    const shield = l === 'shield' && this.style !== 'shield', spec = this.gun ? holdPose(this.gun.hold) : STANCES[this.style]; let s = shield || this.style === 'shield' ? withShield(spec) : spec;
+    const shield = l === 'shield' && this.style !== 'shield', spec = this.gun ? carryPose(this.gun.carry) : STANCES[this.style]; let s = shield || this.style === 'shield' ? withShield(spec) : spec;
     if (this.leftStyle === 'dagger') s = { ...s, L: [0.55, -0.42, 0.68], tipL: [-0.35, 0.45, 0.85], edgeL: [-0.3, -1, 0.3] };
     this.stance = toPose(s); this.guard = toPose(this.gun ? holdPose(this.gun.aim) : GUARDS[this.style], this.stance); this.prone = toPose(pronePose(this.gun), this.stance); this.reloading = toPose(this.gun ? { ...holdPose(this.gun.reload), L: this.gun.pouch, grip: 0, head: [22, 10, 0] } : {}, this.stance); if (shield) this.guard = toPose(SHIELD_GUARD, this.stance);
     this.hiding = toPose(this.gun ? coverPose(this.gun) : {}, this.stance);
-    const trail = this.style === 'one' || this.style === 'dagger' || this.style === 'two' || this.style === 'axe';
-    this.sprint = toPose(this.gun ? holdPose(this.gun.run) : trail ? SPRINT : {}, this.stance);
+    this.sprint = toPose(shield && this.style === 'one' ? { ...RUNS.one, ...SHIELD_RUN } : RUNS[this.style] ?? {}, this.stance);
     const arms: PoseSpec = this.style === 'bow' || this.style === 'crossbow' || this.gun ? {} : { R: [-1.0, -0.05, 0.4], ...(shield ? {} : { L: [1.0, 0.05, 0.3] }), grip: this.style === 'two' || this.style === 'axe' ? 1 : 0 };
     this.rise = toPose({ ...RISE, ...arms, ...(arms.grip ? { R: [-0.4, -0.2, 0.85] } : {}) }, this.stance); this.drop = toPose({ ...DROP, ...arms, ...(arms.grip ? { R: [-0.4, 0, 0.85] } : arms.R ? { R: [-1.05, 0.25, 0.3] } : {}) }, this.stance);
     this.broken = toPose(this.style === 'bow' ? { ...BROKEN, tipR: undefined as never, R: [-0.65, -0.85, 0.35] } : BROKEN, this.stance);
@@ -107,7 +107,7 @@ export class Humanoid {
     else if (c.casting) { mode = Mode.Cast; token = c.casting; this.release = 0; this.castMotion = c.casting.self ? 'castHeavy' : 'cast'; }
     else if (!c.grounded) mode = Mode.Air; else if (this.release < 0.34) mode = Mode.Release; else mode = Mode.Free;
     if (mode !== Mode.Cast) this.release += dt;
-    const ux = Math.sin(c.yaw), uz = Math.cos(c.yaw), lx = c.velocity.x * uz - c.velocity.z * ux, lz = c.velocity.x * ux + c.velocity.z * uz, k = 1 - Math.exp(-dt * 16);
+    const ux = Math.sin(c.yaw), uz = Math.cos(c.yaw), lx = c.velocity.x * uz - c.velocity.z * ux, lz = c.velocity.x * ux + c.velocity.z * uz, k = c.mount ? 0 : 1 - Math.exp(-dt * 16); if (c.mount) this.vx = this.vz = 0;
     this.vx += (lx - this.vx) * k; this.vz += (lz - this.vz) * k;
     // ---- pose ----
     switch (mode) {
@@ -129,6 +129,7 @@ export class Humanoid {
       case Mode.Air: { mixPose(this.drop, this.rise, smooth((c.velocity.y + 3) / 6), p); p[CH.handR + 1]! += Math.sin(this.time * 9) * 0.02; break; }
       default: this.ground(p, mode, dt);
     }
+    if (c.mount) this.sit(p, dt); else this.skeleton.sitK = this.reinK = 0;
     if (mode !== this.mode || token !== this.token) {
       const quick = mode === Mode.Attack ? clamp((-(run!.time) || 0.1) * 0.7, 0.06, 0.13) : mode === Mode.Hurt || mode === Mode.Dead ? 0.07 : mode === Mode.Dodge ? 0.08 : mode === Mode.Down ? 0.09 : mode === Mode.Broken ? 0.16 : this.mode === Mode.Dodge || this.mode === Mode.Air ? 0.16 : 0.24;
       this.inertia.start(this.shown, p, quick); this.mode = mode; this.token = token;
@@ -214,7 +215,7 @@ export class Humanoid {
     if (c.counter > this.lastCounter + 0.5 && c.state === 'free') this.recoil.v -= 22;
     this.wasFrozen = frozen; this.lastCounter = c.counter; this.lastHealth = c.health;
     const ux = Math.sin(c.yaw), uz = Math.cos(c.yaw), lx = c.velocity.x * uz - c.velocity.z * ux, lz = c.velocity.x * ux + c.velocity.z * uz;
-    this.leanZ.v += (lz - this.vz) * 90 * step; this.leanX.v += (lx - this.vx) * 90 * step;
+    if (!c.mount) { this.leanZ.v += (lz - this.vz) * 90 * step; this.leanX.v += (lx - this.vx) * 90 * step; }
     const turn = wrap(c.yaw - this.lastYaw); this.lastYaw = c.yaw; this.leanX.v += clamp(turn, -0.3, 0.3) * 60 * Math.min(1, Math.hypot(lx, lz) / 3); this.cloth.v += Math.abs(turn) * 120 + (Math.hypot(lx, lz) * 7 - this.cloth.x) * 40 * step;
     this.bounce.step(step); this.recoil.step(step); this.leanX.step(step); this.leanZ.step(step); this.cloth.step(step); this.cloth.x = clamp(this.cloth.x, -10, 70);
   }
@@ -273,12 +274,31 @@ export class Humanoid {
     let turn = Math.atan2(dx, dz); if (Math.abs(turn) > Math.PI / 2 + 0.01) turn = wrap(turn + Math.PI); turn = clamp(turn * 28, -36, 36);
     p[CH.hipRot + 1]! += k * (turn - sway * (5 + 6 * run)); p[CH.toeR] = p[CH.toeL] = k * turn * 0.3; p[CH.hipRot + 2]! += k * Math.sin(Math.PI * 2 * this.phase) * 3 * run;
     p[CH.chest + 1]! += k * sway * (5 + 11 * run) * calm; p[CH.chest]! += k * dz * (3 + 9 * run + 9 * fast) * calm; p[CH.chest + 2]! -= k * dx * 6 * run; p[CH.hipRot]! += k * dz * (2 + 4 * run + 4 * fast);
-    const armed = this.style === 'two' || this.style === 'axe' || this.style === 'spear' || this.style === 'crossbow' || this.gun ? 0.25 : this.style === 'bow' || this.style === 'staff' ? 0.5 : 0.8, arm = k * (0.12 + 0.3 * run + 0.08 * fast) * calm;
+    // a blade that swings with the arm waves like a branch: it hardly moves
+    const armed = this.skeleton.second && this.style !== 'bow' ? 0.12 : this.style === 'empty' || this.style === 'shield' ? 0.8 : 0.3, arm = k * (0.12 + 0.3 * run + 0.08 * fast) * calm;
     p[CH.handR + 2]! += sway * arm * armed * (1 - 0.6 * this.sprintK); p[CH.handR + 1]! += (Math.abs(sway) * 0.1 * run + Math.cos(mid) * 0.02) * k * calm;
-    const free = this.leftStyle === 'shield' ? 0.3 : this.leftStyle === 'empty' ? 1 : 0.6; p[CH.handL + 2]! -= sway * arm * free * 1.2; p[CH.handL + 1]! += (Math.max(0, -sway) * 0.28 * run * free) * k * calm; p[CH.handL]! -= Math.max(0, -sway) * 0.15 * run * free * k * calm;
+    const free = this.leftStyle === 'shield' || this.leftStyle === 'bow' ? 0.25 : this.leftStyle === 'empty' ? 1 : 0.6; p[CH.handL + 2]! -= sway * arm * free * 1.2; p[CH.handL + 1]! += (Math.max(0, -sway) * 0.28 * run * free) * k * calm; p[CH.handL]! -= Math.max(0, -sway) * 0.15 * run * free * k * calm;
     p[CH.cape]! += k * (speed * 5);
   }
 
+  /** On a mount: sitting on its back with the legs around it, and only the rest of the body free to turn and strike. */
+  private sit(p: Pose, dt: number): void {
+    const c = this.c, m = c.mount!, steed = this.steed, turn = wrap(m.yaw - c.yaw), sin = Math.sin(turn), cos = Math.cos(turn), pace = paceOf(m), up = this.skeleton.sitK = smooth(1 - c.mountTime / RIDE_RULES.climb), air = !m.grounded || m.ride!.rearing > 0 ? 1 : 0; this.riseK += (air - this.riseK) * (1 - Math.exp(-dt * 12));
+    if (steed && this.seated !== steed) { this.seated = steed; this.skeleton.sit = ridingPosture(this.character, steed.width / (VOXEL * this.scale)) as unknown as RidingSeat; }
+    // the hips go with the back; the chest stays over them
+    const back = ((steed?.pitch ?? 0) * 180) / Math.PI, lean = 5 * pace + 10 * this.riseK - back * 0.3; for (let i = 0; i < 3; i++) p[CH.hip + i] = p[CH.hip + i]! * (1 - up);
+    p[CH.hipRot] = back * 0.85 * up; p[CH.hipRot + 1] = (turn * 180) / Math.PI; p[CH.hipRot + 2] = 0; p[CH.toeR] = p[CH.toeL] = 0; p[CH.spin] = p[CH.tiltX] = p[CH.tiltZ] = p[CH.lift] = 0;
+    // forward is where the mount goes, not where it looks
+    p[CH.chest]! += lean * cos; p[CH.chest + 2]! -= lean * sin; p[CH.head]! -= lean * 0.8 * cos; p[CH.cape] = Math.max(p[CH.cape]!, 34 * up) + 34 * pace;
+    // the free hand holds the reins
+    const reins = this.reinK = this.leftStyle === 'empty' && p[CH.grip]! < 0.3 && !c.throwing && !c.attack && !c.casting ? up * (1 - smooth((Math.abs(turn) - 0.5) / 0.7)) : 0;
+    if (reins > 0) { const x = 0.1 * cos + 0.62 * sin, z = 0.62 * cos - 0.1 * sin; p[CH.handL]! += (x - p[CH.handL]!) * reins; p[CH.handL + 1]! += (-0.66 - p[CH.handL + 1]!) * reins; p[CH.handL + 2]! += (z - p[CH.handL + 2]!) * reins; }
+  }
+  /** What it rides, set by whoever moves both; and the hand on the reins, 0 to 1. */
+  steed: Steed | null = null; reinK = 0; private seated: Steed | null = null;
+  /** Metres from the feet of the body, as it is placed, to the point where it sits. */
+  get seatHeight(): number { return (this.skeleton.hipHeight - (this.skeleton.sit?.lift ?? 4.6)) * VOXEL * this.scale; }
+  private riseK = 0;
   private dodge(p: Pose): void {
     const c = this.c, u = clamp(c.stateTime / Math.max(0.1, c.stateDuration), 0, 1), a = c.dodgeYaw - c.yaw, dx = Math.sin(a), dz = Math.cos(a), air = Math.sin(Math.PI * clamp(u * 1.15, 0, 1)), push = 1 - smooth(u * 3.2), brake = smooth((u - 0.62) / 0.38);
     p.set(this.stance); const lean = 1 - 2.1 * smooth((u - 0.25) / 0.7);

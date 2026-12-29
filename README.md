@@ -20,14 +20,18 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias e adversár
 - **Combate:** combos sem recompensa para spam, golpes pesados e arco com barra de carga, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
   stamina e mana.
 - **10 armas medievais** e **162 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
-- **22 inimigos**, dois deles chefes, em **13 encontros**: bandidos, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **22 inimigos**, dois deles chefes, em **14 encontros**: bandidos, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
 - **Armas de fogo:** pistola, submetralhadora, fuzil, escopeta, rifle de precisão, lança-míssil e minigun, com munição, recarga, coice, dispersão, tiro na
   cabeça, quatro miras (duas com luneta) e troca entre duas armas. Dá para atirar andando, agachado e deitado.
 - **Cobertura:** você encosta em qualquer parede baixa ou alta, sai para atirar e volta. Os atiradores inimigos fazem o mesmo: cada um acha o seu
   esconderijo, eles se espalham para cercar você e recarregam escondidos.
 - **Granada:** segure para mirar, solte para lançar. O arco, o ponto de queda e a área da explosão aparecem antes, em vermelho se alguém for atingido.
+- **Montaria:** dois cavalos, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
+  cavalo morrer. Assobie e ele vem.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
+- **Botões:** uma janela para trocar teclas e botões do mouse, inclusive os laterais. As dicas na tela acompanham a escolha.
+- **Armas a qualquer momento:** Tab abre a lista e troca a que está na mão ou a guardada, sem recomeçar a luta.
 
 ## Usar no seu jogo
 
@@ -39,7 +43,7 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias e adversár
 | `/scenery` | chão, paredes e linha de visão de um cenário do world-creator |
 | `/node` | servidor MCP |
 
-O exemplo completo é [app/arena/main.ts](app/arena/main.ts). Para criar ataques, armas, inimigos, efeitos e magias, veja
+O exemplo completo é [app/arena/main.ts](app/arena/main.ts). Nele, "Mapa aberto, sem inimigos" serve para cavalgar, testar armas e ajustar a câmera. Para criar ataques, armas, inimigos, efeitos e magias, veja
 [docs/EXTENDING.md](docs/EXTENDING.md).
 
 ## Skill e MCP

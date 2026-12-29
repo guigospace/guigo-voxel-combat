@@ -50,7 +50,7 @@
     "mcp": "node dist/mcp/cli.js mcp"
   },
   "peerDependencies": {
-    "guigo-voxel-character-creator": ">=0.4.0 <0.5.0",
+    "guigo-voxel-character-creator": ">=0.5.0 <0.6.0",
     "guigo-voxel-creature-creator": ">=0.2.0 <0.3.0",
     "guigo-voxel-engine": ">=0.4.0 <0.5.0",
     "guigo-voxel-rig": "^0.4.0",
@@ -64,7 +64,7 @@
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.0",
     "@types/three": "^0.187.0",
-    "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.4.0",
+    "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.5.1",
     "guigo-voxel-creature-creator": "github:guigospace/guigo-voxel-creature-creator#v0.2.0",
     "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.4.1",
     "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.4.0",

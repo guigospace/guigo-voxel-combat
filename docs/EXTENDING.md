@@ -116,6 +116,18 @@ const painel = new CameraTuner(follow, { container: document.body, storage: 'meu
 input.onView = (acao) => { if (acao === 'camera') painel.open = !painel.open; };
 ```
 
+- **Botões:** a janela troca teclas e botões do mouse, guarda a escolha e atualiza as dicas da tela.
+
+```ts
+import { ControlsPanel, loadBindings } from 'guigo-voxel-combat/input';
+
+Object.assign(input.bindings, loadBindings('meu-jogo-teclas')); input.rebind();
+const botoes = new ControlsPanel(input, { container: document.body, storage: 'meu-jogo-teclas' });
+botoes.open = true;
+```
+
+- **Troca de armas no meio do jogo:** `world.equip(player, { weapon, offhand }, lugar)` muda o que se carrega. Devolve `false` no meio de um golpe ou de uma
+  queda: tente de novo no quadro seguinte. A janela `Arsenal` (em `/three`) mostra a lista; ligue-a à ação `arsenal`, a tecla Tab.
 - **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, desequilíbrio, guarda, tempos).
 - **Armas de fogo:** mude `GUN_RULES` (dispersão por postura, munição por inimigo, tempos de deitar e trocar).
 - **Lutas em grupo:** mude `BRAIN_RULES` (`meleeTokens`, `attackGap`, `crowdPause`, `fromBehind`).
@@ -144,3 +156,28 @@ claude --plugin-dir caminho\para\guigo-voxel-combat
 ```
 
 O conteúdo criado fica em `combat-content.json`, na pasta do jogo. Depois de mudar o código do pacote, gere tudo de novo com `npm run build:bundle`.
+
+## Montarias
+
+`mounts` é o registro. Parta de uma que existe e mude o que quiser:
+
+```ts
+import { mounts, spawnMount } from 'guigo-voxel-combat';
+
+mounts.extend('horse', {
+  id: 'pony', name: 'Pônei',
+  trot: 3.8, gallop: 6.5,        // m/s
+  turn: [3.8, 2.2],              // radianos por segundo, parado e no galope: menor abre mais a curva
+  jump: 0.9,                     // metros
+  trample: { damage: 10, guard: 30, push: 4, speed: 5 },   // speed: a partir de quando derruba
+});
+spawnMount(world, 'pony', { x: 2 }, { owner: player });
+```
+
+- O corpo `horse` é deste pacote e anda sem clipes: as patas pisam conforme a distância percorrida, a passo, trote ou galope (`GAITS`). Em `body.config`:
+  `build` (`light`, `sturdy`, `heavy`), `fur`, `coat` (`plain`, `pinto`, `dapple`), `socks`, `blaze`, `feathers`, `mane`, `maneColor`, `barding`, `cloth` e `trim`.
+- `body` também aceita qualquer corpo do criador de criaturas que tenha o encaixe `costas`; a sela é posta sozinha. Ao mudar a escala, ajuste também `height`,
+  `radius`, `back` (do chão à sela) e `seat.height` (onde ficariam os pés de quem monta, em pé na sela).
+- `RIDE_RULES` guarda o que vale para todas: distância para montar, custo do galope, bônus de dano com a velocidade, parte do dano que o cavalo recebe e
+  dano da queda.
+- Da sela, só saem golpes sem salto, giro ou chute. Uma arma precisa ter pelo menos um golpe leve assim.

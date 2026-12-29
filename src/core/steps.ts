@@ -1,14 +1,16 @@
 /** The built-in attack steps. */
 import { registerStep } from './attack.js';
 import { shapeHits } from './shapes.js';
+import { RIDE_RULES } from './mount.js';
 import { clamp, flatDistance, forward, yawTo } from './types.js';
 
 registerStep('strike', {
   start(c) { this.update!(c, 0); },
   update({ world, attacker, attack, step, memory }) {
+    const m = attacker.mount, from = m ? { ...attacker.position, y: m.position.y } : attacker.position, reach = attacker.stat('reach') * (m ? RIDE_RULES.reachBonus : 1);
     for (const target of world.enemiesOf(attacker)) {
       if (memory.hit.has(target.id)) continue;
-      if (!shapeHits(step.shape, attacker.position, attacker.yaw, attacker.stat('reach'), { ...target.position, radius: target.radius, height: target.top })) continue;
+      if (!shapeHits(step.shape, from, attacker.yaw, reach, target.body)) continue;
       if (!world.arena.clear(attacker.center, target.center)) continue;
       memory.hit.add(target.id);
       world.hit(attacker, target, step.hit, { attack, power: attacker.attack?.power ?? 1 });

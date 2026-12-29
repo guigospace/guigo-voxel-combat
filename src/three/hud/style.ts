@@ -9,6 +9,8 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-num{min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
 .gvh-bar{position:relative;height:.7em;background:rgba(18,21,28,.72);clip-path:var(--cut);overflow:hidden}
 .gvh-bar.big{height:1.35em}
+.gvh.touch.riding .gvh-gun{top:calc(env(safe-area-inset-top,0px) + 11.8em)}
+.gvh-steed{margin-top:.35em;display:grid;gap:.2em;width:78%}.gvh-steed[hidden]{display:none}.gvh-steed .name{font-size:.85em;opacity:.95}
 .gvh-bar i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--v,1));background:var(--c)}
 .gvh-bar i.late{background:#f4efe2;opacity:.75}
 .gvh-bar::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(18,21,28,.5) calc(10% - 2px) 10%)}
