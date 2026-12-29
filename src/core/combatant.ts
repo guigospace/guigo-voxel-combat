@@ -1,0 +1,130 @@
+import type { AttackDefinition, StepContext } from './attack.js';
+import type { ActiveEffect } from './effect.js';
+import { BASE_STATS, type StatName, type Stats } from './stats.js';
+import { idleIntent, type Command, type Intent, type Stun, type Vec3 } from './types.js';
+import type { WeaponDefinition } from './weapon.js';
+import type { CombatWorld } from './world.js';
+
+export type CombatState = 'free' | 'attack' | 'dodge' | 'cast' | 'stun' | 'broken' | 'dead';
+
+export interface AttackRun {
+  definition: AttackDefinition;
+  /** Seconds from contact, already scaled by the attack speed. Starts at -windup. */
+  time: number;
+  /** Step index → its memory, while the step is running. */
+  running: Map<number, StepContext>;
+  started: Set<number>;
+  finished: Set<number>;
+  /** Pressed too early: the next attack comes out later. This is what makes mashing pointless. */
+  rushed: boolean;
+  contacted: boolean;
+}
+/** Decides what a combatant without a player does. */
+export interface Brain { think(world: CombatWorld, self: Combatant, dt: number): void }
+
+export interface CombatantOptions {
+  name?: string; team: string;
+  position?: Partial<Vec3>; yaw?: number;
+  /** Metres. */
+  height?: number; radius?: number;
+  stats?: Partial<Stats>;
+  weapon?: WeaponDefinition | null; offhand?: WeaponDefinition | null;
+  spells?: readonly string[];
+  brain?: Brain | null;
+  /** Enemy definition or anything the game wants to remember. */
+  kind?: string;
+  flying?: number;
+}
+
+export class Combatant {
+  readonly name: string; readonly kind: string;
+  team: string;
+  readonly position: Vec3; readonly velocity: Vec3 = { x: 0, y: 0, z: 0 };
+  yaw: number;
+  readonly height: number; readonly radius: number;
+  /** Hover height, for who flies. */
+  readonly flying: number;
+  base: Stats;
+  weapon: WeaponDefinition | null; offhand: WeaponDefinition | null;
+  spells: string[];
+  brain: Brain | null;
+
+  health: number; stamina: number; mana: number; guard: number;
+  state: CombatState = 'free';
+  /** Seconds in the current state, and how long it lasts (stun, broken, dodge, cast). */
+  stateTime = 0; stateDuration = 0;
+  /** Kind of the current stun and where the push came from, for the animation. */
+  stun: Stun = 'none'; stunYaw = 0;
+  grounded = true; crouching = false; sprinting = false;
+  /** Guard up. With a ranged weapon: aiming. */
+  guarding = false;
+  guardTime = 0;
+  /** The parry window of this raise, seconds; shrinks when repeated in a hurry. */
+  parryWindow = 0;
+  /** Stops in time for a moment on impact, seconds. */
+  freeze = 0;
+  invulnerable = 0;
+  /** Next attack within this time hits harder (after a perfect dodge or a parry). */
+  counter = 0;
+  attack: AttackRun | null = null;
+  /** Place in the light combo. */
+  combo = 0; comboTime = 0;
+  dodgeYaw = 0; dodgePerfect = false;
+  casting: { spell: string; slot: number; self: boolean } | null = null;
+  readonly cooldowns = new Map<string, number>();
+  lock: Combatant | null = null;
+  readonly effects: ActiveEffect[] = [];
+  /** How much a brain has noticed each combatant, by id: 0 to 1. Players notice everyone. */
+  readonly awareness = new Map<number, number>();
+  /** Forces brains to attack this one (decoys, panic). */
+  taunt: Combatant | null = null;
+
+  intent: Intent = idleIntent();
+  /** Only one command waits: pressing ten times is the same as pressing once. */
+  buffered: { command: Command; age: number } | null = null;
+  staminaDelay = 0; guardDelay = 0; exhausted = false;
+  airAttacked = false; stunChain = 0; stunChainTime = 0; resilience = 0; sinceDodge = 9; sinceGuard = 9; unseenLock = 0;
+
+  constructor(readonly id: number, options: CombatantOptions) {
+    this.name = options.name ?? `#${id}`; this.kind = options.kind ?? ''; this.team = options.team;
+    this.position = { x: 0, y: 0, z: 0, ...options.position }; this.yaw = options.yaw ?? 0;
+    this.height = options.height ?? 1.6; this.radius = options.radius ?? 0.35; this.flying = options.flying ?? 0;
+    this.base = { ...BASE_STATS, ...options.stats };
+    this.weapon = options.weapon ?? null; this.offhand = options.offhand ?? null;
+    this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
+    this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
+  }
+
+  get alive(): boolean { return this.state !== 'dead'; }
+  /** A shield in either hand. */
+  get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
+  get aiming(): boolean { return this.guarding && Boolean(this.weapon?.ranged); }
+  /** Middle of the body. */
+  get center(): Vec3 { return { x: this.position.x, y: this.position.y + this.height * 0.55, z: this.position.z }; }
+
+  /**
+   * Final value: weapon → effects. The base of the combatant scales the weapon: someone with half the base power hits
+   * half as hard with any weapon.
+   */
+  stat(name: StatName): number {
+    const held = this.weapon?.stats[name], usual = BASE_STATS[name];
+    let extra = 0, value = held === undefined ? this.base[name] : name === 'tier' ? held : usual === 0 ? held + this.base[name] : (held * this.base[name]) / usual;
+    for (const e of this.effects) {
+      const m = e.definition.multiply?.[name], a = e.definition.add?.[name];
+      if (m !== undefined) value *= m ** e.stacks;
+      if (a !== undefined) extra += a * e.stacks;
+    }
+    return value + extra;
+  }
+  forbids(what: 'noJump' | 'noDodge' | 'noCast' | 'noMove'): boolean { return this.effects.some((e) => e.definition[what]); }
+  effect(id: string): ActiveEffect | undefined { return this.effects.find((e) => e.definition.id === id); }
+  effectsTagged(tag: string): ActiveEffect[] { return this.effects.filter((e) => e.definition.tags.includes(tag)); }
+
+  /** Asks for an action. It happens now or as soon as the current one allows. */
+  press(command: Command): void {
+    if ((command.type === 'light' || command.type === 'heavy') && this.attack && this.attack.time < 0 && this.brain === null) this.attack.rushed = true;
+    this.buffered = { command, age: 0 };
+  }
+  /** Is it aware of `other`? Players always are. */
+  notices(other: Combatant): boolean { return this.brain === null || (this.awareness.get(other.id) ?? 0) >= 1; }
+}

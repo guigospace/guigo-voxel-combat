@@ -1,0 +1,476 @@
+import { attacks, stepHandler, type AttackDefinition, type ProjectileDefinition, type StepContext, type ZoneDefinition } from './attack.js';
+import { Combatant, type CombatantOptions, type CombatState } from './combatant.js';
+import { effects, type ActiveEffect } from './effect.js';
+import { EventBus } from './events.js';
+import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
+import { spells, type SpellDefinition } from './spell.js';
+import './steps.js';
+import { angleDelta, clamp, flatDistance, forward, STUN_LEVEL, yawTo, type Arena, type Command, type Stun, type Vec3 } from './types.js';
+
+export interface Projectile { id: number; owner: Combatant; definition: ProjectileDefinition; attack: AttackDefinition | null; position: Vec3; velocity: Vec3; age: number; hit: Set<number>; target: Combatant | null }
+export interface Zone { id: number; owner: Combatant; definition: ZoneDefinition; attack: AttackDefinition | null; position: Vec3; /** Counts from the warning: active after `definition.delay`. */ age: number; radius: number; hit: Map<number, number> }
+
+export interface CombatEvents {
+  spawn: { combatant: Combatant }; remove: { combatant: Combatant };
+  state: { combatant: Combatant; from: CombatState; to: CombatState };
+  attackStart: { attacker: Combatant; attack: AttackDefinition }; attackContact: { attacker: Combatant; attack: AttackDefinition };
+  attackEnd: { attacker: Combatant; attack: AttackDefinition; interrupted: boolean };
+  hit: HitResult; block: HitResult; parry: HitResult;
+  /** Without attacker: the dodge started. With it: something was avoided at the last moment. */
+  dodge: { combatant: Combatant; attacker: Combatant | null; perfect: boolean };
+  jump: { combatant: Combatant }; land: { combatant: Combatant; speed: number };
+  guardBreak: { combatant: Combatant; by: Combatant | null }; guardRaise: { combatant: Combatant };
+  death: { combatant: Combatant; by: Combatant | null }; heal: { combatant: Combatant; amount: number };
+  effectStart: { owner: Combatant; effect: ActiveEffect }; effectEnd: { owner: Combatant; effect: ActiveEffect };
+  castStart: { caster: Combatant; spell: SpellDefinition; self: boolean }; castEnd: { caster: Combatant; spell: SpellDefinition; self: boolean; target: Combatant | null; interrupted: boolean };
+  resonance: { target: Combatant; by: Combatant; id: string; name: string };
+  projectile: { projectile: Projectile }; projectileEnd: { projectile: Projectile; struck: boolean };
+  zone: { zone: Zone }; zoneEnd: { zone: Zone };
+  /** Something audible; brains listen. */
+  noise: { position: Vec3; radius: number; by: Combatant };
+  /** A brain noticed someone, or lost them. */
+  alert: { combatant: Combatant; target: Combatant; noticed: boolean };
+  lock: { combatant: Combatant; target: Combatant | null };
+  /** The action was refused: the interface should say why. */
+  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' };
+}
+/** Extra rules that run every step: brains, resonances, whatever the game needs. */
+export interface CombatSystem { start?(world: CombatWorld): void; update?(world: CombatWorld, dt: number): void }
+
+export const STEP = 1 / 60;
+const GRAVITY = 18, DODGE_TIME = 0.42, CLIMB = 0.55, LOCK_RANGE = 18;
+
+/** The fight. No Three.js, no clock, no globals: the same seed and commands give the same result. */
+export class CombatWorld {
+  readonly events = new EventBus<CombatEvents>();
+  readonly combatants: Combatant[] = [];
+  readonly projectiles: Projectile[] = [];
+  readonly zones: Zone[] = [];
+  arena: Arena;
+  /** Seconds of simulation. */
+  time = 0;
+  /** Creates what `summon` steps ask for. */
+  summoner: ((enemy: string, position: Vec3, by: Combatant) => void) | null = null;
+  private readonly systems: CombatSystem[] = [];
+  private scheduled: { at: number; run: () => void }[] = [];
+  private nextId = 1; private rest = 0; private seed: number;
+
+  constructor(options: { arena: Arena; seed?: number }) { this.arena = options.arena; this.seed = (options.seed ?? 1) >>> 0; }
+
+  use(system: CombatSystem): this { this.systems.push(system); system.start?.(this); return this; }
+  spawn(options: CombatantOptions): Combatant {
+    const c = new Combatant(this.nextId++, options);
+    c.position.y = Math.max(c.position.y, this.arena.floor(c.position.x, c.position.z, c.position.y + 1)) + c.flying;
+    this.combatants.push(c); this.events.emit('spawn', { combatant: c });
+    return c;
+  }
+  remove(c: Combatant): void {
+    const i = this.combatants.indexOf(c); if (i < 0) return;
+    this.combatants.splice(i, 1);
+    for (const o of this.combatants) { if (o.lock === c) this.setLock(o, null); if (o.taunt === c) o.taunt = null; }
+    this.events.emit('remove', { combatant: c });
+  }
+  find(id: number): Combatant | undefined { return this.combatants.find((c) => c.id === id); }
+  enemiesOf(c: Combatant): Combatant[] { return this.combatants.filter((o) => o.alive && o.team !== c.team); }
+  /** 0 to 1, from the seed. */
+  random(): number { this.seed = (this.seed + 0x6d2b79f5) >>> 0; let t = this.seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  /** Runs something later, in simulation time. */
+  after(seconds: number, run: () => void): void { this.scheduled.push({ at: this.time + seconds, run }); }
+
+  /** Advances by real time, in fixed steps. */
+  update(seconds: number): void {
+    this.rest = Math.min(this.rest + seconds, 0.25);
+    while (this.rest >= STEP) { this.rest -= STEP; this.step(); }
+  }
+  /** One fixed step of 1/60 s. */
+  step(): void {
+    const dt = STEP; this.time += dt;
+    const due = this.scheduled.filter((s) => s.at <= this.time);
+    if (due.length) { this.scheduled = this.scheduled.filter((s) => s.at > this.time); for (const s of due) s.run(); }
+    for (const c of [...this.combatants]) if (c.alive && c.brain) c.brain.think(this, c, dt);
+    for (const c of [...this.combatants]) this.stepCombatant(c, dt);
+    this.separate();
+    for (const p of [...this.projectiles]) this.stepProjectile(p, dt);
+    for (const z of [...this.zones]) this.stepZone(z, dt);
+    for (const s of this.systems) s.update?.(this, dt);
+  }
+
+  // ---- resources -------------------------------------------------------------------------------------------------
+  spendStamina(c: Combatant, amount: number): void {
+    c.stamina = Math.max(0, c.stamina - amount); c.staminaDelay = RULES.staminaDelay;
+    if (c.stamina <= 0) c.exhausted = true;
+  }
+  addMana(c: Combatant, amount: number): void { c.mana = Math.min(c.stat('maxMana'), c.mana + amount); }
+  heal(c: Combatant, amount: number): void {
+    if (!c.alive) return;
+    const before = c.health; c.health = Math.min(c.stat('maxHealth'), c.health + amount);
+    if (c.health > before) this.events.emit('heal', { combatant: c, amount: c.health - before });
+  }
+  damageGuard(c: Combatant, amount: number, by: Combatant | null): void {
+    if (!c.alive || c.state === 'broken') return;
+    c.guard = Math.max(0, c.guard - amount); c.guardDelay = RULES.guardDelay;
+    if (c.guard > 0) return;
+    this.interrupt(c); this.setState(c, 'broken', RULES.brokenTime); c.guarding = false;
+    this.events.emit('guardBreak', { combatant: c, by });
+  }
+  /** Applies a hit with all the rules: parry, guard, stealth, reactions. */
+  hit(attacker: Combatant, target: Combatant, spec: HitSpec, options?: HitOptions): HitResult | null { return dealHit(this, attacker, target, spec, options); }
+  /** Damage without a blow: poison, shared or repeated damage. */
+  damage(target: Combatant, amount: number, by: Combatant | null): void {
+    if (!target.alive || amount <= 0) return;
+    target.health = Math.max(0, target.health - amount);
+    if (by) this.events.emit('hit', { attacker: by, target, spec: { damage: 0, kind: 'magic', stop: 0 }, attack: null, outcome: 'hit', damage: amount, guardDamage: 0, stun: 'none', stealth: 'none', counter: false, parryStrength: 0, killed: target.health <= 0, yaw: yawTo(by.position, target.position), point: target.center });
+    if (target.health <= 0) this.kill(target, by);
+  }
+  kill(c: Combatant, by: Combatant | null): void {
+    if (!c.alive) return;
+    this.interrupt(c); c.health = 0; for (const e of [...c.effects]) this.removeEffect(c, e);
+    this.setState(c, 'dead', Infinity); c.guarding = false; c.buffered = null;
+    for (const o of this.combatants) if (o.lock === c) this.setLock(o, null);
+    this.events.emit('death', { combatant: c, by });
+  }
+
+  // ---- effects ---------------------------------------------------------------------------------------------------
+  applyEffect(target: Combatant, id: string, source: Combatant | null, seconds?: number): ActiveEffect | null {
+    if (!target.alive) return null;
+    const definition = effects.get(id), duration = (seconds ?? definition.duration) * (definition.kind === 'debuff' && source ? source.stat('magicDuration') : 1), old = target.effect(id);
+    if (old) {
+      if (definition.stacking === 'ignore') return old;
+      if (definition.stacking === 'stack') old.stacks = Math.min(definition.maxStacks ?? 5, old.stacks + 1);
+      old.remaining = old.duration = Math.max(old.remaining, duration); old.source = source;
+      return old;
+    }
+    const effect: ActiveEffect = { definition, source, remaining: duration, duration, stacks: 1, tick: 0, data: {} };
+    target.effects.push(effect); definition.onApply?.({ world: this, owner: target, effect });
+    this.events.emit('effectStart', { owner: target, effect });
+    return effect;
+  }
+  removeEffect(c: Combatant, effect: ActiveEffect | string): void {
+    const e = typeof effect === 'string' ? c.effect(effect) : effect, i = e ? c.effects.indexOf(e) : -1;
+    if (!e || i < 0) return;
+    c.effects.splice(i, 1); e.definition.onExpire?.({ world: this, owner: c, effect: e });
+    this.events.emit('effectEnd', { owner: c, effect: e });
+  }
+
+  // ---- reactions -------------------------------------------------------------------------------------------------
+  /** Interrupts and pushes, unless poise, armor or resilience hold. `force` ignores them. */
+  stagger(c: Combatant, stun: Stun, yaw: number, push = 0, seconds?: number, force = false): boolean {
+    const level = STUN_LEVEL[stun], poise = c.stat('poise') + (c.attack?.definition.armor ?? 0) + (c.resilience > 0 ? 1 : 0), [x, z] = forward(yaw), k = push / Math.max(0.2, c.stat('weight')), resisted = !force && level <= poise;
+    c.velocity.x += x * k * (resisted ? 0.35 : 1); c.velocity.z += z * k * (resisted ? 0.35 : 1);
+    if (level === 0 || !c.alive || resisted || c.state === 'broken') return false;
+    this.interrupt(c); c.stun = stun; c.stunYaw = yaw; c.guarding = false; c.buffered = null;
+    if (stun === 'launch') { c.velocity.y = 6.5; c.grounded = false; }
+    this.setState(c, 'stun', seconds ?? RULES.stunTime[stun]);
+    c.stunChainTime = 1.5; if (++c.stunChain >= RULES.stunChain) { c.resilience = RULES.resilience; c.stunChain = 0; }
+    return true;
+  }
+  /** Ends the current attack or cast. */
+  interrupt(c: Combatant): void {
+    if (c.attack) this.endAttack(c, true);
+    if (c.casting) { const spell = spells.get(c.casting.spell), { self } = c.casting; c.casting = null; this.events.emit('castEnd', { caster: c, spell, self, target: null, interrupted: true }); }
+    c.invulnerable = 0;
+  }
+  private setState(c: Combatant, to: CombatState, duration = 0): void {
+    const from = c.state; c.state = to; c.stateTime = 0; c.stateDuration = duration;
+    if (from !== to || to === 'stun') this.events.emit('state', { combatant: c, from, to });
+  }
+
+  // ---- movement --------------------------------------------------------------------------------------------------
+  /** Moves on the ground plane, respecting walls and steps. */
+  move(c: Combatant, dx: number, dz: number): void {
+    const p = c.position, free = (x: number, z: number): boolean => c.flying > 0 || !c.grounded || this.arena.floor(x, z, p.y + CLIMB) - p.y <= CLIMB;
+    let x = p.x + dx, z = p.z + dz;
+    if (!free(x, z)) { if (free(x, p.z)) z = p.z; else if (free(p.x, z)) x = p.x; else return; }
+    [p.x, p.z] = this.arena.pushOut(x, z, c.radius, p.y + 0.4, p.y + c.height);
+  }
+  /** Bodies do not overlap; the lighter one gives way. */
+  private separate(): void {
+    const list = this.combatants.filter((c) => c.alive);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i]!, b = list[j]!, d = flatDistance(a.position, b.position), min = (a.radius + b.radius) * 0.95;
+      if (d >= min || a.position.y > b.position.y + b.height || b.position.y > a.position.y + a.height || a.state === 'dodge' || b.state === 'dodge') continue;
+      const nx = d > 1e-4 ? (b.position.x - a.position.x) / d : 1, nz = d > 1e-4 ? (b.position.z - a.position.z) / d : 0, wa = a.stat('weight'), wb = b.stat('weight'), gap = (min - d) * 0.5;
+      this.move(a, (-nx * gap * wb) / (wa + wb), (-nz * gap * wb) / (wa + wb)); this.move(b, (nx * gap * wa) / (wa + wb), (nz * gap * wa) / (wa + wb));
+    }
+  }
+
+  // ---- target ----------------------------------------------------------------------------------------------------
+  setLock(c: Combatant, target: Combatant | null): void { if (c.lock === target) return; c.lock = target; c.unseenLock = 0; this.events.emit('lock', { combatant: c, target }); }
+  /** Best target near a direction. */
+  pickTarget(c: Combatant, yaw: number, range = LOCK_RANGE, maxAngle = Math.PI): Combatant | null {
+    let best: Combatant | null = null, score = Infinity;
+    for (const o of this.enemiesOf(c)) {
+      const d = flatDistance(c.position, o.position), a = Math.abs(angleDelta(yaw, yawTo(c.position, o.position)));
+      if (d > range || a > maxAngle || o.stat('visibility') <= 0 || !this.arena.clear(c.center, o.center)) continue;
+      const s = d + a * 5; if (s < score) { score = s; best = o; }
+    }
+    return best;
+  }
+  /** Who an attack or spell goes to: the lock, or the most likely one in front. */
+  targetOf(c: Combatant, range = 6): Combatant | null {
+    if (c.lock?.alive) return c.lock;
+    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2, yaw = moving ? Math.atan2(c.intent.x, c.intent.z) : c.aiming ? c.intent.aimYaw : c.yaw;
+    return this.pickTarget(c, yaw, range, 1.4);
+  }
+  private switchLock(c: Combatant, direction: -1 | 1): void {
+    if (!c.lock) return;
+    const base = yawTo(c.position, c.lock.position); let best: Combatant | null = null, score = Infinity;
+    for (const o of this.enemiesOf(c)) {
+      // yaw grows to the left of who looks at +Z, so the right is negative
+      const a = -angleDelta(base, yawTo(c.position, o.position)) * direction;
+      if (o === c.lock || a <= 0 || flatDistance(c.position, o.position) > LOCK_RANGE || o.stat('visibility') <= 0 || !this.arena.clear(c.center, o.center)) continue;
+      if (a < score) { score = a; best = o; }
+    }
+    if (best) this.setLock(c, best);
+  }
+
+  // ---- projectiles and zones ---------------------------------------------------------------------------------------
+  aimOf(c: Combatant, p: ProjectileDefinition): { from: Vec3; yaw: number; pitch: number } {
+    const [fx, fz] = forward(c.yaw), from = { x: c.position.x + fx * (c.radius + 0.25), y: c.position.y + c.height * 0.75, z: c.position.z + fz * (c.radius + 0.25) }, t = c.lock ?? (c.aiming ? null : this.targetOf(c, 14));
+    if (!t) return { from, yaw: c.aiming ? c.intent.aimYaw : c.yaw, pitch: c.aiming ? c.intent.aimPitch : 0 };
+    const at = t.center, d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
+    return { from, yaw: yawTo(from, at), pitch: Math.atan2(at.y - from.y + 0.5 * (p.gravity ?? 0) * time * time, d) };
+  }
+  shoot(owner: Combatant, definition: ProjectileDefinition, from: Vec3, yaw: number, pitch: number, attack: AttackDefinition | null = null): Projectile {
+    const h = Math.cos(pitch) * definition.speed, p: Projectile = { id: this.nextId++, owner, definition, attack, position: { ...from }, velocity: { x: Math.sin(yaw) * h, y: Math.sin(pitch) * definition.speed, z: Math.cos(yaw) * h }, age: 0, hit: new Set(), target: owner.lock };
+    this.projectiles.push(p); this.events.emit('projectile', { projectile: p });
+    return p;
+  }
+  private stepProjectile(p: Projectile, dt: number): void {
+    const d = p.definition, v = p.velocity; p.age += dt; v.y -= (d.gravity ?? 0) * dt;
+    if (d.homing && p.target?.alive) {
+      const c = p.target.center, tx = c.x - p.position.x, ty = c.y - p.position.y, tz = c.z - p.position.z, l = Math.hypot(tx, ty, tz) || 1, k = Math.min(1, d.homing * dt);
+      v.x += ((tx / l) * d.speed - v.x) * k; v.y += ((ty / l) * d.speed - v.y) * k; v.z += ((tz / l) * d.speed - v.z) * k;
+    }
+    const from = { ...p.position }, to = { x: from.x + v.x * dt, y: from.y + v.y * dt, z: from.z + v.z * dt };
+    Object.assign(p.position, to);
+    for (const t of this.enemiesOf(p.owner)) {
+      if (p.hit.has(t.id)) continue;
+      // closest point of the path to the axis of the target
+      const lx = to.x - from.x, lz = to.z - from.z, l2 = lx * lx + lz * lz, u = l2 ? clamp(((t.position.x - from.x) * lx + (t.position.z - from.z) * lz) / l2, 0, 1) : 1, x = from.x + lx * u, y = from.y + (to.y - from.y) * u, z = from.z + lz * u;
+      const top = t.position.y + (t.crouching ? t.height * 0.7 : t.height);
+      if (Math.hypot(x - t.position.x, z - t.position.z) > t.radius + d.radius || y < t.position.y - d.radius || y > top + d.radius) continue;
+      p.hit.add(t.id);
+      const r = this.hit(p.owner, t, d.hit, { attack: p.attack, from: { x: from.x - v.x * 0.05, y, z: from.z - v.z * 0.05 } });
+      if (!r) continue;
+      if (r.outcome === 'parry' && r.parryStrength >= 0.7) {
+        // a shield, or a weapon of higher rank, sends it back
+        const o = p.owner, at = o.center, dx = at.x - x, dy = at.y - y, dz = at.z - z, n = Math.hypot(dx, dy, dz) || 1;
+        Object.assign(v, { x: (dx / n) * d.speed, y: (dy / n) * d.speed, z: (dz / n) * d.speed }); p.owner = t; p.target = o; p.age = 0; p.hit.clear(); return;
+      }
+      if (r.outcome !== 'hit' || p.hit.size > (d.pierce ?? 0)) { this.endProjectile(p, true); return; }
+    }
+    const floor = this.arena.floor(to.x, to.z, Math.max(from.y, to.y) + 0.3);
+    if (to.y <= floor || !this.arena.clear(from, to)) { if (to.y <= floor) p.position.y = floor; this.endProjectile(p, false); } else if (p.age >= d.life) this.endProjectile(p, false);
+  }
+  private endProjectile(p: Projectile, struck: boolean): void {
+    const i = this.projectiles.indexOf(p); if (i < 0) return;
+    this.projectiles.splice(i, 1);
+    if (p.definition.zone) this.spawnZone(p.owner, p.definition.zone, { ...p.position, y: this.arena.floor(p.position.x, p.position.z, p.position.y + 0.3) }, p.attack);
+    this.events.emit('projectileEnd', { projectile: p, struck });
+  }
+  spawnZone(owner: Combatant, definition: ZoneDefinition, at: Vec3, attack: AttackDefinition | null = null): Zone {
+    const y = Math.max(this.arena.floor(at.x, at.z, at.y + 0.5), -1e6), z: Zone = { id: this.nextId++, owner, definition, attack, position: { x: at.x, y, z: at.z }, age: 0, radius: definition.radius, hit: new Map() };
+    this.zones.push(z); this.events.emit('zone', { zone: z });
+    return z;
+  }
+  private stepZone(z: Zone, dt: number): void {
+    const d = z.definition, delay = d.delay ?? 0; z.age += dt;
+    if (z.age < delay) return;
+    if (z.age >= delay + d.duration + 1e-6) { this.zones.splice(this.zones.indexOf(z), 1); this.events.emit('zoneEnd', { zone: z }); return; }
+    z.radius = d.radius + (d.grow ?? 0) * (z.age - delay);
+    for (const t of this.enemiesOf(z.owner)) {
+      const dist = flatDistance(z.position, t.position), last = z.hit.get(t.id);
+      if (dist - t.radius > z.radius || (d.band && dist + t.radius < z.radius - d.band)) continue;
+      if (t.position.y > z.position.y + (d.height ?? 2) || t.position.y + t.height < z.position.y - 0.5) continue;
+      if (last !== undefined && (d.interval === undefined || z.age - last < d.interval)) continue;
+      z.hit.set(t.id, z.age); this.hit(z.owner, t, d.hit, { attack: z.attack, from: { ...z.position }, area: true });
+    }
+  }
+
+  // ---- one combatant ---------------------------------------------------------------------------------------------
+  private stepCombatant(c: Combatant, dt: number): void {
+    if (c.freeze > 0) { c.freeze -= dt; return; }
+    c.stateTime += dt;
+    this.stepTimers(c, dt);
+    if (c.state === 'stun' && c.stateTime >= c.stateDuration && c.grounded) { c.stun = 'none'; this.setState(c, 'free'); }
+    if (c.state === 'broken' && c.stateTime >= c.stateDuration) { c.guard = c.stat('maxGuard'); this.setState(c, 'free'); }
+    if (c.state === 'dodge') { c.invulnerable = c.stateTime < DODGE_TIME * 0.72 ? 1 : 0; if (c.stateTime >= DODGE_TIME) { c.invulnerable = 0; c.sinceDodge = 0; this.setState(c, 'free'); } }
+    if (c.alive) this.stepPosture(c, dt);
+    if (c.buffered) { c.buffered.age += dt; if (this.tryCommand(c, c.buffered.command)) c.buffered = null; else if (c.buffered && c.buffered.age > 0.9) c.buffered = null; }
+    if (c.attack) this.stepAttack(c, dt);
+    if (c.casting && c.stateTime >= c.stateDuration) this.finishCast(c);
+    this.stepMotion(c, dt);
+    for (const e of [...c.effects]) {
+      e.remaining -= dt;
+      if (e.definition.interval && (e.tick += dt) >= e.definition.interval) { e.tick -= e.definition.interval; e.definition.onTick?.({ world: this, owner: c, effect: e }); }
+      if (e.remaining <= 0) this.removeEffect(c, e);
+    }
+  }
+  private stepTimers(c: Combatant, dt: number): void {
+    c.sinceDodge += dt; c.sinceGuard += dt; c.counter = Math.max(0, c.counter - dt); c.resilience = Math.max(0, c.resilience - dt);
+    if ((c.stunChainTime -= dt) <= 0) c.stunChain = 0;
+    if (c.state === 'free' && (c.comboTime -= dt) <= 0) c.combo = 0;
+    for (const [k, v] of c.cooldowns) if (v <= dt) c.cooldowns.delete(k); else c.cooldowns.set(k, v - dt);
+    if (!c.alive) return;
+    if ((c.staminaDelay -= dt) <= 0) { c.stamina = Math.min(c.stat('maxStamina'), c.stamina + c.stat('staminaRegen') * (c.guarding && !c.aiming ? 0.35 : 1) * dt); if (c.stamina > c.stat('maxStamina') * 0.3) c.exhausted = false; }
+    if ((c.guardDelay -= dt) <= 0 && c.state !== 'broken') c.guard = Math.min(c.stat('maxGuard'), c.guard + c.stat('guardRegen') * dt);
+    c.mana = Math.min(c.stat('maxMana'), c.mana + c.stat('manaRegen') * dt);
+    if (c.lock) {
+      const lost = !c.lock.alive || c.lock.team === c.team || c.lock.stat('visibility') <= 0 || flatDistance(c.position, c.lock.position) > LOCK_RANGE + 4;
+      c.unseenLock = this.arena.clear(c.center, c.lock.center) ? 0 : c.unseenLock + dt;
+      if (lost || (c.unseenLock > 2 && !c.brain)) this.setLock(c, null);
+    }
+  }
+  private stepPosture(c: Combatant, dt: number): void {
+    const free = c.state === 'free', wants = free && c.intent.guard && c.grounded;
+    if (wants && !c.guarding) {
+      c.guarding = true; c.guardTime = 0; c.parryWindow = c.sinceGuard < RULES.parryHurry ? RULES.parryWindowHurried : RULES.parryWindow; c.sinceGuard = 0;
+      this.events.emit('guardRaise', { combatant: c });
+    } else if (!wants) c.guarding = false; else { c.guardTime += dt; c.sinceGuard = 0; }
+    if (free) c.crouching = c.intent.crouch && c.grounded && !c.intent.sprint;
+    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
+    c.sprinting = free && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted;
+    if (c.sprinting) { this.spendStamina(c, 11 * c.stat('staminaCost') * dt); if (Math.floor(c.stateTime * 3) !== Math.floor((c.stateTime - dt) * 3)) this.events.emit('noise', { position: c.position, radius: 7 * c.stat('visibility'), by: c }); }
+  }
+  /** Can it start something new now? After contact, attacks open a window; pressing before contact makes it open later. */
+  private ready(c: Combatant, kind: 'attack' | 'escape' | 'cast'): boolean {
+    if (c.state === 'free') return true;
+    const a = c.attack;
+    if (!a || c.state !== 'attack') return false;
+    const { active, recovery } = a.definition, into = (a.time - active) / recovery;
+    // escapes: early in the windup or right after the dangerous part
+    if (kind === 'escape') return into >= 0.05 || a.time < -a.definition.windup * 0.6;
+    if (kind === 'cast') return into >= 0.1;
+    return into >= (a.rushed ? 0.8 : 0.3);
+  }
+  private tryCommand(c: Combatant, command: Command): boolean {
+    switch (command.type) {
+      case 'lock': if (command.direction) this.switchLock(c, command.direction); else this.setLock(c, c.lock ? null : this.pickTarget(c, c.intent.aimYaw, LOCK_RANGE, 1.2) ?? this.pickTarget(c, c.intent.aimYaw)); return true;
+      case 'jump': {
+        if (!this.ready(c, 'escape') || !c.grounded || c.forbids('noJump') || c.flying) return false;
+        if (c.attack) this.endAttack(c, true);
+        this.setState(c, 'free'); c.crouching = c.guarding = false; c.velocity.y = Math.sqrt(2 * GRAVITY * c.stat('jumpHeight')); c.grounded = false; c.airAttacked = false;
+        this.events.emit('jump', { combatant: c }); return true;
+      }
+      case 'dodge': {
+        if (!this.ready(c, 'escape') || (!c.grounded && !c.flying) || c.forbids('noDodge')) return false;
+        if (c.exhausted) { this.events.emit('denied', { combatant: c, reason: 'stamina' }); return true; }
+        if (c.attack) this.endAttack(c, true);
+        this.spendStamina(c, 22 * c.stat('staminaCost'));
+        const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
+        c.dodgeYaw = moving ? Math.atan2(c.intent.x, c.intent.z) : c.yaw + Math.PI; c.dodgePerfect = false; c.guarding = false; c.crouching = false; c.invulnerable = 1;
+        if (c.grounded) { c.velocity.y = 2.7; c.grounded = false; }
+        this.setState(c, 'dodge', DODGE_TIME);
+        for (const e of [...c.effects]) e.definition.onDodge?.({ world: this, owner: c, effect: e }, false);
+        this.events.emit('dodge', { combatant: c, attacker: null, perfect: false }); return true;
+      }
+      case 'light': case 'heavy': case 'attack': {
+        if (!this.ready(c, 'attack')) return false;
+        const id = command.type === 'attack' ? command.attack : this.chooseAttack(c, command.type);
+        if (id) this.startAttack(c, attacks.get(id));
+        return true;
+      }
+      case 'cast': return this.ready(c, 'cast') ? (this.startCast(c, command.slot, command.self), true) : false;
+    }
+  }
+  private chooseAttack(c: Combatant, type: 'light' | 'heavy'): string | null {
+    const m = c.weapon?.moves; if (!m) return null;
+    if (!c.grounded && !c.flying) { if (c.airAttacked) return null; c.airAttacked = true; return type === 'light' ? m.airLight : m.airHeavy; }
+    if (type === 'heavy') { const t = this.targetOf(c, 2.6); if (t?.state === 'broken' && flatDistance(c.position, t.position) < 2.6 + t.radius) return m.finisher; }
+    if (c.crouching) return m.sneak;
+    if (type === 'light' && (c.sinceDodge < 0.25 || c.sprinting)) { c.combo = 0; return m.dash; }
+    const list = type === 'light' ? m.light : m.heavy, id = list[c.combo % list.length]!;
+    c.combo = type === 'light' ? (c.combo + 1) % m.light.length : 0;
+    return id;
+  }
+  startAttack(c: Combatant, definition: AttackDefinition): void {
+    if (c.attack) this.endAttack(c, false);
+    const target = this.targetOf(c, 6);
+    if (c.exhausted && !c.brain) this.events.emit('denied', { combatant: c, reason: 'stamina' });
+    if (!c.brain || definition.stamina) this.spendStamina(c, definition.stamina * c.stat('staminaCost'));
+    c.guarding = false; c.sprinting = false;
+    c.attack = { definition, time: -definition.windup, running: new Map(), started: new Set(), finished: new Set(), rushed: false, contacted: false };
+    if (target && !c.aiming) c.yaw += angleDelta(c.yaw, yawTo(c.position, target.position)) * 0.5;
+    this.setState(c, 'attack');
+    for (const e of [...c.effects]) e.definition.onAttack?.({ world: this, owner: c, effect: e });
+    this.events.emit('attackStart', { attacker: c, attack: definition });
+  }
+  private endAttack(c: Combatant, interrupted: boolean): void {
+    const a = c.attack; if (!a) return;
+    c.attack = null; c.comboTime = 0.55;
+    for (const ctx of a.running.values()) stepHandler(ctx.step.do).end?.(ctx);
+    this.events.emit('attackEnd', { attacker: c, attack: a.definition, interrupted });
+    if (!interrupted && c.state === 'attack') this.setState(c, 'free');
+  }
+  private stepAttack(c: Combatant, dt: number): void {
+    const a = c.attack!, d = a.definition; let advance = dt * c.stat('attackSpeed') * (c.exhausted && !c.brain ? 0.7 : 1);
+    // a plunge waits for the ground at the edge of contact
+    if (d.air === 'plunge' && !c.grounded && a.time + advance >= 0 && !a.contacted) { advance = Math.max(0, -1e-3 - a.time); c.velocity.y = Math.min(c.velocity.y, -15); }
+    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = target ? yawTo(c.position, target.position) : c.brain ? c.yaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
+    const turn = angleDelta(c.yaw, wanted), max = ((rate * Math.PI) / 180) * advance; c.yaw += clamp(turn, -max, max);
+    a.time += advance;
+    if (!a.contacted && a.time >= 0) { a.contacted = true; this.events.emit('attackContact', { attacker: c, attack: d }); if (d.noise ?? 5) this.events.emit('noise', { position: c.position, radius: d.noise ?? 5, by: c }); }
+    for (const [i, step] of d.steps.entries()) {
+      if (a.finished.has(i) || a.time < step.time) continue;
+      const handler = stepHandler(step.do); let ctx = a.running.get(i);
+      if (!a.started.has(i)) { a.started.add(i); a.running.set(i, ctx = { world: this, attacker: c, attack: d, step: step as StepContext['step'], memory: { hit: new Set() } }); handler.start?.(ctx); }
+      if (c.attack !== a) return;   // the step ended the attack (parried, killed)
+      if (ctx && advance > 0) handler.update?.(ctx, advance);
+      if (c.attack !== a) return;
+      if (a.time >= step.time + (step.duration ?? 0)) { a.running.delete(i); a.finished.add(i); if (ctx) handler.end?.(ctx); }
+    }
+    if (a.time >= d.active + d.recovery) this.endAttack(c, false);
+  }
+  private startCast(c: Combatant, slot: number, self: boolean): void {
+    const id = c.spells[slot]; if (!id) return;
+    const spell = spells.get(id), side = self ? spell.onSelf : spell.onTarget, deny = (reason: CombatEvents['denied']['reason']): void => this.events.emit('denied', { combatant: c, reason });
+    if (!side || c.forbids('noCast')) return;
+    if (c.cooldowns.has(id)) return deny('cooldown');
+    if (c.mana < spell.mana * c.stat('manaCost')) return deny('mana');
+    if (!self && !this.targetOf(c, spell.range)) return deny('target');
+    if (c.attack) this.endAttack(c, true);
+    c.guarding = false; c.casting = { spell: id, slot, self }; this.setState(c, 'cast', spell.castTime / c.stat('castSpeed'));
+    this.events.emit('castStart', { caster: c, spell, self });
+  }
+  private finishCast(c: Combatant): void {
+    const { spell: id, self } = c.casting!, spell = spells.get(id), side = (self ? spell.onSelf : spell.onTarget)!, target = self ? null : this.targetOf(c, spell.range);
+    c.casting = null; this.setState(c, 'free');
+    if (!self && (!target || flatDistance(c.position, target.position) > spell.range + 2)) { this.events.emit('denied', { combatant: c, reason: 'target' }); this.events.emit('castEnd', { caster: c, spell, self, target: null, interrupted: true }); return; }
+    c.mana -= spell.mana * c.stat('manaCost'); c.cooldowns.set(id, spell.cooldown);
+    if (side.effect) {
+      this.applyEffect(target ?? c, side.effect, c);
+      // a staff spreads the debuff to who is around
+      const area = 2.5 * (c.stat('magicArea') - 1);
+      if (target && area > 0) for (const o of this.enemiesOf(c)) if (o !== target && flatDistance(o.position, target.position) <= area) this.applyEffect(o, side.effect, c);
+    }
+    side.run?.({ world: this, caster: c, target });
+    this.events.emit('castEnd', { caster: c, spell, self, target, interrupted: false });
+  }
+  private stepMotion(c: Combatant, dt: number): void {
+    const p = c.position, v = c.velocity, i = c.intent, strength = Math.min(1, Math.hypot(i.x, i.z)), hover = c.attack?.definition.air === 'hover';
+    let wx = 0, wz = 0;
+    if ((c.state === 'free' || c.state === 'cast') && strength > 0.05 && !c.forbids('noMove')) {
+      const speed = c.stat('moveSpeed') * (c.sprinting ? c.stat('sprint') : c.crouching ? 0.45 : c.guarding ? 0.5 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
+      wx = (i.x / n) * speed; wz = (i.z / n) * speed;
+    } else if (c.state === 'dodge') {
+      const t = c.stateTime / DODGE_TIME, s = (c.stat('dodgeDistance') / DODGE_TIME) * (1.7 - 1.4 * t), [x, z] = forward(c.dodgeYaw); wx = x * s; wz = z * s;
+    }
+    const grip = c.state === 'dodge' ? 40 : !c.grounded ? 3.5 : c.state === 'stun' || c.state === 'broken' || c.state === 'dead' ? 6 : 14, k = 1 - Math.exp(-dt * grip);
+    v.x += (wx - v.x) * k; v.z += (wz - v.z) * k;
+    if (c.state === 'free' || c.state === 'cast') {
+      const wanted = c.aiming ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
+      c.yaw += angleDelta(c.yaw, wanted) * (1 - Math.exp(-dt * 14));
+    }
+    if (Math.abs(v.x) + Math.abs(v.z) > 1e-4) this.move(c, v.x * dt, v.z * dt);
+    if (c.attack && [...c.attack.running.values()].some((s) => s.step.do === 'leap')) return;
+    const floor = this.arena.floor(p.x, p.z, p.y + CLIMB);
+    if (c.flying && c.alive && c.state !== 'broken' && c.stun !== 'knockdown') {
+      p.y += (floor + c.flying - p.y) * (1 - Math.exp(-dt * 5)); v.y = 0; c.grounded = true; return;
+    }
+    if (c.grounded && p.y - floor <= CLIMB && v.y <= 0) { p.y = floor; v.y = 0; return; }
+    v.y -= GRAVITY * (hover && v.y < 1 ? 0.15 : 1) * dt; if (hover && v.y < -1) v.y = -1;
+    p.y += v.y * dt; c.grounded = false;
+    if (p.y <= floor && v.y <= 0) { const speed = -v.y; p.y = floor; v.y = 0; c.grounded = true; c.airAttacked = false; this.events.emit('land', { combatant: c, speed }); if (speed > 4) this.events.emit('noise', { position: p, radius: c.intent.crouch ? 2 : 4, by: c }); }
+  }
+}

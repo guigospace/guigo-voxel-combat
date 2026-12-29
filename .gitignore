@@ -3,3 +3,4 @@ dist/
 previews/tmp/
 *.tgz
 .claude/worktrees/
+app/dist/

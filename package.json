@@ -9,6 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./three": {
+      "types": "./dist/three/index.d.ts",
+      "default": "./dist/three/index.js"
+    },
+    "./input": {
+      "types": "./dist/input/index.d.ts",
+      "default": "./dist/input/index.js"
     }
   },
   "files": [
@@ -21,18 +29,22 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "dev": "node scripts/dev.mjs"
   },
   "peerDependencies": {
     "guigo-voxel-character-creator": ">=0.4.0 <0.5.0",
+    "guigo-voxel-creature-creator": ">=0.2.0 <0.3.0",
     "guigo-voxel-engine": ">=0.4.0 <0.5.0",
     "guigo-voxel-rig": "^0.4.0",
     "three": ">=0.170.0 <0.188.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
     "@types/three": "^0.187.0",
     "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.4.0",
+    "guigo-voxel-creature-creator": "github:guigospace/guigo-voxel-creature-creator#v0.2.0",
     "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.4.1",
     "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.4.0",
     "guigo-voxel-world-creator": "github:guigospace/guigo-voxel-world-creator#c362b35",
