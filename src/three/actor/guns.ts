@@ -14,6 +14,8 @@ export interface GunPose {
   second: V3; pouch: V3;
   /** Recoil: arm lengths backwards, degrees up, seconds of the pump or the bolt after the shot. */
   back: number; up: number; cycle?: readonly [from: number, to: number];
+  /** Arm lengths higher on a mount, over its neck. */
+  saddle?: number;
 }
 const BELT: V3 = [0.42, -1.05, 0.28], BACK: V3 = [0.85, 0.1, -0.2];
 export const GUN_POSES: Record<string, GunPose> = {
@@ -23,7 +25,7 @@ export const GUN_POSES: Record<string, GunPose> = {
   shotgun: { carry: [[-0.31, -0.49, 0.64], [0.97, -0.16, 0.2], [0.19, 0.97, -0.14]], ready: [[0.33, -0.18, 0.81], -63, -22], aim: [[0.39, -0.14, 0.96], -63, 0, 5], reload: [[0.09, -0.18, 0.79], -66, 24], prone: [[-0.14, -0.42, 0.4], 30], second: [0, 7, 1], pouch: BELT, back: 0.18, up: 14, cycle: [0.3, 0.62] },
   sniper: { carry: [[-0.35, -0.53, 0.63], [0.98, -0.17, 0.13], [0.19, 0.97, -0.14]], ready: [[0.14, -0.27, 0.7], -65, -13], aim: [[0.08, -0.2, 0.8], -65, 0, 4], reload: [[-0.02, -0.4, 0.8], -60, 28], prone: [[-0.14, -0.4, 0.36], 31], second: [0, 6.5, 1], pouch: BELT, back: 0.14, up: 8, cycle: [0.35, 0.8] },
   rocketLauncher: { carry: [[-0.85, -0.12, 0.5], [0, 0.12, 1], [0, 1, -0.12], true], ready: [[-0.31, -0.34, 0.71], -73, 12], aim: [[-0.16, -0.36, 0.78], -83], reload: [[-0.3, -0.25, 0.9], -80, 20], prone: [[-0.62, 0.1, 0.46], 26], second: [0, 7, 0], pouch: BACK, back: 0.12, up: 8 },
-  minigun: { carry: [[-0.33, -0.82, 0.55], [0.68, 0, 0.73], [0.29, 0.92, -0.27]], ready: [[-0.2, -0.76, 0.54], -56, -10], aim: [[-0.31, -0.8, 0.53], -53, 0, -3], reload: [[-0.27, -0.69, 0.62], -60, 14], prone: [[-0.2, -0.04, 0.43], 34], second: [0, 6, 6], pouch: BELT, back: 0.04, up: 1.2 },
+  minigun: { carry: [[-0.33, -0.82, 0.55], [0.68, 0, 0.73], [0.29, 0.92, -0.27]], ready: [[-0.2, -0.76, 0.54], -56, -10], aim: [[-0.31, -0.8, 0.53], -53, 0, -3], reload: [[-0.27, -0.69, 0.62], -60, 14], prone: [[-0.2, -0.04, 0.43], 34], second: [0, 6, 6], pouch: BELT, back: 0.04, up: 1.2, saddle: 0.34 },
 };
 export const isGun = (archetype: string | undefined): boolean => Boolean(archetype && GUN_POSES[archetype]);
 

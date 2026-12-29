@@ -54,6 +54,8 @@ export const RIDE_RULES = {
   startle: 22, rear: 0.8, rearEvery: 4,
   /** Damage of being thrown, per m/s. */
   fall: 1.4,
+  /** Dodging in the saddle: metres the mount hops aside, and the breath it costs it. */
+  hop: 2, hopCost: 6,
   /** Seconds between two hits of the hooves on the same one. */
   trampleEvery: 1.2,
   /** Seconds it tries to reach who whistled. */
@@ -76,8 +78,10 @@ export interface RideState {
   gap: number;
   /** Side it is going around something by, or 0. */
   detour: -1 | 0 | 1;
+  /** Side it hops to while its rider dodges, or 0. */
+  hop: -1 | 0 | 1;
 }
-export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN, gap: Infinity, detour: 0 });
+export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN, gap: Infinity, detour: 0, hop: 0 });
 
 /** Puts a mount in the world. With `owner`, it is on the same side and comes when that one whistles. */
 export function spawnMount(world: CombatWorld, id: string, position: Partial<Vec3>, options: { owner?: Combatant; team?: string; yaw?: number; name?: string } = {}): Combatant {
@@ -92,6 +96,12 @@ export const paceOf = (mount: Combatant): number => (mount.ride ? clamp(mount.ri
 const masterless = (world: CombatWorld, mount: Combatant): boolean => !world.combatants.some((c) => c.alive && c.steed === mount);
 /** Attacks that make sense sitting down. */
 export const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
+/** Abilities that can be done without getting down: nothing that carries the body somewhere. */
+export const seated = (a: AttackDefinition): boolean => fromSaddle(a) && !a.steps.some((s) => s.do === 'lunge' || (s.do as string) === 'blink');
+/** What moves when somebody is dragged: the mount, for who rides. */
+export const bodyOf = (c: Combatant): Combatant => c.mount ?? c;
+/** What the effects of the rider do to a number, that the mount also feels. */
+const felt = (c: Combatant, name: 'moveSpeed'): number => c.effects.reduce((k, e) => k * (e.definition.multiply?.[name] ?? 1) ** e.stacks, 1);
 /** A mount without rider, of the same side, close enough to climb on: its own first, and the one of somebody else last. */
 export function mountNear(world: CombatWorld, c: Combatant): Combatant | null {
   if (c.mount || c.ride) return null;
@@ -113,7 +123,7 @@ export function enterMount(world: CombatWorld, c: Combatant, mount: Combatant): 
   return true;
 }
 /** Down on a free side, or thrown. Being thrown only separates them: who calls it decides what the fall does. */
-export function leaveMount(world: CombatWorld, c: Combatant, thrown = false): void {
+export function leaveMount(world: CombatWorld, c: Combatant, thrown = false, phase: 'down' | 'thrown' | 'leap' = thrown ? 'thrown' : 'down'): void {
   const mount = c.mount; if (!mount) return;
   c.mount = null; mount.rider = null; c.mountTime = 0;
   const r = c.radius + mount.radius + 0.1, floor = mount.position.y; let at: [number, number] | null = null;
@@ -122,9 +132,11 @@ export function leaveMount(world: CombatWorld, c: Combatant, thrown = false): vo
     if (Math.hypot(ox - x, oz - z) < 0.05 && Math.abs(world.arena.floor(x, z, floor + 0.55) - floor) < 0.6) { at = [x, z]; break; }
   }
   c.position.x = at?.[0] ?? mount.position.x; c.position.z = at?.[1] ?? mount.position.z; c.grounded = false; c.airAttacked = true;
-  const k = thrown ? 0.7 : 0.45; Object.assign(c.velocity, { x: mount.velocity.x * k, y: thrown ? 3 : 1.5, z: mount.velocity.z * k });
-  world.events.emit('mount', { combatant: c, mount, phase: thrown ? 'thrown' : 'down' });
+  const k = thrown ? 0.7 : 0.45; Object.assign(c.velocity, { x: mount.velocity.x * k, y: thrown ? 3 : phase === 'leap' ? 0 : 1.5, z: mount.velocity.z * k });
+  world.events.emit('mount', { combatant: c, mount, phase });
 }
+/** Leaps off the saddle to strike. The group of a player goes on riding. */
+export function vault(world: CombatWorld, c: Combatant): void { leaveMount(world, c, false, 'leap'); }
 /** Thrown to the ground: the fall hurts more the faster it was going. */
 export function throwRider(world: CombatWorld, c: Combatant, by: Combatant | null): void {
   const mount = c.mount; if (!mount) return;
@@ -139,7 +151,7 @@ export function toggleMount(world: CombatWorld, c: Combatant): void {
   own.ride.called = c; own.ride.callTime = RIDE_RULES.call; world.events.emit('mount', { combatant: c, mount: own, phase: 'call' }); world.events.emit('noise', { position: c.position, radius: 9, by: c });
 }
 export function jumpMount(world: CombatWorld, mount: Combatant): boolean {
-  const r = mount.ride; if (!r || !mount.grounded || r.rearing > 0) return false;
+  const r = mount.ride; if (!r || !mount.grounded || r.rearing > 0 || mount.forbids('noJump') || mount.rider?.forbids('noJump')) return false;
   if (mount.exhausted) { if (mount.rider) world.events.emit('denied', { combatant: mount.rider, reason: 'stamina' }); return true; }
   world.spendStamina(mount, RIDE_RULES.jumpCost); mount.velocity.y = Math.sqrt(36 * r.definition.jump); mount.grounded = false; world.events.emit('jump', { combatant: mount }); return true;
 }
@@ -182,10 +194,12 @@ export function steerMount(world: CombatWorld, c: Combatant, dt: number): void {
     const sharp = Math.abs(off); wanted *= sharp > 2 ? 0.12 : sharp > 1 ? 0.55 : 1;
   }
   if (!moving) r.galloping = false;
-  wanted *= clamp(c.stat('moveSpeed') / (d.stats.moveSpeed ?? 3.6), 0.2, 2);
+  // what slows or hastens the rider does it to both
+  wanted *= clamp((c.stat('moveSpeed') / (d.stats.moveSpeed ?? 3.6)) * (rider ? felt(rider, 'moveSpeed') : 1), 0.2, 2);
   if (c.grounded) r.speed = wanted > r.speed ? Math.min(wanted, r.speed + d.accelerate * dt) : Math.max(wanted, r.speed - d.brake * dt);
   if (r.galloping && r.speed > d.trot) world.spendStamina(c, RIDE_RULES.gallopCost * dt);
   const [fx, fz] = forward(c.yaw); v.x = fx * r.speed; v.z = fz * r.speed;
+  if (rider?.state === 'dodge' && r.hop) { const t = rider.stateTime / Math.max(0.1, rider.stateDuration), s = ((RIDE_RULES.hop * r.hop) / Math.max(0.1, rider.stateDuration)) * (1.7 - 1.4 * t); v.x += fz * s; v.z -= fx * s; }
 }
 /** After it moved from `before`: walls, hoofbeats and who was in front. */
 export function finishStride(world: CombatWorld, c: Combatant, before: { x: number; z: number }, dt: number): void {
@@ -203,7 +217,7 @@ export function finishStride(world: CombatWorld, c: Combatant, before: { x: numb
 }
 function trample(world: CombatWorld, c: Combatant, rider: Combatant): void {
   const r = c.ride!, d = r.definition, [fx, fz] = forward(c.yaw);
-  for (const t of world.enemiesOf(c)) {
+  for (const t of world.enemiesOf(rider)) {
     const x = t.position.x - c.position.x, z = t.position.z - c.position.z, ahead = x * fx + z * fz, side = Math.abs(x * fz - z * fx);
     if (ahead < 0 || ahead > c.radius + t.radius + 0.75 || side > c.radius * 0.8 + t.radius || Math.abs(t.position.y - c.position.y) > 1.2 || world.time - (r.trampled.get(t.id) ?? -9) < RIDE_RULES.trampleEvery) continue;
     const pace = paceOf(c), heavy = t.stat('weight') >= RIDE_RULES.heavy, result = world.hit(rider, t, { damage: d.trample.damage * pace, guard: d.trample.guard * pace, stun: heavy ? 'flinch' : 'knockdown', push: heavy ? 1 : d.trample.push * pace, kind: 'heavy', parryable: false, stop: 0 }, { from: { ...c.position, y: c.position.y + 0.8 }, flat: true });

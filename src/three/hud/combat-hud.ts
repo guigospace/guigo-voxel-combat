@@ -38,8 +38,8 @@ export const GUN_HINTS: Record<Device, readonly (readonly [string, string])[]> =
 };
 /** And while riding, before the ones of the weapon. */
 export const RIDE_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'cavalgar'], ['{1:sprint}', 'galopar'], ['{1:jump}', 'saltar'], ['{1:mount} ou {1:cover}', 'desmontar'], ['{1:light}', 'atacar para onde olha'], ['{1:guard}', 'defender ou mirar'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:swap}', 'trocar de arma'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
-  gamepad: [['Analógico esq.', 'cavalgar'], ['B (segurar)', 'galopar'], ['A', 'saltar'], ['Select', 'desmontar'], ['X ou RT', 'atacar para onde olha'], ['LT', 'defender ou mirar']],
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'cavalgar'], ['{1:sprint}', 'galopar'], ['{1:jump}', 'saltar'], ['{1:mount} ou {1:cover}', 'desmontar'], ['{1:light}', 'atacar para onde olha'], ['{1:guard}', 'defender ou mirar'], ['{1:dodge}', 'esquivar na sela'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:swap}', 'trocar de arma'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
+  gamepad: [['Analógico esq.', 'cavalgar'], ['B (segurar)', 'galopar'], ['A', 'saltar'], ['Select', 'desmontar'], ['X ou RT', 'atacar para onde olha'], ['LT', 'defender ou mirar'], ['B (tocar)', 'esquivar na sela']],
   touch: [],
 };
 interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; after: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
@@ -99,7 +99,7 @@ export class CombatHud {
   private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB', tactics: 'RB + LT', command: 'Start', duo: 'RB + R3', smoke: 'RB + Select', aid: 'RB + L3', cover: 'LB' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
   private ability: { root: HTMLElement; button: HTMLElement | null } | null = null;
   private updateAbility(): void {
-    const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || p.mount !== null || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);
+    const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);
     for (const e of [this.ability.root, this.ability.button]) if (e) { if (e.style.getPropertyValue('--cd') !== `${wait}`) e.style.setProperty('--cd', `${wait}`); e.classList.toggle('poor', far); }
   }
   private readonly press: { root: HTMLElement; label: HTMLElement; bar: Bar; tint: HTMLElement };

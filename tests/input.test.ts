@@ -112,3 +112,11 @@ describe('chosen keys', () => {
     expect(keyName('Mouse3')).toBe('Botão lateral 1'); expect(keyName('KeyG')).toBe('G'); expect(withKeys('Segurar {1:grenade}: {lock}', { keyboard: { grenade: ['Mouse4'], lock: ['Mouse1', 'KeyQ'] } })).toBe('Segurar Botão lateral 2: Botão do meio ou Q'); expect(withKeys('{lock}', { keyboard: {} })).toBe('—');
   });
 });
+
+describe('on a mount', () => {
+  it('a tap on the button that gallops dodges, and a hold only gallops', () => {
+    const p = newPad(); player.mount = player; frame(); p.buttons[1]!.pressed = true; frame(0.1); expect(commands).toEqual([]); p.buttons[1]!.pressed = false; frame(0.05); expect(commands).toEqual([{ type: 'dodge' }]);
+    p.buttons[1]!.pressed = true; frame(0.5); expect(player.intent.sprint).toBe(true); p.buttons[1]!.pressed = false; frame(0.05); expect(commands).toHaveLength(1);
+    press('AltLeft'); frame(); expect(commands).toHaveLength(2); release('AltLeft'); frame(); expect(commands).toHaveLength(2); player.mount = null;
+  });
+});

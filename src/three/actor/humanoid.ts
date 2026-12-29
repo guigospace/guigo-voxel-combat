@@ -120,7 +120,7 @@ export class Humanoid {
         if (d.motion === 'charge' && run!.time > 0) this.legs(p, 1, 0, 5.5 / 1, dt);
         break;
       }
-      case Mode.Dodge: this.dodge(p); break;
+      case Mode.Dodge: if (c.mount) this.duck(p); else this.dodge(p); break;
       case Mode.Hurt: this.hurt(p); break;
       case Mode.Down: { const away = Math.cos(c.stunYaw - c.yaw) <= 0.2, f = c.stateTime / Math.max(0.1, c.stateDuration); sampleMotion(away ? this.back : this.front, -1 + 3 * (c.stun === 'launch' && !c.grounded ? Math.min(f, 0.2) : f), p); break; }
       case Mode.Dead: if (c.prone) { p.set(this.prone); p[CH.chest] = -4; p[CH.head] = -12; p[CH.head + 1] = 40; p[CH.grip] = 0; break; } else { const away = Math.cos(c.stunYaw - c.yaw) <= 0.2; sampleMotion(away ? this.back : this.front, Math.min(0.02, -1 + c.stateTime * 1.7), p); break; }
@@ -300,6 +300,7 @@ export class Humanoid {
     p[CH.hipRot] = back * 0.85 * up; p[CH.hipRot + 1] = (turn * 180) / Math.PI; p[CH.hipRot + 2] = 0; p[CH.toeR] = p[CH.toeL] = 0; p[CH.spin] = p[CH.tiltX] = p[CH.tiltZ] = p[CH.lift] = 0;
     // forward is where the mount goes, not where it looks
     p[CH.chest]! += lean * cos; p[CH.chest + 2]! -= lean * sin; p[CH.head]! -= lean * 0.8 * cos; p[CH.cape] = Math.max(p[CH.cape]!, 34 * up) + 34 * pace;
+    if (this.gun?.saddle) p[CH.handR + 1]! += this.gun.saddle * up;
     // the free hand holds the reins
     const reins = this.reinK = this.leftStyle === 'empty' && p[CH.grip]! < 0.3 && !c.throwing && !c.attack && !c.casting ? up * (1 - smooth((Math.abs(turn) - 0.5) / 0.7)) : 0;
     if (reins > 0) { const x = 0.1 * cos + 0.62 * sin, z = 0.62 * cos - 0.1 * sin; p[CH.handL]! += (x - p[CH.handL]!) * reins; p[CH.handL + 1]! += (-0.66 - p[CH.handL + 1]!) * reins; p[CH.handL + 2]! += (z - p[CH.handL + 2]!) * reins; }
@@ -309,6 +310,13 @@ export class Humanoid {
   /** Metres from the feet of the body, as it is placed, to the point where it sits. */
   get seatHeight(): number { return (this.skeleton.hipHeight - (this.skeleton.sit?.lift ?? 4.6)) * VOXEL * this.scale; }
   private riseK = 0;
+  /** Dodging in the saddle: down beside the neck, to the side the mount hops to. */
+  private duck(p: Pose): void {
+    const c = this.c, u = clamp(c.stateTime / Math.max(0.1, c.stateDuration), 0, 1), e = Math.min(1, Math.sin(Math.PI * Math.min(1, u * 1.05)) * 1.5), hop = c.mount!.ride!.hop, turn = c.mount!.yaw - c.yaw, side = hop ? 1 : 0, a = turn + (hop * Math.PI) / 2, dx = Math.sin(a) * side, dz = Math.cos(a) * side, fx = Math.sin(turn), fz = Math.cos(turn), down = side ? 26 : 52;
+    p.set(this.stance);
+    p[CH.chest]! += (fz * down + dz * 40) * e; p[CH.chest + 2]! -= (fx * down + dx * 40) * e; p[CH.head]! -= (fz * down * 0.5 + dz * 14) * e; p[CH.head + 2]! += (fx * down * 0.5 + dx * 14) * e;
+    p[CH.handR + 1]! -= 0.16 * e; p[CH.handL + 1]! -= 0.12 * e; p[CH.cape]! += 24 * e;
+  }
   private dodge(p: Pose): void {
     const c = this.c, u = clamp(c.stateTime / Math.max(0.1, c.stateDuration), 0, 1), a = c.dodgeYaw - c.yaw, dx = Math.sin(a), dz = Math.cos(a), air = Math.sin(Math.PI * clamp(u * 1.15, 0, 1)), push = 1 - smooth(u * 3.2), brake = smooth((u - 0.62) / 0.38);
     p.set(this.stance); const lean = 1 - 2.1 * smooth((u - 0.25) / 0.7);

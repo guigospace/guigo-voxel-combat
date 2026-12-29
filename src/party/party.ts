@@ -19,7 +19,7 @@ import { hideaway, SQUAD_RULES, threatsAt, type Callout } from './gunfight.js';
 import { imagineAll } from './forecast.js';
 import { tactics, type ActiveTactic } from './tactics.js';
 
-export const PARTY_RULES = { /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Extra damage of everyone from behind while flanking. */ flank: 0.3, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
+export const PARTY_RULES = { /** The leader leapt off the saddle to strike: the others get down too after this many seconds, if it did not climb again. */ leapt: 6, /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Extra damage of everyone from behind while flanking. */ flank: 0.3, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
 /** Seconds: to get in place before it can spring, that it waits at most, and that each one stays unseen after springing. */
 export const AMBUSH = { arm: 1.5, longest: 25, surprise: 4 };
 export interface AssignOptions { /** Everyone by default. */ who?: readonly Combatant[]; at?: Vec3 | null; target?: Combatant | null; /** After what they already have to do. */ queue?: boolean; /** Waits for `party.go()`. */ signal?: boolean }
@@ -53,7 +53,7 @@ export class Party {
       world.damage(h.target, h.damage * more, h.attacker);
     }), world.events.on('shot', (e) => { if (e.combatant === this.leader) this.sign(); }), world.events.on('attackContact', (e) => { if (e.attacker === this.leader) this.sign(); }),
     // thrown, they wait for it to climb again; without a mount, they go on foot with it
-    world.events.on('mount', (e) => { if (e.combatant !== this.leader) return; if (e.phase === 'up') this.riding = true; else if (e.phase === 'down' || (e.phase === 'thrown' && !e.mount.alive)) this.riding = false; }),
+    world.events.on('mount', (e) => { if (e.combatant !== this.leader) return; if (e.phase === 'up') this.riding = true; else if (e.phase === 'leap') world.after(PARTY_RULES.leapt, () => { if (e.combatant === this.leader && !e.combatant.mount) this.riding = false; }); else if (e.phase === 'down' || (e.phase === 'thrown' && !e.mount.alive)) this.riding = false; }),
     // what they say
     world.events.on('reload', (e) => { if (e.phase === 'start' && this.fighting(e.combatant)) this.shout(e.combatant, 'reload'); }), world.events.on('pinned', (e) => { if (e.on && this.fighting(e.combatant)) this.shout(e.combatant, 'pinned'); }),
     world.events.on('death', (e) => { if (e.by && e.combatant.team !== this.leader.team && this.companions.includes(e.by)) this.shout(e.by, 'down'); }),

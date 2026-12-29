@@ -36,9 +36,10 @@ describe('a group on horseback', () => {
       expect(hits, role).toBeGreaterThan(2); expect(moving / n, role).toBeGreaterThan(0.6); expect(c.mount, role).toBe(c.steed);
     }
   });
-  it('gets down to use an ability, and climbs on again', () => {
+  it('heals from the saddle, and leaps off it for what needs its feet, to climb on again', () => {
     const { world, p, party, pals } = setup(['healer']); climb(world, p); until(world, () => up(pals), 8); party.setAbility(pals[0]!, 'healer_mend'); expect(abilities.has('healer_mend')).toBe(true); let used = 0; world.events.on('attackStart', (e) => { if (e.attacker === pals[0] && e.attack === pals[0]!.ability!.attack) used++; });
-    p.health = 30; party.order(0); expect(until(world, () => used > 0, 6)).toBe(true); expect(pals[0]!.mount).toBeNull(); expect(until(world, () => up(pals), 8)).toBe(true);
+    p.health = 30; party.order(0); expect(until(world, () => used > 0, 6)).toBe(true); expect(up(pals)).toBe(true);
+    const g = setup(['guardian']); climb(g.world, g.p); until(g.world, () => up(g.pals), 8); g.party.setAbility(g.pals[0]!, 'guardian_rush'); const e = dummy(g.world, 0, 9); g.world.setLock(g.p, e); let leapt = false; g.world.events.on('mount', (m) => { if (m.phase === 'leap') leapt = true; }); g.party.order(0); expect(until(g.world, () => leapt, 6)).toBe(true); expect(until(g.world, () => up(g.pals), 9)).toBe(true);
   });
   it('gets down to lift who fell', () => {
     const { world, p, pals } = setup(['guardian', 'medic']); climb(world, p); until(world, () => up(pals), 8); world.damage(pals[0]!, 9999, null); expect(pals[0]!.fallen).toBe(true); expect(until(world, () => pals[0]!.alive, 15)).toBe(true); expect(until(world, () => up(pals), 12)).toBe(true);

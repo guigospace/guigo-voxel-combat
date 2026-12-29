@@ -186,6 +186,8 @@ export class FighterBrain implements Brain {
   }
   /** Takes the mount where the intent says: around walls and the mounts of the others, slowing down to stop. */
   private drive(world: CombatWorld, self: Combatant, dt: number): void {
+    // the hop goes where the dodge says
+    if (self.buffered?.command.type === 'dodge') return;
     const m = self.mount!, r = m.ride!, i = self.intent; if (this.coursing && this.target?.alive) { r.gap = Infinity; this.course(world, self, this.target); }
     let s = Math.min(1, Math.hypot(i.x, i.z)); if (s < 0.05) { this.balk = 0; return; } let yaw = Math.atan2(i.x, i.z);
     if (r.gap < 8) i.sprint = false; if (r.gap < 1.2 + (r.speed * r.speed) / (2 * r.definition.brake)) s = Math.min(s, 0.5);
@@ -249,7 +251,7 @@ export class FighterBrain implements Brain {
     const s = this.style, run = target.attack;
     if (run && run !== this.seen && !run.charge && run.time < -0.03 && d < 3.6 + self.radius && Math.abs(angleDelta(target.yaw, yawTo(target.position, self.position))) < 1) {
       this.seen = run; const roll = world.random();
-      this.reaction = roll < s.parry ? { type: 'parry', to: target, run } : roll < s.parry + s.dodge && !self.exhausted && !self.mount ? { type: 'dodge', to: target, run } : roll < s.parry + s.dodge + s.block ? { type: 'block', to: target, run } : null;
+      this.reaction = roll < s.parry ? { type: 'parry', to: target, run } : roll < s.parry + s.dodge && !self.exhausted ? { type: 'dodge', to: target, run } : roll < s.parry + s.dodge + s.block ? { type: 'block', to: target, run } : null;
       if (this.reaction) this.dropPlan(world, self);
     }
     const r = this.reaction; if (!r) return false;

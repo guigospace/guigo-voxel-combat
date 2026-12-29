@@ -144,7 +144,7 @@ export class PlayerInput {
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
-    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
+    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; a.riding = c.mount !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
     // only firearms fight lying down
     if (c.mount) a.stand();
     if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();

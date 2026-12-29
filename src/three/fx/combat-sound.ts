@@ -100,7 +100,7 @@ export class CombatSound {
       events.on('swap', (e) => this.play('swap', at(e.combatant))), events.on('sight', (e) => { if (mine(e.combatant)) this.play('sight', at(e.combatant)); }), events.on('ammo', (e) => { if (mine(e.combatant)) this.play('ammo', at(e.combatant)); }), events.on('prone', (e) => this.play('prone', at(e.combatant))), events.on('cover', (e) => { if (e.on) this.play('swap', at(e.combatant)); }),
       // hinds lower than fores, and never twice the same
       events.on('hoof', (e) => this.play('hoof', at(e.mount), (0.34 + 0.4 * e.strength) * (0.8 + Math.random() * 0.35), [1.75, 1.4, 1.9, 1.5][e.leg])),
-      events.on('mount', (e) => { if (e.phase === 'call') this.play('whistle', at(e.combatant)); else if (e.phase === 'up' || e.phase === 'down') this.play('saddle', at(e.mount)); else this.play('neigh', at(e.mount)); }),
+      events.on('mount', (e) => { if (e.phase === 'call') this.play('whistle', at(e.combatant)); else if (e.phase === 'up' || e.phase === 'down' || e.phase === 'leap') this.play('saddle', at(e.mount)); else this.play('neigh', at(e.mount)); }),
       events.on('hit', (h) => { if (h.head && h.attacker && mine(h.attacker)) this.play('headshot'); }),
       events.on('zone', ({ zone }) => this.play(zone.definition.smoke ? 'smokePop' : zone.definition.look === 'flash' ? 'flashBang' : zone.definition.trigger ? 'sight' : zone.definition.look === 'explosion' ? 'explosion' : zone.definition.band ? 'wave' : zone.definition.delay ? 'warn' : 'whooshHeavy', zone.position)),
       events.on('zoneEnd', ({ zone }) => { if (zone.definition.trigger && zone.armed) this.play('explosion', zone.position); }),

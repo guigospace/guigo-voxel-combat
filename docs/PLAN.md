@@ -325,9 +325,18 @@ O plano de aliados está completo.
 - Cada aliado pode ter a sua montaria. Eles montam quando você monta e descem quando você desce. Quem perde o cavalo segue a pé.
 - **Cavalgando:** vão dos seus lados, no seu ritmo, contornam paredes, saltam obstáculos baixos e abrem espaço entre si.
 - **Lutando:** com lâmina, passam golpeando, se afastam e voltam. Com arco, magia ou arma de fogo, circulam o alvo atirando.
-- **A pé quando precisa:** descem para usar a habilidade, levantar alguém, fazer curativo ou ficar atrás de um abrigo, e depois montam de novo.
+- **Habilidade:** a que dá para fazer sentado sai da sela. A que precisa dos pés começa com um salto do cavalo, e depois eles montam de novo.
+- **A pé quando precisa:** descem para levantar alguém, fazer curativo ou ficar atrás de um abrigo, e depois montam de novo.
 - **Trocar de personagem** não derruba ninguém: quem você deixa continua a cavalo.
 - **Ordem:** na visão tática, "Montaria" (L, ou segurar X no controle) manda montar ou descer quem está selecionado. "Voltar para mim" desfaz.
+
+### Combate montado
+
+- **Esquiva na sela:** Alt no teclado, toque curto no B do controle ou no botão de esquiva da tela (segurar esses dois galopa). Com direção para o lado, o cavalo pula para lá; sem direção, a personagem se abaixa. Os dois ficam livres de golpes por um instante, a esquiva perfeita vale, e ela gasta fôlego dos dois. Cavaleiros inimigos e aliados também usam.
+- **Magia:** o que deixa quem cavalga lento, preso, pesado ou veloz faz o mesmo com o cavalo. Ressonâncias também ferem o cavalo. Fisgada e pânico derrubam da sela. Puxões movem o cavalo, menos do que alguém a pé.
+- **Habilidade:** conjurar, atirar, arremessar e proteger saem da sela. Investidas, saltos e giros começam com um salto do cavalo.
+- **Ataque combinado:** funciona a cavalo, com a mesma regra. Se o líder salta para atacar, os aliados só descem se ele ficar a pé por 6 segundos.
+- **Metralhadora giratória:** fica mais alta na sela, para não atravessar o pescoço do cavalo.
 
 ### Cavalaria inimiga
 
@@ -339,13 +348,13 @@ O plano de aliados está completo.
 - **Tiros antecipados:** contra quem está a cavalo, a mira travada conta com a velocidade dele. Inimigos e aliados erram um pouco a conta.
 - **Encontros:** Cavaleiros bandidos, Batedoras montadas e Cavalaria, todos no campo aberto.
 
-Vitórias em lutas simuladas, com o líder também controlado pela máquina e três aliados (10 a 22 lutas cada, então são só uma ideia):
+Vitórias em lutas simuladas, com o líder também controlado pela máquina e três aliados (10 a 12 lutas cada, então são só uma ideia):
 
 | Encontro | A pé | A cavalo |
 | --- | --- | --- |
-| Cavaleiros bandidos | 100% | 82% |
-| Batedoras montadas (armas de fogo) | 80% | 80% |
-| Cavalaria | 20% | 48% |
+| Cavaleiros bandidos | 83% | 92% |
+| Batedoras montadas (armas de fogo) | 80% | 100% |
+| Cavalaria | 42% | 67% |
 
 Parte do que falta para 100% são lutas que não terminaram, porque o líder simulado não vai atrás do último inimigo.
 
@@ -404,6 +413,7 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Levantar um aliado caído | E, ao lado dele | LB | botão da cobertura, que acende |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
+| Esquivar na sela | Alt | tocar no B | tocar no botão de esquiva |
 | Montar, desmontar, chamar o cavalo | T (ou E, ao lado dele) | Select | botão ♞ |
 | Granada: segurar mira, soltar lança | G | RB + RT | botão (arraste para mirar) |
 | Recarregar | R | X | botão |

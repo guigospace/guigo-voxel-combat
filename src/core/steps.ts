@@ -1,7 +1,7 @@
 /** The built-in attack steps. */
 import { registerStep } from './attack.js';
 import { shapeHits } from './shapes.js';
-import { RIDE_RULES } from './mount.js';
+import { bodyOf, RIDE_RULES } from './mount.js';
 import { clamp, flatDistance, forward, yawTo } from './types.js';
 
 registerStep('strike', {
@@ -59,7 +59,7 @@ registerStep('projectile', {
 });
 registerStep('zone', {
   start({ world, attacker, attack, step }) {
-    const [x, z] = forward(attacker.yaw), f = step.forward ?? 0, p = step.place === 'target' && attacker.lock ? attacker.lock.position : { x: attacker.position.x + x * f, y: attacker.position.y, z: attacker.position.z + z * f };
+    const [x, z] = forward(attacker.yaw), f = step.forward ?? 0, p = step.place === 'target' && attacker.lock ? { ...attacker.lock.position, y: bodyOf(attacker.lock).position.y } : { x: attacker.position.x + x * f, y: bodyOf(attacker).position.y, z: attacker.position.z + z * f };
     world.spawnZone(attacker, step.zone, p, attack);
   },
 });

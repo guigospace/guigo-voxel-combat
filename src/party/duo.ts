@@ -2,6 +2,7 @@
 import type { AttackDefinition, AttackStep, Motion } from '../core/attack.js';
 import type { Combatant } from '../core/combatant.js';
 import type { HitSpec } from '../core/hit.js';
+import { bodyOf, seated, vault } from '../core/mount.js';
 import { Registry } from '../core/registry.js';
 import { flatDistance, forward, yawTo } from '../core/types.js';
 import { hitOf } from '../attacks/patterns.js';
@@ -91,7 +92,7 @@ export class Union {
     this.value = Math.min(1, this.value + amount * (who === party.leader ? 1 : DUO_RULES.share)); if (this.value > 0.999) { this.value = 1; party.world.events.emit('union', { leader: party.leader }); }
   }
   /** Can take part now? */
-  able(c: Combatant): boolean { return c !== this.party.leader && c.alive && !c.mount && !c.helping && c.state !== 'broken' && c.state !== 'stun'; }
+  able(c: Combatant): boolean { return c !== this.party.leader && c.alive && !c.helping && c.state !== 'broken' && c.state !== 'stun'; }
   /** What it would be with this companion. */
   nameWith(c: Combatant): string { return `${partsOf(c).opener.name} + ${partsOf(this.party.leader).finisher.name}`; }
   describe(c: Combatant): string { return partsOf(c).opener.description; }
@@ -99,19 +100,19 @@ export class Union {
   /** With this companion, or the nearest one to the target. Says why when it cannot. */
   strike(partner?: Combatant, on: Combatant | null = null): boolean {
     const { world, leader, companions } = this.party, deny = (reason: 'union' | 'partner' | 'target' | 'ability'): boolean => { world.events.emit('denied', { combatant: leader, reason }); return false; };
-    if (this.running) return false; if (!this.full) return deny('union'); if (!leader.alive || leader.mount || leader.helping || leader.state === 'stun' || leader.state === 'broken') return deny('ability');
+    if (this.running) return false; if (!this.full) return deny('union'); if (!leader.alive || leader.helping || leader.state === 'stun' || leader.state === 'broken') return deny('ability');
     const near = (o: Combatant | null): Combatant | null => (o?.alive && o.stat('visibility') > 0 && flatDistance(o.position, leader.position) < (leader.gun ? DUO_RULES.gunRange : DUO_RULES.range) ? o : null), target = near(on) ?? near(leader.lock) ?? near(world.pickTarget(leader, leader.intent.aimYaw, leader.gun ? DUO_RULES.gunRange : DUO_RULES.range, 1)) ?? near(world.pickTarget(leader, leader.yaw, DUO_RULES.range));
     if (!target) return deny('target');
     const who = partner ? (this.able(partner) ? partner : undefined) : companions.filter((c) => this.able(c)).sort((a, b) => flatDistance(a.position, target.position) - flatDistance(b.position, target.position))[0]; if (!who) return deny('partner');
     this.value = 0; const r = this.running = { leader, partner: who, target, name: this.nameWith(who), lent: leader.lock !== target, until: world.time + DUO_RULES.longest, phase: 'open' } satisfies DuoRun;
-    if (flatDistance(who.position, target.position) > (who.gun ? DUO_RULES.gunReach : DUO_RULES.reach) || (!who.gun && !world.arena.clear(who.center, target.center))) { const [x, z] = forward(yawTo(leader.position, target.position)), p = leader.position, [px, pz] = world.arena.pushOut(p.x + z * 1.6, p.z - x * 1.6, who.radius, p.y + 0.4, p.y + who.height); Object.assign(who.position, { x: px, z: pz, y: world.arena.floor(px, pz, p.y + 1) }); }
+    if (flatDistance(who.position, target.position) > (who.gun ? DUO_RULES.gunReach : DUO_RULES.reach) || (!who.gun && !world.arena.clear(who.center, target.center))) { if (who.mount) vault(world, who); const [x, z] = forward(yawTo(leader.position, target.position)), p = bodyOf(leader).position, [px, pz] = world.arena.pushOut(p.x + z * 1.6, p.z - x * 1.6, who.radius, p.y + 0.4, p.y + who.height); Object.assign(who.position, { x: px, z: pz, y: world.arena.floor(px, pz, p.y + 1) }); }
     for (const c of [leader, who]) { if (c.effect('hidden')) world.removeEffect(c, 'hidden'); world.applyEffect(c, 'united', c, DUO_RULES.longest); }
     world.events.emit('duo', { leader, partner: who, target, name: r.name, phase: 'start' }); this.begin(who, target, partsOf(who).opener.attack);
     // whatever happens, it ends
     world.after(DUO_RULES.longest, () => { if (this.running === r) this.finish(); }); return true;
   }
   private begin(c: Combatant, target: Combatant, attack: AttackDefinition): void {
-    const { world } = this.party, bow = c.weapon?.ranged && !c.gun; world.interrupt(c); c.buffered = null; c.crouching = false; world.setLock(c, target); c.yaw = yawTo(c.position, target.position);
+    const { world } = this.party, bow = c.weapon?.ranged && !c.gun; world.interrupt(c); c.buffered = null; c.crouching = false; if (c.mount && !seated(attack)) vault(world, c); world.setLock(c, target); c.yaw = yawTo(c.position, target.position);
     world.startAttack(c, attack.motion === 'shoot' && !bow && !(attack.free && c.gun) ? { ...attack, motion: 'cast' } : attack);
   }
   private contact(c: Combatant, attack: AttackDefinition): void {

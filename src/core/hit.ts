@@ -95,6 +95,8 @@ export function parryRank(defender: number, attacker: number): 'lower' | 'same' 
 /** Applies a hit. Returns null when it does not connect (dead, dodged, invulnerable). */
 export function dealHit(world: CombatWorld, attacker: Combatant, target: Combatant, spec: HitSpec, options: HitOptions = {}): HitResult | null {
   if (!target.alive || target === attacker) return null;
+  // the dodge in the saddle takes both out of the way
+  if (target.ride && target.rider?.state === 'dodge' && target.rider.invulnerable > 0) return null;
   if (target.invulnerable > 0) {
     if (target.state === 'dodge' && !target.dodgePerfect && !options.area && !options.echo && target.stateTime <= RULES.perfectDodge) {
       target.dodgePerfect = true; target.counter = RULES.counterTime; world.addMana(target, RULES.mana.dodge);

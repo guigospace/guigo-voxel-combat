@@ -48,7 +48,7 @@ export const ENEMIES: readonly EnemyDefinition[] = [
     attacks: ['heavy_snipe', 'kick_away'], brain: 'gunner', brainOptions: { distance: [13, 19], pause: 1.3, stay: 12, flank: 0.4, suppress: 0 } },
   // ---- on horseback
   { id: 'rider', name: 'Cavaleiro bandido', description: 'Passa a galope golpeando, se afasta e volta. Apare ou derrube-o da sela.', body: BODIES.rider, height: 1.74, radius: 0.35, stats: { maxHealth: 60, maxGuard: 70, power: 8, moveSpeed: 3.1 }, weapon: 'sword1H', mount: 'raid_horse',
-    attacks: ['blade_cut', 'blade_backhand', 'charge_shoulder', 'heavy_cleave'], brain: 'melee', brainOptions: { block: 0.2 } },
+    attacks: ['blade_cut', 'blade_backhand', 'charge_shoulder', 'heavy_cleave'], brain: 'melee', brainOptions: { block: 0.2, dodge: 0.25 } },
   { id: 'lancer', name: 'Lanceiro montado', description: 'Investe com a lança em riste e derruba quem fica na frente. A pé, firma a lança contra cavalos.', body: BODIES.lancer, height: 1.74, radius: 0.38, stats: { maxHealth: 85, maxGuard: 90, power: 9, moveSpeed: 2.9, weight: 1.3 }, weapon: 'spear', mount: 'raid_warhorse',
     attacks: ['lance_charge', 'pike_thrust', 'pike_dash', 'kick_away', 'heavy_pierce', 'pike_brace'], brain: 'melee', brainOptions: { pause: 1.2, distance: [3, 4.4] } },
   { id: 'horse_archer', name: 'Arqueira montada', description: 'Circula de longe, atirando sem parar de cavalgar. Acerte o cavalo.', body: BODIES.archer, height: 1.74, radius: 0.35, stats: { maxHealth: 45, maxGuard: 50, power: 8, moveSpeed: 3.2 }, weapon: 'bow', mount: 'raid_horse',

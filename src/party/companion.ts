@@ -5,7 +5,7 @@ import { AttackPicker } from '../ai/picker.js';
 import { hiveOf } from '../ai/hive.js';
 import { goTo, steer } from '../ai/steering.js';
 import { ABILITY, type AbilityDefinition } from '../core/ability.js';
-import { RIDE_RULES } from '../core/mount.js';
+import { RIDE_RULES, seated } from '../core/mount.js';
 import type { Combatant } from '../core/combatant.js';
 import { angleDelta, flatDistance, forward, yawTo, type Vec3 } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
@@ -331,7 +331,8 @@ export class CompanionBrain extends GunnerBrain {
     if (self.cooldowns.has(ABILITY) || world.time > o.until || (o.target && !o.target.alive)) { this.order = null; return false; }
     const line = (t: Combatant): boolean => o.ability.attack.arc === true || world.arena.clear(self.center, t.center) || (self.gun !== null && world.exposed({ ...self.position, y: self.position.y + self.height * 0.78 }, t) !== null);
     if (o.target && (flatDistance(self.position, o.target.position) - o.target.radius > (o.ability.aim === 'enemy' ? o.ability.range * 0.85 : o.ability.near ?? 99) || !line(o.target))) { this.breakCover(world, self); if (this.gunning) { this.walkTo(world, self, o.target.position, 1.5); return true; } self.intent.sprint = true; steer(world, self, yawTo(self.position, o.target.position), 1); return true; }
-    if (self.mount) { o.until = Math.max(o.until, world.time + 2); this.getDown(world, self); return true; } self.press({ type: 'ability' }); return true;
+    // some need a leap off the saddle: climbs again after it
+    if (self.mount && !seated(o.ability.attack)) this.afoot = world.time + o.ability.attack.windup + o.ability.attack.active + COMPANION_RULES.afoot; self.press({ type: 'ability' }); return true;
   }
   /** @internal Lifts this one, and nobody else goes. */
   fetch(world: CombatWorld, self: Combatant, who: Combatant): void {
