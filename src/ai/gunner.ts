@@ -46,8 +46,6 @@ export class GunnerBrain extends FighterBrain {
   protected get furthest(): number { return this.style.distance[1] + 5; }
   /** Has to get out of where it is. */
   protected astray(_self: Combatant): boolean { return false; }
-  /** Someone of its own side is in the way of the shot. */
-  protected masked(_world: CombatWorld, _self: Combatant, _target: Combatant): boolean { return false; }
   /** Aims, but waits for a sign. */
   protected get waits(): boolean { return false; }
   protected moved(_world: CombatWorld, _self: Combatant, _to: Vec3, _known: Vec3): void { /* nothing to tell */ }
@@ -59,7 +57,7 @@ export class GunnerBrain extends FighterBrain {
   protected sheltered(self: Combatant): boolean { return this.stage === 'hold' && self.cover !== null && self.cover.out <= 0.05 && this.flushed <= 0; }
 
   override think(world: CombatWorld, self: Combatant, dt: number): void {
-    if (!this.covers) { super.think(world, self, dt); return; }
+    if (!this.covers || self.mount) { if (self.mount && this.spot) this.abandon(world, self); super.think(world, self, dt); return; }
     const hive = hiveOf(world); coverMapOf(world).warm(self.position);
     this.decide -= dt; this.since += dt; this.travel += dt;
     // a fight goes on while someone of the group knows where the target is
@@ -88,7 +86,7 @@ export class GunnerBrain extends FighterBrain {
   protected abandon(world: CombatWorld, self: Combatant): void { this.spot = null; this.way = []; this.stage = 'open'; hiveOf(world).claim(self, null); if (self.cover) self.press({ type: 'cover' }); }
 
   protected override fight(world: CombatWorld, self: Combatant, target: Combatant, dt: number): void {
-    if (!this.covers) { super.fight(world, self, target, dt); return; }
+    if (!this.covers || self.mount) { super.fight(world, self, target, dt); return; }
     const hive = hiveOf(world), i = self.intent, s = this.style, known = hive.contact(target)?.position ?? target.position, d = flatDistance(self.position, known), yaw = yawTo(self.position, known), gun = self.gun, near = s.distance[0];
     i.aimYaw = yaw;
     if (!self.cover && this.react(world, self, target, d)) return;
@@ -177,10 +175,10 @@ export class GunnerBrain extends FighterBrain {
     const a = yawTo(self.position, to), d = Math.min(0.7, flatDistance(self.position, to)); if (this.way.length > 1) coverMapOf(world).block({ x: self.position.x + Math.sin(a) * d, y: self.position.y, z: self.position.z + Math.cos(a) * d });
   }
   private follow(world: CombatWorld, self: Combatant, sprint: boolean): void {
-    const map = coverMapOf(world), w = this.way; while (w.length > 1 && flatDistance(w[0]!, self.position) < 0.5) w.shift();
+    const map = coverMapOf(world), w = this.way; while (w.length > 1 && flatDistance(w[0]!, self.position) < (self.mount ? 2 : 0.5)) w.shift();
     // cuts the corners of the grid
     if (w.length > 1 && map.straight(self.position, w[Math.min(3, w.length - 1)]!)) w.splice(0, Math.min(3, w.length - 1));
-    const to = w[0]; if (!to) return; self.intent.sprint = sprint;
+    const to = w[0]; if (!to) return; self.intent.sprint = sprint; if (self.mount && w.length < 2) self.mount.ride!.gap = flatDistance(self.position, to);
     // the way already goes round walls: only allies are left to avoid
     let a = yawTo(self.position, to); const ahead = { x: self.position.x + Math.sin(a) * 0.9, y: 0, z: self.position.z + Math.cos(a) * 0.9 };
     if (w.length > 1 && world.combatants.some((c) => c !== self && c.alive && c.team === self.team && flatDistance(c.position, ahead) < c.radius + 0.35)) a += 0.8;
@@ -238,7 +236,7 @@ export class GunnerBrain extends FighterBrain {
   // ---- out of the fight --------------------------------------------------------------------------------------------
   /** Goes to look with care: stops as soon as it sees the place. */
   protected override search(world: CombatWorld, self: Combatant, dt: number): void {
-    if (!this.covers) { super.search(world, self, dt); return; }
+    if (!this.covers || self.mount) { super.search(world, self, dt); return; }
     const at = this.senses.lastKnown;
     if (at && self.stat('sight') > 0 && this.searching > dt) {
       const d = flatDistance(self.position, at), sees = world.arena.clear({ ...self.position, y: self.position.y + self.height * 0.85 }, { ...at, y: at.y + 0.8 });

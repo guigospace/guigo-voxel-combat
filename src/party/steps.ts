@@ -5,7 +5,8 @@ import { hitOf } from '../attacks/patterns.js';
 import type { HitSpec } from '../core/hit.js';
 import { flatDistance, forward, yawTo } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
-import { drag } from '../magic/tools.js';
+import { bulk, drag } from '../magic/tools.js';
+import { bodyOf } from '../core/mount.js';
 import { addBandages } from '../core/aid.js';
 import { addAmmo } from '../core/firearm.js';
 import { addGrenades, addSmokes, hurl } from '../core/grenade.js';
@@ -45,7 +46,7 @@ registerStep('mend', {
     who = who.filter((c) => c.alive).sort((a, b) => need(a) - need(b)); if (step.weakest) who = who.slice(0, 1);
     for (const c of who) {
       if (step.cleanse) for (const e of [...c.effects]) if (e.definition.kind === 'debuff') world.removeEffect(c, e);
-      if (step.health) world.heal(c, c.stat('maxHealth') * step.health, attacker);
+      if (step.health) { world.heal(c, c.stat('maxHealth') * step.health, attacker); if (c.mount) world.heal(c.mount, c.mount.stat('maxHealth') * step.health); }
       if (step.guard && c.state !== 'broken') c.guard = Math.min(c.stat('maxGuard'), c.guard + c.stat('maxGuard') * step.guard);
       if (step.stamina) c.stamina = Math.min(c.stat('maxStamina'), c.stamina + c.stat('maxStamina') * step.stamina);
       if (step.mana) world.addMana(c, c.stat('maxMana') * step.mana);
@@ -56,7 +57,7 @@ registerStep('taunt', { start({ world, attacker, step }) { for (const o of world
 registerStep('gather', {
   start({ world, attacker, step }) {
     const [x, z] = forward(attacker.yaw), p = attacker.position, at = step.place === 'self' ? { ...p } : attacker.lock ? { ...attacker.lock.position } : { x: p.x + x * 6, y: p.y, z: p.z + z * 6 };
-    for (const o of world.enemiesOf(attacker)) { const d = flatDistance(o.position, at); if (d <= step.radius) drag(world, o, at, d / Math.max(1, o.stat('weight') * 0.7), step.seconds, o.radius + 0.3); }
+    for (const o of world.enemiesOf(attacker)) { const d = flatDistance(o.position, at); if (d <= step.radius) drag(world, o, at, d / Math.max(1, bulk(o) * 0.7), step.seconds, o.radius + 0.3); }
   },
 });
 registerStep('chain', {
@@ -78,7 +79,7 @@ registerStep('execute', {
 registerStep('toss', {
   start({ world, attacker, step }) {
     const t = attacker.lock, p = attacker.position, a = t ? yawTo(p, t.position) : attacker.yaw, d = step.ahead ?? (t ? flatDistance(p, t.position) : 9), r = (step.scatter ?? 0) * Math.sqrt(world.random()), b = world.random() * Math.PI * 2;
-    hurl(world, attacker, step.grenade, { x: p.x + Math.sin(a) * d + Math.sin(b) * r, y: p.y, z: p.z + Math.cos(a) * d + Math.cos(b) * r });
+    hurl(world, attacker, step.grenade, { x: p.x + Math.sin(a) * d + Math.sin(b) * r, y: bodyOf(attacker).position.y, z: p.z + Math.cos(a) * d + Math.cos(b) * r });
   },
 });
 registerStep('press', { start({ world, attacker, step }) { const at = step.place === 'self' ? attacker.position : attacker.lock?.position; if (at) for (const o of world.enemiesOf(attacker)) if (flatDistance(o.position, at) <= step.radius) { pressOn(world, o, step.amount, attacker); world.applyEffect(o, 'pinned', attacker); } } });

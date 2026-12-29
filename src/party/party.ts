@@ -4,6 +4,7 @@ import { enemies } from '../core/enemy.js';
 import type { Combatant, CombatantOptions } from '../core/combatant.js';
 import { grenades } from '../core/grenade.js';
 import { idleIntent, angleDelta, flatDistance, forward, yawTo, type Vec3 } from '../core/types.js';
+import { mounts, spawnMount } from '../core/mount.js';
 import { weapons } from '../core/weapon.js';
 import type { CombatWorld } from '../core/world.js';
 import { abilitiesOf } from './abilities.js';
@@ -18,11 +19,11 @@ import { hideaway, SQUAD_RULES, threatsAt, type Callout } from './gunfight.js';
 import { imagineAll } from './forecast.js';
 import { tactics, type ActiveTactic } from './tactics.js';
 
-export const PARTY_RULES = { /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Extra damage of everyone from behind while flanking. */ flank: 0.3, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
+export const PARTY_RULES = { /** The leader leapt off the saddle to strike: the others get down too after this many seconds, if it did not climb again. */ leapt: 6, /** At most, besides the leader. */ companions: 3, /** Extra damage of assassins from behind, and the half angle that counts as behind, radians. */ backstab: 0.6, backAngle: 1.05, /** Extra damage of everyone from behind while flanking. */ flank: 0.3, /** Whoever nobody plays has this part of its strength. */ handicap: 0.65, /** Seconds after the leader falls until the player passes to someone else. */ passDelay: 1.3, /** What a boss gains for each companion: 0.5 is 50% more. */ boss: { health: 0.5, guard: 0.5, power: 0 } };
 /** Seconds: to get in place before it can spring, that it waits at most, and that each one stays unseen after springing. */
 export const AMBUSH = { arm: 1.5, longest: 25, surprise: 4 };
 export interface AssignOptions { /** Everyone by default. */ who?: readonly Combatant[]; at?: Vec3 | null; target?: Combatant | null; /** After what they already have to do. */ queue?: boolean; /** Waits for `party.go()`. */ signal?: boolean }
-export interface CompanionOptions { ability?: string; posture?: string; /** "If… then…", up to three. */ rules?: readonly Rule[]; options?: Partial<CombatantOptions> }
+export interface CompanionOptions { ability?: string; posture?: string; /** "If… then…", up to three. */ rules?: readonly Rule[]; /** Its own mount, that it rides when the leader does. */ mount?: string; options?: Partial<CombatantOptions> }
 
 /**
  * Who fights beside a leader.
@@ -43,7 +44,7 @@ export class Party {
   private readonly brains = new Map<Combatant, CompanionBrain>();
   constructor(readonly world: CombatWorld, public leader: Combatant) {
     this.union = new Union(this); this.members.push(leader); this.brains.set(leader, new CompanionBrain(this, roles.get(leader.role || 'duelist')));
-    this.undo = [world.events.on('spawn', ({ combatant }) => this.toughen(combatant)), world.events.on('death', ({ combatant }) => { if (this.tactic?.target === combatant) this.end(); if (combatant === this.leader) world.after(PARTY_RULES.passDelay, () => { if (combatant !== this.leader || combatant.alive) return; const to = this.next(); if (to) this.control(to); }); }), world.events.on('hit', (h) => {
+    this.riding = leader.mount !== null; this.undo = [world.events.on('spawn', ({ combatant }) => this.toughen(combatant)), world.events.on('death', ({ combatant }) => { if (this.tactic?.target === combatant) this.end(); if (combatant === this.leader) world.after(PARTY_RULES.passDelay, () => { if (combatant !== this.leader || combatant.alive) return; const to = this.next(); if (to) this.control(to); }); }), world.events.on('hit', (h) => {
       // from behind, those who live of surprises hurt more
       const how = this.companions.includes(h.attacker) ? this.brainOf(h.attacker).tactic : this.tactic;
       if (how?.definition.suppress && h.attacker !== this.leader && this.companions.includes(h.attacker) && (h.spec.kind === 'ranged' || h.spec.kind === 'magic') && !h.killed && h.target.team !== this.leader.team) world.applyEffect(h.target, 'pinned', h.attacker);
@@ -51,6 +52,8 @@ export class Party {
       if (!more || h.spec.damage <= 0 || h.damage <= 0 || h.killed || !this.all.includes(h.attacker) || (!how?.definition.sync && Math.abs(angleDelta(h.target.yaw, yawTo(h.attacker.position, h.target.position))) > PARTY_RULES.backAngle)) return;
       world.damage(h.target, h.damage * more, h.attacker);
     }), world.events.on('shot', (e) => { if (e.combatant === this.leader) this.sign(); }), world.events.on('attackContact', (e) => { if (e.attacker === this.leader) this.sign(); }),
+    // thrown, they wait for it to climb again; without a mount, they go on foot with it
+    world.events.on('mount', (e) => { if (e.combatant !== this.leader) return; if (e.phase === 'up') this.riding = true; else if (e.phase === 'leap') world.after(PARTY_RULES.leapt, () => { if (e.combatant === this.leader && !e.combatant.mount) this.riding = false; }); else if (e.phase === 'down' || (e.phase === 'thrown' && !e.mount.alive)) this.riding = false; }),
     // what they say
     world.events.on('reload', (e) => { if (e.phase === 'start' && this.fighting(e.combatant)) this.shout(e.combatant, 'reload'); }), world.events.on('pinned', (e) => { if (e.on && this.fighting(e.combatant)) this.shout(e.combatant, 'pinned'); }),
     world.events.on('death', (e) => { if (e.by && e.combatant.team !== this.leader.team && this.companions.includes(e.by)) this.shout(e.by, 'down'); }),
@@ -74,7 +77,7 @@ export class Party {
   /** Nobody is left standing. */
   get defeated(): boolean { return !this.all.some((c) => c.alive); }
 
-  add(role: string, { ability, posture, rules, options }: CompanionOptions = {}): Combatant {
+  add(role: string, { ability, posture, rules, mount, options }: CompanionOptions = {}): Combatant {
     if (this.companions.length >= PARTY_RULES.companions) throw new Error(`party: at most ${PARTY_RULES.companions} companions`);
     const { world, leader } = this, d = roles.get(role), brain = new CompanionBrain(this, d), n = this.companions.length, [x, z] = forward(leader.yaw), [side, back] = PLACES[n]!, p = leader.position;
     const same = this.companions.filter((c) => c.role === role).length, [px, pz] = world.arena.pushOut(p.x - z * side + x * back, p.z + x * side + z * back, d.radius, p.y + 0.4, p.y + d.height);
@@ -82,7 +85,21 @@ export class Party {
     const c = world.spawn({ team: leader.team, name: same ? `${d.companion} ${same + 1}` : d.companion, role, party: true, ability: abilities.get(ability ?? abilitiesOf(role)[0]!.id), position: { x: px, y: p.y, z: pz }, yaw: leader.yaw, height: d.height, radius: d.radius,
       stats: d.stats, weapon: weapons.get(d.weapon), ...(d.kit ? { loadout: [{ weapon: weapons.get(d.weapon) }, ...(d.kit.sidearm ? [{ weapon: weapons.get(d.kit.sidearm) }] : [])], grenades: d.kit.grenades, smokes: d.kit.smokes } : {}),
       blocks: leader.blocks, bandages: leader.blocks || d.kit ? d.kit?.bandages ?? 2 : 0, aid: d.aid ?? 1, offhand: d.offhand ? weapons.get(d.offhand) : null, spells: d.spells ?? [], brain, ...options });
-    leader.party = true; this.brains.set(c, brain); this.companions.push(c); this.members.push(c); for (const o of world.combatants) this.toughen(o); return c;
+    leader.party = true; this.brains.set(c, brain); this.companions.push(c); this.members.push(c); for (const o of world.combatants) this.toughen(o); if (mount) this.giveMount(c, mount); return c;
+  }
+  /** A mount of its own, that waits behind it. */
+  giveMount(c: Combatant, id: string): Combatant {
+    const { world } = this, p = c.position, [x, z] = forward(c.yaw), d = mounts.get(id), taken = world.combatants.filter((o) => o.ride), side = this.members.indexOf(c) - 1; let at = { x: p.x - x * 2.6, z: p.z - z * 2.6 };
+    for (const [across, back] of [[0, 2.6], [1.5 * side, 3.2], [-2, 2.8], [2, 2.8], [0, 5], [-3, 5], [3, 5]] as const) {
+      const wx = p.x - x * back - z * across, wz = p.z - z * back + x * across, [ox, oz] = world.arena.pushOut(wx, wz, d.radius, p.y + 0.4, p.y + d.height); if (Math.hypot(ox - wx, oz - wz) > 0.4 || Math.abs(world.arena.floor(ox, oz, p.y + 1) - p.y) > 1 || taken.some((o) => flatDistance(o.position, { x: ox, y: 0, z: oz }) < o.radius + d.radius + 0.4)) continue; at = { x: ox, z: oz }; break;
+    }
+    return spawnMount(world, id, { ...at, y: p.y }, { owner: c });
+  }
+  /** The group goes on horseback: the ones who have a mount climb on and get down with the leader. */
+  riding = false;
+  /** These ride, or go on foot, whatever the leader does; null leaves it to the leader again. False when none of them has a mount. */
+  ride(who: readonly Combatant[] = this.companions, on: boolean | null = true): boolean {
+    const able = who.filter((c) => c.alive && this.companions.includes(c) && (c.mount || c.steed?.alive)); for (const c of able) { this.brainOf(c).orders.saddle = on; this.world.events.emit('order', { combatant: c, order: on === false ? 'dismount' : 'mount', phase: 'given', target: null, place: null }); } return able.length > 0;
   }
   private readonly bosses = new WeakMap<Combatant, number>();
   /** A boss measures up to the group it has in front of it. */

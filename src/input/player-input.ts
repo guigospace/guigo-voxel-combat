@@ -144,8 +144,9 @@ export class PlayerInput {
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
-    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
+    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; a.riding = c.mount !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
     // only firearms fight lying down
+    const wings = m?.ride?.definition.fly !== undefined; a.flying = wings; i.rise = wings ? Number(a.has('jump')) - Number(a.has('crouch') || a.has('prone')) : 0;
     if (c.mount) a.stand();
     if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();
     i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show((a.gun || c.party) && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true, c.party, c.smokes > 0, c.blocks > 0);
@@ -181,7 +182,8 @@ export class PlayerInput {
     for (let i = 0; i < pad.buttons.length; i++) {
       const down = pad.buttons[i]!.pressed, active = this.pad.get(i); if (this.swallowed.has(i)) { if (down) continue; this.swallowed.delete(i); }
       if (down && active === undefined) {
-        const action = (shifted ? find(m.actions, i) : undefined) ?? (this.actions.gun ? find(gamepadGun, i) : undefined) ?? find(gamepad, i);
+        // LB goes down in the air: the stick that crouches is busy steering
+        const action = this.actions.flying && !shifted && i === 4 ? 'crouch' : (shifted ? find(m.actions, i) : undefined) ?? (this.actions.gun ? find(gamepadGun, i) : undefined) ?? find(gamepad, i);
         if (i !== m.button) { if (!action) continue; this.setDevice('gamepad'); this.pad.set(i, action); this.actions.down(action, `pad${i}`, true); }
       } else if (!down && active !== undefined) { this.pad.delete(i); this.actions.up(active, `pad${i}`); }
     }

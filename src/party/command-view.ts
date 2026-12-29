@@ -15,7 +15,7 @@ import { tacticsFor, type TacticDefinition } from './tactics.js';
 export const VIEW_RULES = {
   /** Forecast, seconds: looks again, and the least between two places of the cursor. */
   refresh: 0.4, pace: 0.05, speed: 0.05, ease: 9, reach: 45, /** How near the cursor has to be to someone to mean them. */ snap: 1.5, /** Seconds a foe is remembered after nobody sees it. */ remember: 4, sight: 60, zoom: [9, 34] as const, height: 21, tilt: 1.05 };
-export type ViewRefusal = OrderRefusal | 'union' | 'tactic';
+export type ViewRefusal = OrderRefusal | 'union' | 'tactic' | 'mount';
 export interface ViewCommand {
   id: string; name: string; icon: string; description: string;
   /** `KeyboardEvent.code` that does it at once, where the cursor is. */
@@ -40,6 +40,7 @@ export const VIEW_COMMANDS: readonly ViewCommand[] = [
   { id: 'union', name: 'Ataque combinado', icon: '⚭', description: 'Com quem está selecionado, neste inimigo', key: 'KeyJ', needs: 'foe', wheel: 'act', bar: true, run: (v) => v.strike() },
   fire('free'), fire('return'), fire('hold'),
   order('cover', 'KeyE', 'be'), order('swap', 'KeyX', 'be'),
+  { id: 'ride', name: 'Montaria', icon: '♞', description: 'Montam, ou descem da montaria', key: 'KeyL', needs: 'none', wheel: 'be', bar: true, state: (v) => (v.mounted ? 'Descer' : 'Montar'), run: (v) => (v.party.ride(v.chosen, !v.mounted) ? null : 'mount') },
   { id: 'posture', name: 'Postura', icon: '♟', description: 'Muda para a próxima postura', key: 'KeyB', needs: 'none', wheel: 'be', bar: true, state: (v) => v.posture, run: (v) => { v.nextPosture(); return null; } },
   { id: 'play', name: 'Jogar com', icon: '⇆', description: 'Passa a controlar essa pessoa', key: 'KeyH', needs: 'none', wheel: 'be', bar: true, run: (v) => { const c = v.selected[0] ?? v.friend; return c && v.party.control(c) ? null : 'nobody'; } },
 ];
@@ -72,6 +73,8 @@ export class CommandView {
 
   /** Whom the orders are for. */
   get chosen(): Combatant[] { const all = this.party.companions.filter((c) => c.alive), own = this.selected.filter((c) => all.includes(c)); return own.length ? own : all; }
+  /** Everyone selected who has a mount is on it, or going to it. */
+  get mounted(): boolean { const own = this.chosen.filter((c) => c.mount || c.steed?.alive); return own.length > 0 && own.every((c) => this.party.brainOf(c).orders.saddle ?? c.mount !== null); }
   get fire(): Fire { const c = this.chosen[0]; return c ? this.party.brainOf(c).orders.fire : 'free'; }
   get posture(): string { const all = new Set(this.chosen.map((c) => this.party.brainOf(c).posture.name)); return all.size === 1 ? [...all][0]! : '—'; }
   get foe(): Combatant | null { const w = this.cursor.who; return w?.alive && w.team !== this.party.leader.team ? w : null; }

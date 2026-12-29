@@ -15,7 +15,7 @@ export const COMMAND_TEXT = {
   does: { go: '', shoot: 'atira', pin: 'atira sem parar', advance: 'avança', attack: 'ataca', flank: 'pelo flanco', watch: 'vigia', hide: 'se esconde', near: 'fica perto', throw: 'joga a granada', smoke: 'joga a fumaça', help: 'ajuda', ability: 'habilidade', stay: 'fica' } satisfies Record<Doing, string>, again: 'toque de novo para confirmar', ends: 'Encerrar',
   chain: 'Em sequência', sign: 'Ao meu sinal', go: 'Agora!', recall: 'Voltar para mim', close: 'Fechar',
   smart: { move: 'Mover para cá', attack: 'Atacar', lift: 'Levantar', guard: 'Proteger' },
-  refusals: { nobody: 'Ninguém disponível', target: 'Aponte para um inimigo', place: 'Escolha um lugar', cooldown: 'Ainda não está pronto', grenade: 'Sem granadas', smoke: 'Sem fumaça', bandage: 'Sem curativos', healthy: 'Não precisa de curativo', weapon: 'Não com essa arma', cover: 'Nenhum abrigo por perto', ability: 'Sem habilidade', union: 'A barra de união ainda não encheu', tactic: 'Não dá para fazer isso agora' } satisfies Record<ViewRefusal, string>,
+  refusals: { nobody: 'Ninguém disponível', target: 'Aponte para um inimigo', place: 'Escolha um lugar', cooldown: 'Ainda não está pronto', grenade: 'Sem granadas', smoke: 'Sem fumaça', bandage: 'Sem curativos', healthy: 'Não precisa de curativo', weapon: 'Não com essa arma', cover: 'Nenhum abrigo por perto', ability: 'Sem habilidade', union: 'A barra de união ainda não encheu', tactic: 'Não dá para fazer isso agora', mount: 'Sem montaria' } satisfies Record<ViewRefusal, string>,
   hints: {
     keyboard: [['Clique', 'escolher aliado'], ['Botão direito', 'mover ou atacar'], ['Arrastar', 'escolher vários'], ['Roda', 'aproximar'], ['Botão do meio', 'girar']],
     gamepad: [['← ↓ →', 'escolher aliado'], ['↑', 'todos'], ['RB / LB', 'próximo alvo'], ['A', ''], ['Segurar Y', 'ações'], ['Segurar X', 'comportamento'], ['Segurar Select', 'grupo'], ['LT', 'em sequência'], ['RT', 'ao meu sinal'], ['Segurar B', 'voltar para mim']],
@@ -23,7 +23,8 @@ export const COMMAND_TEXT = {
   } as Record<Device, readonly (readonly [string, string])[]>,
 };
 /** What a companion is doing for the player, in a few words. */
-export function doingOf(party: Party, c: Combatant): string {
+export function doingOf(party: Party, c: Combatant): string { return `${c.mount ? '♞ ' : ''}${taskOf(party, c)}`; }
+function taskOf(party: Party, c: Combatant): string {
   if (c.fallen) return COMMAND_TEXT.fallen; const book = party.brainOf(c).orders, o = book.queue[0]; if (!o) return book.post ? COMMAND_TEXT.waiting : party.tactic?.definition.name ?? COMMAND_TEXT.alone;
   const more = book.queue.length - 1; return `${o.definition.name}${o.target && o.target !== c ? `: ${o.target === party.leader ? COMMAND_TEXT.you : o.target.name}` : ''}${o.signal ? ` (${COMMAND_TEXT.signed})` : ''}${more ? ` +${more}` : ''}`;
 }
@@ -41,8 +42,8 @@ position:absolute;inset:0;z-index:15;overflow:hidden;pointer-events:none;color:v
 .gvc-who .bar{height:.45em;background:rgba(0,0,0,.5)}.gvc-who .bar i{display:block;height:100%;transform-origin:0 50%;transform:scaleX(var(--v,1));background:#3fb8ff}
 .gvc-who .doing{font-size:.82em;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gvc-low{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + .8em);display:grid;justify-items:center;gap:.45em;padding:0 calc(env(safe-area-inset-right,0px) + 1em) 0 calc(env(safe-area-inset-left,0px) + 1em)}
-.gvc-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.35em;max-width:100%}
-.gvc-row button{position:relative;min-width:6.4em;height:3.9em;padding:.3em .6em;background:rgba(18,21,28,.84);clip-path:var(--cut);display:grid;justify-items:center;align-content:center;gap:.05em}
+.gvc-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.3em;max-width:100%}
+.gvc-row button{position:relative;min-width:5.6em;height:3.9em;padding:.3em .5em;background:rgba(18,21,28,.84);clip-path:var(--cut);display:grid;justify-items:center;align-content:center;gap:.05em}
 .gvc-row button .icon{font-size:1.25em;line-height:1;color:#7fd2ff}.gvc-row button .name{font-size:.8em;white-space:nowrap}.gvc-row button u{position:absolute;left:.4em;top:.2em;font-size:.74em;text-decoration:none;color:#ffd24a}
 .gvc-row.group button,.gvc-row.ways button{min-width:0;height:2.2em;grid-auto-flow:column;gap:.45em;padding:.2em .8em}.gvc-row.group button .icon,.gvc-row.ways button .icon{font-size:1em}.gvc-row.ways button u{position:static}.gvc-row.group span.label{align-self:center;font-size:.85em;text-shadow:0 1px 2px #000,0 0 3px #000}
 .gvc-row button.hot,.gvc-row button.hot :is(.icon,u){background:#ffd24a;color:#1b1a16}.gvc-row button.hot :is(.icon,u){background:none}.gvc-row button.poor{opacity:.5}.gvc-row button.over{box-shadow:inset 0 0 0 .18em #f4efe2}

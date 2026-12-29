@@ -1,12 +1,13 @@
-import type { AttackDefinition } from '../core/attack.js';
+import { attacks, type AttackDefinition } from '../core/attack.js';
 import type { Brain, Combatant } from '../core/combatant.js';
-import { angleDelta, flatDistance, yawTo, type Vec3 } from '../core/types.js';
+import { bodyOf, heightOf, jumpMount, RIDE_RULES, wayRound } from '../core/mount.js';
+import { angleDelta, clamp, flatDistance, forward, yawTo, type Vec3 } from '../core/types.js';
 import { spells } from '../core/spell.js';
 import type { CombatWorld } from '../core/world.js';
 import { hiveOf } from './hive.js';
 import { Senses } from './perception.js';
 import { AttackPicker, isSupport, rangeOf, tokenOf } from './picker.js';
-import { BRAIN_RULES as R } from './rules.js';
+import { BRAIN_RULES as R, CHARGE_RULES as C, SADDLE_RULES as S } from './rules.js';
 import { goTo, steer } from './steering.js';
 
 /** Personality. Behaviours are presets of these; `brainOptions` of an enemy changes any of them. */
@@ -63,20 +64,24 @@ export class FighterBrain implements Brain {
 
   constructor(attackIds: readonly string[], readonly style: BrainStyle) { this.picker = new AttackPicker(attackIds); this.ambushing = style.ambush > 0; }
 
-  think(world: CombatWorld, self: Combatant, dt: number): void {
+  think(world: CombatWorld, self: Combatant, dt: number): void { this.coursing = false; if (self.mount) self.mount.ride!.gap = Infinity; this.reason(world, self, dt); if (self.mount) this.drive(world, self, dt); }
+  private reason(world: CombatWorld, self: Combatant, dt: number): void {
     this.home ??= { ...self.position }; if (world.time <= dt * 2) this.homeYaw = self.yaw;
-    const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.crouch = i.trigger = i.throw = i.smoke = false; i.throwAt = null; i.aimYaw = self.yaw;
+    const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.crouch = i.trigger = i.throw = i.smoke = false; i.throwAt = null; i.rise = 0; i.aimYaw = self.yaw;
     if (self.freeze > 0) return;
+    // thrown far from its post: its place is here now
+    if (self.mount) this.rode = true; else if (this.rode) { this.rode = false; this.home = { ...self.position }; }
     this.senses.update(world, self, dt);
     this.wait -= dt; this.retreat -= dt;
     if ((this.sideTime -= dt) <= 0) { this.sideTime = 1.5 + world.random() * 2; this.side = world.random() < 0.5 ? -1 : 1; }
     this.checkPhase(self);
     this.target = this.chooseTarget(world, self);
     if (self.lock !== this.target) world.setLock(self, this.target);
-    if (self.state === 'attack' || self.state === 'cast') { this.wasAttacking = true; if (this.target && this.plan) hiveOf(world).acquire(self, this.target, tokenOf(this.plan.attack)); return; }
+    if (self.state === 'attack' || self.state === 'cast') { this.wasAttacking = this.coursing = true; if (this.target && this.plan) hiveOf(world).acquire(self, this.target, tokenOf(this.plan.attack)); return; }
     if (this.wasAttacking) this.afterAttack(world, self);
     if (self.state !== 'free') { this.reaction = null; return; }
     if (self.gun && self.gun.ammo <= 0 && self.gun.reload < 0) self.press({ type: 'reload' });
+    if (this.outOfTheWay(world, self)) { this.dropPlan(world, self); this.reaction = null; return; }
     if (this.duty(world, self, dt)) { this.dropPlan(world, self); this.reaction = null; return; }
     if (this.target) { this.mode = 'fight'; this.searching = R.searchTime; this.fight(world, self, this.target, dt); return; }
     this.dropPlan(world, self); this.reaction = null;
@@ -86,14 +91,43 @@ export class FighterBrain implements Brain {
   }
 
   /** Something more important than fighting, for brains that have it. True when it is taking care of it. */
-  protected duty(_world: CombatWorld, _self: Combatant, _dt: number): boolean { return false; }
+  protected duty(world: CombatWorld, self: Combatant, dt: number): boolean { return this.remount(world, self, dt); }
+  private onFoot = 0; private rode = false;
+  /** Was thrown: back to its own mount, if it is near and there is time. */
+  private remount(world: CombatWorld, self: Combatant, dt: number): boolean {
+    const s = self.steed; if (self.mount) { this.onFoot = 0; return false; } if (!s?.alive || s.rider || (this.onFoot += dt) < C.rest) return false;
+    const d = flatDistance(self.position, s.position); if (d > C.remount || world.enemiesOf(self).some((o) => flatDistance(o.position, self.position) < C.alone || flatDistance(o.position, s.position) < C.alone * 0.6)) return false;
+    // cannot get to it
+    if (this.onFoot > C.rest + 8) { this.onFoot = -5; return false; }
+    if (d < RIDE_RULES.reach * 0.9) { if (!self.buffered) self.press({ type: 'mount' }); } else { self.intent.sprint = true; goTo(world, self, s.position, 1, RIDE_RULES.reach * 0.8); } return true;
+  }
+  private incoming: { mount: Combatant; how: 'brace' | 'aside' | 'roll' | 'none'; until: number } | null = null;
+  /** Somebody comes at a gallop: rolls, runs aside or stands firm. Only who saw it, once for each time it comes. */
+  private outOfTheWay(world: CombatWorld, self: Combatant): boolean {
+    if (self.mount || self.cover || self.flying || self.helping || self.dragging || self.stat('sight') <= 0) return false;
+    for (const m of world.combatants) {
+      const r = m.ride; if (!r || !m.rider || m.team === self.team || r.speed < r.definition.trample.speed) continue;
+      const [fx, fz] = forward(m.yaw), x = self.position.x - m.position.x, z = self.position.z - m.position.z, ahead = x * fx + z * fz, side = x * fz - z * fx, time = (ahead - m.radius - self.radius) / r.speed;
+      if (ahead < 0 || time > C.see || Math.abs(side) > m.radius * 0.8 + self.radius + 0.7 || Math.abs(m.position.y - self.position.y) > 1.2 || !self.notices(m.rider)) continue;
+      const brace = this.picker.ids.map((id) => attacks.get(id)).find((a) => a.tags?.includes('brace')), reach = brace ? rangeOf(self, m.rider, brace).max : 0;
+      if (this.incoming?.mount !== m || this.incoming.until < world.time) {
+        const roll = world.random(), firm = brace !== undefined && (ahead - reach) / r.speed > brace.windup * 0.6 && world.random() < C.brace;
+        this.incoming = { mount: m, until: world.time + 2.5, how: firm ? 'brace' : self.stat('weight') >= RIDE_RULES.heavy || roll > C.evade + this.style.dodge ? 'none' : world.random() < C.aside || self.exhausted ? 'aside' : 'roll' };
+      }
+      const { how } = this.incoming; if (how === 'none') return false;
+      if (how === 'brace') { this.target = m.rider; if (self.lock !== m.rider) world.setLock(self, m.rider); self.intent.aimYaw = yawTo(self.position, m.position); if ((ahead - reach) / r.speed <= brace!.windup / self.stat('attackSpeed')) { this.incoming.how = 'none'; self.press({ type: 'attack', attack: brace!.id }); } return true; }
+      const yaw = m.yaw + (side >= 0 ? 1 : -1) * (Math.PI / 2); self.intent.x = Math.sin(yaw); self.intent.z = Math.cos(yaw); self.intent.sprint = true;
+      if (how === 'roll') { if (time > C.roll) { self.intent.x = self.intent.z = 0; self.intent.sprint = false; } else { this.incoming.how = 'none'; self.press({ type: 'dodge' }); } } return true;
+    }
+    return false;
+  }
   /** In a group: is this a good place to strike from? By default, one where the target can see it. 0 when it is; otherwise where to go around to: 1 to its front, -1 to its back. */
   protected badPlace(world: CombatWorld, self: Combatant, target: Combatant, yaw: number): number { return !R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hiveOf(world).crowd(self, target) > 1 ? 1 : 0; }
 
   // ---- decisions ---------------------------------------------------------------------------------------------------
   protected chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
     if (self.taunt?.alive && self.taunt.team !== self.team && self.stat('sight') > 0) return self.taunt;
-    if (this.home && flatDistance(self.position, this.home) > R.leash) { for (const id of self.awareness.keys()) self.awareness.set(id, 0); this.mode = 'return'; return null; }
+    if (this.home && flatDistance(self.position, this.home) > (self.mount ? S.leash : R.leash)) { for (const id of self.awareness.keys()) self.awareness.set(id, 0); this.mode = 'return'; return null; }
     let best: Combatant | null = null, score = Infinity, most = 10; for (const v of self.threat.values()) most = Math.max(most, v);
     for (const o of world.enemiesOf(self)) {
       if (!self.notices(o) || o.stat('visibility') <= 0 || self.stat('sight') <= 0) continue;
@@ -116,8 +150,77 @@ export class FighterBrain implements Brain {
     this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world, self); this.retreat = this.style.hitAndRun;
   }
 
+  // ---- on horseback ----
+  /** The fight leads the mount; otherwise it goes where the intent says. */
+  protected coursing = false; private passing = 0; private passYaw = 0; private balk = 0; private round: 1 | -1 = 1;
+  /** Someone of its own side is in the way of the shot. */
+  protected masked(_world: CombatWorld, _self: Combatant, _target: Combatant): boolean { return false; }
+  /** Never stands still: with a blade it rides past and turns back, and from afar it circles. */
+  private rideFight(world: CombatWorld, self: Combatant, target: Combatant): void {
+    this.coursing = true; const m = self.mount!, hive = hiveOf(world), d = flatDistance(self.position, target.position); self.intent.aimYaw = yawTo(self.position, target.position);
+    if (!self.weapon?.ranged && this.react(world, self, target, d)) return;
+    if (self.offBalance > 0) { this.dropPlan(world, self); this.wait = Math.max(this.wait, self.offBalance + 0.15); return; }
+    if (!this.plan && this.wait <= 0 && world.time >= this.passing) { this.makePlan(world, self, target); if (this.plan) (this.plan as Plan).giveUp += 3; } if (!this.plan) return;
+    const { attack } = this.plan, range = rangeOf(self, target, attack), kind = tokenOf(attack);
+    if (world.time > this.plan.giveUp || !hive.acquire(self, target, kind)) { this.dropPlan(world, self); this.wait = 0.3; return; }
+    if (kind === 'ranged') { if (d < range.min) { this.dropPlan(world, self); this.wait = 0.2; return; } if (!isSupport(attack) && (d > range.max || !world.arena.clear(self.center, target.center) || this.masked(world, self, target))) return; }
+    else {
+      // begins before getting there, for the blow to land while passing
+      const t = attack.windup / self.stat('attackSpeed'), x = target.position.x + target.velocity.x * t - m.position.x - m.velocity.x * t, z = target.position.z + target.velocity.z * t - m.position.z - m.velocity.z * t;
+      if (Math.hypot(x, z) > range.max || Math.abs(angleDelta(m.yaw, Math.atan2(x, z))) > 1.9) return;
+    }
+    // in a group, not from where the target cannot see it coming
+    if (!self.party && kind === 'melee' && this.badPlace(world, self, target, yawTo(self.position, target.position)) !== 0) return;
+    if (!hive.turn(target, self)) return; this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id });
+  }
+  private course(world: CombatWorld, self: Combatant, target: Combatant): void {
+    const m = self.mount!, r = m.ride!, i = self.intent, p = m.position, t = target.position, d = flatDistance(p, t), to = yawTo(p, t), fresh = !m.exhausted && m.stamina > S.breath;
+    const go = (yaw: number, sprint: boolean): void => { i.x = Math.sin(yaw); i.z = Math.cos(yaw); i.sprint = sprint; };
+    if (world.time < this.passing) { if (d < S.away) { go(this.passYaw, fresh); return; } this.passing = 0; }
+    if (this.plan && tokenOf(this.plan.attack) === 'melee') {
+      if (d > 4) this.round = angleDelta(to, m.yaw) >= 0 ? 1 : -1; const off = target.radius + m.radius * 0.8 + 0.3, near = d < off + 1;
+      go(yawTo(p, { x: t.x + Math.cos(to) * off * this.round, y: t.y, z: t.z - Math.sin(to) * off * this.round }), fresh && d > 4); if (near) { this.passing = world.time + S.pass; this.passYaw = m.yaw; } return;
+    }
+    const [a, b] = this.style.distance, alone = this.lone(world, self), far = self.weapon?.ranged ? (alone ? S.last : clamp((a + b) / 2, ...S.afar)) : S.circle; if (d > far + 8) { go(to, fresh); return; }
+    go(to + Math.PI + this.round * (Math.PI / 2 + clamp((d - far) / 5, -1, 1) * 1.15), false); if (r.speed > 0.5 && d < 3) i.sprint = fresh;
+  }
+  /** Seconds of the world until which it wants to be on the ground. */
+  protected landing = 0; private winded = false;
+  /** How high it flies when it is not fighting. */
+  protected cruise(_world: CombatWorld, _self: Combatant): number { return 0; }
+  /** The last of its side standing. */
+  private lone(world: CombatWorld, self: Combatant): boolean { return !self.party && !world.combatants.some((c) => c !== self && c.alive && !c.ride && c.team === self.team); }
+  /** On a mount that flies: how high to be. Swoops to strike, shoots from above, and lands to rest. */
+  private pilot(world: CombatWorld, self: Combatant): void {
+    const m = self.mount!, r = m.ride!; if (!r.definition.fly) return; const share = m.stamina / m.stat('maxStamina'), t = this.coursing && this.target?.alive ? this.target : null;
+    if (m.exhausted || share < 0.12) this.winded = true; else if (share > S.rested) this.winded = false;
+    let want = 0; if (!this.winded && world.time >= this.landing) {
+      if (!t) want = this.cruise(world, self); else { const over = Math.max(0, bodyOf(t).position.y - m.position.y + heightOf(world, m)), strikes = !self.weapon?.ranged; want = over + (!strikes ? S.above * (this.lone(world, self) ? 0.5 : 1) : (this.plan && flatDistance(t.position, m.position) < S.swoop) || self.attack ? RIDE_RULES.hover : S.above * 0.7); }
+    }
+    want = Math.min(want, r.definition.fly.ceiling); if (!r.aloft) { if (want > 0.5 && m.grounded && self.mountTime <= 0 && r.rearing <= 0) jumpMount(world, m); return; }
+    self.intent.rise = want <= 0 ? -1 : clamp((want - heightOf(world, m)) / 1.5, -1, 1);
+  }
+  /** Out of reach of a blade: up in the air. */
+  private tooHigh(self: Combatant, target: Combatant): boolean { return bodyOf(target).position.y - bodyOf(self).position.y > 1.9 && !self.flying && !self.mount?.ride?.definition.fly; }
+  /** Takes the mount where the intent says: around walls and the mounts of the others, slowing down to stop. */
+  private drive(world: CombatWorld, self: Combatant, dt: number): void {
+    // the hop goes where the dodge says
+    if (self.buffered?.command.type === 'dodge') return;
+    const m = self.mount!, r = m.ride!, i = self.intent; if (this.coursing && this.target?.alive) { r.gap = Infinity; this.course(world, self, this.target); }
+    this.pilot(world, self);
+    let s = Math.min(1, Math.hypot(i.x, i.z)); if (s < 0.05) { this.balk = 0; return; } let yaw = Math.atan2(i.x, i.z);
+    if (r.gap < 8) i.sprint = false; if (r.gap < 1.2 + (r.speed * r.speed) / (2 * r.definition.brake)) s = Math.min(s, 0.5);
+    // does not get anywhere: the other way round
+    if (r.speed < 0.7 && r.rearing <= 0 && self.mountTime <= 0) { if ((this.balk += dt) > 1.2) { this.balk = 0; this.passing = 0; this.round = this.round > 0 ? -1 : 1; } } else this.balk = Math.max(0, this.balk - dt);
+    for (const o of world.combatants) {
+      if (!o.ride || o === m || !o.alive || o.team !== m.team) continue; const near = flatDistance(o.position, m.position), off = angleDelta(yaw, yawTo(m.position, o.position)); if (near < 2.6 + r.speed * 0.2 && Math.abs(off) < 0.9) { yaw -= (off >= 0 ? 1 : -1) * 0.6; break; }
+    }
+    yaw = wayRound(world, m, yaw, r.gap, this.round); i.x = Math.sin(yaw) * s; i.z = Math.cos(yaw) * s;
+  }
+
   // ---- fight -------------------------------------------------------------------------------------------------------
   protected fight(world: CombatWorld, self: Combatant, target: Combatant, _dt: number): void {
+    if (self.mount) { this.rideFight(world, self, target); return; }
     const s = this.style, d = flatDistance(self.position, target.position), yaw = yawTo(self.position, target.position), hive = hiveOf(world);
     if (this.ambushing) { if (d > s.ambush && !this.hurt(self)) { self.intent.crouch = true; return; } this.ambushing = false; this.wait = 0; }
     if (this.react(world, self, target, d)) return;
@@ -126,6 +229,7 @@ export class FighterBrain implements Brain {
     if (this.phasePending && !self.exhausted) { this.phasePending = false; self.press({ type: 'attack', attack: s.phaseAttack }); return; }
     if (this.calling && !self.exhausted) { this.calling = false; if (this.opponents(world, self) > 1) { self.press({ type: 'attack', attack: s.reinforce }); return; } }
     if (!this.plan && this.wait <= 0) this.makePlan(world, self, target);
+    if (this.plan && tokenOf(this.plan.attack) === 'melee' && this.tooHigh(self, target)) { this.dropPlan(world, self); this.wait = 0.3; }
     if (this.plan) {
       const { attack } = this.plan, range = rangeOf(self, target, attack), ranged = tokenOf(attack) === 'ranged'; let around = 0;
       if (world.time > this.plan.giveUp || !hive.acquire(self, target, tokenOf(attack))) { this.dropPlan(world, self); this.wait = 0.3; }
@@ -140,7 +244,9 @@ export class FighterBrain implements Brain {
   private hurt(self: Combatant): boolean { return self.health < self.stat('maxHealth'); }
   private makePlan(world: CombatWorld, self: Combatant, target: Combatant): void {
     if (self.spells.length && world.random() < this.style.spells && this.cast(world, self, target)) { this.wait = this.pause(world, self); return; }
-    const attack = this.picker.pick(world, self, target);
+    let attack = this.picker.pick(world, self, target);
+    // who has hands throws what it finds on the ground at who is up there
+    if (this.tooHigh(self, target) && (!attack || tokenOf(attack) === 'melee')) attack = self.weapon && !self.mount && flatDistance(self.position, target.position) < 14 ? attacks.get('stone_throw') : null;
     if (!attack || !hiveOf(world).acquire(self, target, tokenOf(attack))) { this.wait = 0.25; return; }
     this.plan = { attack, giveUp: world.time + 3.5 };
   }

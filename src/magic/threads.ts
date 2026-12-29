@@ -7,7 +7,8 @@ import { STEP, type CombatWorld } from '../core/world.js';
 import { RULES } from '../core/hit.js';
 import { MAGIC_RULES as R } from './rules.js';
 import { defineThread } from './thread.js';
-import { alliesOf, moveTowards } from './tools.js';
+import { RIDE_RULES, throwRider } from '../core/mount.js';
+import { alliesOf, bulk, moveTowards } from './tools.js';
 
 /** Makes everyone who fights `c` lose track of it. */
 export function vanish(world: CombatWorld, c: Combatant): void {
@@ -101,7 +102,7 @@ defineThread({
       if (group.length < 2 && effect.data['leader']) tie(world, owner, effect);
       // alone, the thread goes back to who cast it
       const other = group.find((c) => c !== owner) ?? effect.source;
-      if (other?.alive && flatDistance(owner.position, other.position) > R.boundSlack) moveTowards(world, owner, other.position, (R.boundPull * 0.05) / Math.max(0.5, owner.stat('weight')), R.boundSlack);
+      if (other?.alive && flatDistance(owner.position, other.position) > R.boundSlack) moveTowards(world, owner, other.position, (R.boundPull * 0.05) / Math.max(0.5, bulk(owner)), R.boundSlack);
     },
     // `world.damage` does not call `onHurt`, so what is shared is not shared again
     onHurt({ world, owner }, hit) {
@@ -118,14 +119,16 @@ defineThread({
         effect.remaining = 0; owner.cooldowns.delete('bond'); world.addMana(owner, spells.get('bond').mana * owner.stat('manaCost'));
         world.events.emit('denied', { combatant: owner, reason: 'target' }); return;
       }
-      effect.data['target'] = target.id; effect.data['self'] = target.stat('weight') >= owner.stat('weight') ? 1 : 0;
+      effect.data['target'] = target.id; // out of the saddle, whatever it rides, unless it is a giant
+      const perched = target.mount !== null && target.stat('weight') < RIDE_RULES.heavy; effect.data['self'] = !perched && target.stat('weight') >= bulk(owner) ? 1 : 0;
+      if (target.mount && !effect.data['self']) throwRider(world, target, owner);
       if (!effect.data['self']) world.stagger(target, 'flinch', 0, 0);
     },
     onTick({ world, owner, effect }) {
       const target = world.find(effect.data['target'] ?? -1);
       if (!target?.alive) { effect.remaining = 0; return; }
       const [moved, to] = effect.data['self'] ? [owner, target] : [target, owner];
-      if (moveTowards(world, moved, to.position, R.hookSpeed * STEP, owner.radius + target.radius + R.hookGap)) effect.remaining = 0;
+      if (moveTowards(world, moved, to.position, R.hookSpeed * STEP, (owner.mount ?? owner).radius + target.radius + R.hookGap)) effect.remaining = 0;
     },
   },
 });

@@ -203,7 +203,7 @@ Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá m
 **Troca de personagem**
 
 - Segurar a tecla deixa o jogo a 15% da velocidade e mostra o grupo. A barra azul dura 5 s e se recupera em cerca de 12 s. Com ela vazia ainda dá para trocar, sem câmera lenta.
-- Quem você deixa continua lutando sozinho, com a arma que tem na mão. Se tiver arma de fogo e outra arma, guarda a de fogo. A cavalo, desmonta.
+- Quem você deixa continua lutando sozinho, com a arma que tem na mão. Se tiver arma de fogo e outra arma, guarda a de fogo. A cavalo, continua cavalgando.
 - Quem você assume já vem com o alvo dele. Em mãos da IA, cada um tem 65% da força.
 - Se o seu personagem cair, o controle passa sozinho para o próximo em 1,3 s.
 
@@ -320,6 +320,65 @@ São poucas lutas: servem para achar exageros, não para comparar grupos parecid
 
 O plano de aliados está completo.
 
+### Aliados a cavalo
+
+- Cada aliado pode ter a sua montaria. Eles montam quando você monta e descem quando você desce. Quem perde o cavalo segue a pé.
+- **Cavalgando:** vão dos seus lados, no seu ritmo, contornam paredes, saltam obstáculos baixos e abrem espaço entre si.
+- **Lutando:** com lâmina, passam golpeando, se afastam e voltam. Com arco, magia ou arma de fogo, circulam o alvo atirando.
+- **Habilidade:** a que dá para fazer sentado sai da sela. A que precisa dos pés começa com um salto do cavalo, e depois eles montam de novo.
+- **A pé quando precisa:** descem para levantar alguém, fazer curativo ou ficar atrás de um abrigo, e depois montam de novo.
+- **Trocar de personagem** não derruba ninguém: quem você deixa continua a cavalo.
+- **Ordem:** na visão tática, "Montaria" (L, ou segurar X no controle) manda montar ou descer quem está selecionado. "Voltar para mim" desfaz.
+
+### Combate montado
+
+- **Esquiva na sela:** Alt no teclado, toque curto no B do controle ou no botão de esquiva da tela (segurar esses dois galopa). Com direção para o lado, o cavalo pula para lá; sem direção, a personagem se abaixa. Os dois ficam livres de golpes por um instante, a esquiva perfeita vale, e ela gasta fôlego dos dois. Cavaleiros inimigos e aliados também usam.
+- **Magia:** o que deixa quem cavalga lento, preso, pesado ou veloz faz o mesmo com o cavalo. Ressonâncias também ferem o cavalo. Fisgada e pânico derrubam da sela. Puxões movem o cavalo, menos do que alguém a pé.
+- **Habilidade:** conjurar, atirar, arremessar e proteger saem da sela. Investidas, saltos e giros começam com um salto do cavalo.
+- **Ataque combinado:** funciona a cavalo, com a mesma regra. Se o líder salta para atacar, os aliados só descem se ele ficar a pé por 6 segundos.
+- **Metralhadora giratória:** fica mais alta na sela, para não atravessar o pescoço do cavalo.
+
+### Cavalaria inimiga
+
+- **Quatro cavaleiros:** o bandido passa golpeando e volta; o lanceiro investe com a lança em riste e derruba; a arqueira circula de longe; a batedora faz o mesmo com submetralhadora.
+- **Derrubar:** golpe forte, matar o cavalo ou aparar no momento certo um golpe dado a galope. No chão, eles lutam a pé e tentam voltar ao cavalo se ninguém estiver perto.
+- **O cavalo de quem morreu é seu:** chegue perto e monte. Cavalos soltos não atrapalham a vitória.
+- **A pé contra o galope:** quem vê o cavalo vindo costuma correr para o lado ou rolar na última hora. Quem tem lança às vezes a firma e derruba quem vier de frente: contorne. Quem não viu é atropelado.
+- **Aliados** fazem o mesmo contra os cavaleiros inimigos.
+- **Tiros antecipados:** contra quem está a cavalo, a mira travada conta com a velocidade dele. Inimigos e aliados erram um pouco a conta.
+- **Encontros:** Cavaleiros bandidos, Batedoras montadas e Cavalaria, todos no campo aberto.
+
+Vitórias em lutas simuladas, com o líder também controlado pela máquina e três aliados (10 a 12 lutas cada, então são só uma ideia):
+
+| Encontro | A pé | A cavalo |
+| --- | --- | --- |
+| Cavaleiros bandidos | 83% | 92% |
+| Batedoras montadas (armas de fogo) | 80% | 100% |
+| Cavalaria | 42% | 67% |
+
+Parte do que falta para 100% são lutas que não terminaram, porque o líder simulado não vai atrás do último inimigo.
+
+### Lobo e montarias que voam
+
+- **Lobo gigante:** faz curvas fechadas, salta mais alto, pula mais longe na esquiva e morde sozinho quem está na frente. Aguenta menos que o cavalo e atropela mais fraco. Quando você desce, ele fica por perto e ataca quem luta com você.
+- **Águia gigante:** pular decola; segurar pular sobe; Z (ou agachar) desce e pousa. Correr acelera. Sem apertar nada, ela paira.
+- **Fôlego:** voar gasta o fôlego dela, e só o chão devolve. Quando acaba, ela plana até pousar.
+- **Rasante:** mergulhar sobre alguém atropela com até 80% mais dano.
+- **Saltar da sela no alto** não machuca, e dá para cair golpeando. Ser derrubado machuca mais quanto mais alto. Um ferimento forte na montaria a faz cair por um instante, e a magia Peso a traz ao chão.
+- **Aliados** com a mesma montaria voam na altura do líder e pousam com ele.
+- **Quem está a pé** sem arma de longe atira pedras em quem voa. Animais e inimigos montados que não voam não alcançam.
+- **Inimigos:** cavaleiro de lobo, arqueira alada e lanceiro alado, os dois últimos em serpes. Encontros "Cavaleiros de lobo" e "Ataque aéreo". A serpe de quem morreu pode ser sua.
+
+Simulações com três aliados de lâmina e magia (8 lutas cada, só uma ideia; as que não terminaram contam como não vencidas):
+
+| Encontro | A pé | Montado |
+| --- | --- | --- |
+| Cavaleiros de lobo | 100% | 100% (lobo) |
+| Ataque aéreo | 38% | 75% (águia) |
+| Cavalaria | 42% (a pé, 12 lutas) | 100% (lobo), 75% (águia) |
+
+Nenhuma dessas lutas a pé contra o ataque aéreo foi perdida: o líder simulado não vai atrás de quem sobra longe.
+
 ### Visão tática
 
 M, Start ou o botão ⌖ levam a câmera para cima da luta. O tempo cai para 5% da velocidade, sem limite. Só aparecem os inimigos que alguém do grupo vê, ou viu há pouco.
@@ -375,7 +434,9 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Levantar um aliado caído | E, ao lado dele | LB | botão da cobertura, que acende |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
-| Montar, desmontar, chamar o cavalo | T (ou E, ao lado dele) | Select | botão ♞ |
+| Esquivar na sela | Alt | tocar no B | tocar no botão de esquiva |
+| Montaria que voa: subir / descer | segurar Espaço / segurar Z | segurar A / segurar LB | segurar pular / segurar agachar |
+| Montar, desmontar, chamar a montaria | T (ou E, ao lado dele) | Select | botão ♞ |
 | Granada: segurar mira, soltar lança | G | RB + RT | botão (arraste para mirar) |
 | Recarregar | R | X | botão |
 | Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |

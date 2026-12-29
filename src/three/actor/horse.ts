@@ -55,7 +55,7 @@ export class HorseBody implements Steed {
     const rider = c.rider, ahead = rider && (rider.weapon?.ranged || rider.gun) && (rider.aiming || rider.attack || (rider.gun?.hot ?? 0) > 0) ? clamp((1.2 - Math.abs(angleDelta(c.yaw, rider.yaw))) / 0.5, 0, 1) : 0; this.duck += (ahead - this.duck) * ease(9);
 
     // ---- the back
-    const { phase, go } = this, wave = (n: number, at: number): number => Math.cos(TAU * n * (phase - at)), duty = dutyOf(gait), trotting = 1 - Math.min(1, Math.abs(gait - 1)), gallop = clamp(gait - 1, 0, 1), walking = clamp(1 - gait, 0, 1), sink = this.sink.to(0, h), jolt = this.jolt.to(0, h), bank = this.bank.to(clamp(-turn, -2.6, 2.6) * Math.min(1, speed / 4) * 3.4, h);
+    const { phase, go } = this, wave = (n: number, at: number): number => Math.cos(TAU * n * (phase - at)), duty = dutyOf(gait), trotting = 1 - Math.min(1, Math.abs(gait - 1)), gallop = clamp(gait - 1, 0, 1), walking = clamp(1 - gait, 0, 1), sink = this.sink.to(0, h), jolt = this.jolt.to(0, h), bank = this.bank.to(clamp(-turn, -2.6, 2.6) * Math.min(1, speed / 4) * 3.4 + (c.rider?.state === 'dodge' ? (r?.hop ?? 0) * -8 : 0), h);
     const breath = Math.sin(this.time * 1.5), lift = go * (-0.45 * walking * wave(2, 0.3) + trotting * (-0.6 - 1.7 * wave(2, duty / 2)) + gallop * (-1.6 + 2.6 * wave(1, 0.9))) + sink * 0.32 + 0.12 * breath * (1 - go);
     const climb = clamp(c.velocity.y * 4, -17, 20) * this.air, rock = go * gallop * -5 * wave(1, 0.04) + go * walking * 0.5 * wave(2, 0.1) - climb - jolt * 0.5, rear = this.rear * 40;
     const pitch = (rock - rear) * D2R, sin = Math.sin(pitch), cos = Math.cos(pitch), y = HORSE.body + lift + 11 * this.rear, z = -7 * this.rear; this.pitch = pitch - this.slope;

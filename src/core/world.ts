@@ -7,7 +7,7 @@ import { effects, type ActiveEffect } from './effect.js';
 import { PRESSURE_RULES, pressOn, relieve, stepPressure } from './suppression.js';
 import { EventBus } from './events.js';
 import { addAmmo, GUN_RULES, muzzleOf, startReload, stepGun } from './firearm.js';
-import { finishStride, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
+import { RIDE_RULES, finishStride, fly, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, seated, steerMount, vault, throwRider, toggleMount, turnRider } from './mount.js';
 import { releaseGrenade, stepGrenade, THROW_RULES } from './grenade.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
@@ -75,14 +75,15 @@ export interface CombatEvents {
   /** aim: holds one. add: found more. */
   grenade: { combatant: Combatant; phase: 'aim' | 'throw' | 'cancel' | 'add' };
   /** up, down: climbed on or got off. thrown: fell. call: whistled for it. rear: it stood on its hind legs. */
-  mount: { combatant: Combatant; mount: Combatant; phase: 'up' | 'down' | 'thrown' | 'call' | 'rear' };
+  mount: { combatant: Combatant; mount: Combatant; phase: 'up' | 'down' | 'leap' | 'thrown' | 'call' | 'rear' | 'strike' };
+  /** A beat of the wings of a mount, this high above the ground. */
+  flap: { mount: Combatant; height: number };
   /** One hoof touches the ground; `strength` 0 (walking) to 1 (full gallop); `leg` in the order of `GAITS`. */
   hoof: { mount: Combatant; strength: number; leg: number };
   /** Was parried and cannot attack for a while. */
   offBalance: { combatant: Combatant; by: Combatant; seconds: number };
 }
 /** Attacks that work sitting down: nothing that leaps, spins or uses the legs. */
-const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
 /** Extra rules that run every step: brains, resonances, whatever the game needs. */
 export interface CombatSystem { start?(world: CombatWorld): void; update?(world: CombatWorld, dt: number): void }
 
@@ -177,9 +178,11 @@ export class CombatWorld {
   abilityTarget(c: Combatant): Combatant | null { const a = c.ability; if (!a || a.aim !== 'enemy') return null; const t = this.targetOf(c, a.range); return t && flatDistance(c.position, t.position) - t.radius <= a.range ? t : null; }
   private startAbility(c: Combatant): void {
     const a = c.ability, deny = (reason: CombatEvents['denied']['reason']): void => this.events.emit('denied', { combatant: c, reason });
-    if (!a || c.mount) return deny('ability'); if (c.cooldowns.has(ABILITY)) return deny('cooldown');
+    if (!a) return deny('ability'); if (c.cooldowns.has(ABILITY)) return deny('cooldown');
     const target = this.abilityTarget(c); if (a.aim === 'enemy' && !target) return deny('target');
     const lent = target !== null && c.lock !== target, bow = c.weapon?.ranged && !c.gun, d = a.attack.motion === 'shoot' && !bow && !(a.attack.free && c.gun) ? { ...a.attack, motion: 'cast' } : a.attack;
+    // what cannot be done sitting down begins with a leap off the saddle
+    if (c.mount && !seated(d)) vault(this, c);
     if (lent) this.setLock(c, target); if (target) c.yaw = yawTo(c.position, target.position);
     c.cooldowns.set(ABILITY, a.cooldown); this.startAttack(c, d); if (c.attack) c.attack.ability = { definition: a, lent };
   }
@@ -346,7 +349,10 @@ export class CombatWorld {
   aimOf(c: Combatant, p: ProjectileDefinition, lift = Infinity): { from: Vec3; yaw: number; pitch: number } {
     const [fx, fz] = forward(c.yaw), from = c.gun ? muzzleOf(c) : { x: c.position.x + fx * (c.radius + 0.25), y: c.position.y + c.height * 0.75, z: c.position.z + fz * (c.radius + 0.25) }, t = c.lock ?? (c.aiming ? null : this.targetOf(c, 14));
     if (!t) return { from, yaw: c.aiming ? c.intent.aimYaw : c.yaw, pitch: c.aiming ? c.intent.aimPitch : 0 };
-    const at = this.exposed(from, t) ?? t.center, d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
+    const at = { ...(this.exposed(from, t) ?? t.center) }, ridden = t.mount ?? (t.ride ? t : null);
+    // who rides goes straight and fast: aims at where it is going to be. Brains are not so sure of it
+    if (ridden) { const k = Math.min(1, flatDistance(from, at) / p.speed) * (c.brain ? RIDE_RULES.lead[0] + this.random() * (RIDE_RULES.lead[1] - RIDE_RULES.lead[0]) : 1); at.x += ridden.velocity.x * k; at.z += ridden.velocity.z * k; }
+    const d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
     // who does not see, or has its head down, misses
     const off = c.brain && c.gun && (c.pinned || this.smoked(from, at)) ? ((this.random() * 2 - 1) * PRESSURE_RULES.miss * Math.PI) / 180 : 0;
     return { from, yaw: yawTo(from, at) + off, pitch: Math.min(Math.atan2(at.y - from.y + 0.5 * (p.gravity ?? 0) * time * time, d), Math.atan2(at.y - from.y, d) + lift) };
@@ -531,8 +537,8 @@ export class CombatWorld {
       if (c.helping || type === 'revive') return true;
     }
     if (type === 'cover') {
-      // the same button climbs on what is beside, and gets off
-      const near = c.mount || c.cover ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
+      // the same button climbs on what is beside, and gets off; brains say which of the two they want
+      const near = c.mount || c.cover || c.brain ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
       if (c.cover) leaveCover(this, c); else if (c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; else if (!enterCover(this, c)) this.events.emit('denied', { combatant: c, reason: 'cover' });
       return true;
     }
@@ -554,14 +560,15 @@ export class CombatWorld {
         this.events.emit('jump', { combatant: c }); return true;
       }
       case 'dodge': {
-        if (c.mount) return true;
-        if (!this.ready(c, 'escape') || (!c.grounded && !c.flying) || c.forbids('noDodge')) return false;
+        const m = c.mount; if (!this.ready(c, 'escape') || (!c.grounded && !c.flying) || c.forbids('noDodge') || m?.forbids('noDodge')) return false;
         if (c.exhausted) { this.events.emit('denied', { combatant: c, reason: 'stamina' }); return true; }
         if (c.attack) this.endAttack(c, true);
         this.spendStamina(c, 22 * c.stat('staminaCost'));
         const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
         c.dodgeYaw = moving ? Math.atan2(c.intent.x, c.intent.z) : c.yaw + Math.PI; c.dodgePerfect = false; c.guarding = false; c.crouching = false; c.invulnerable = 1;
-        if (c.grounded) { c.velocity.y = 2.7; c.grounded = false; }
+        // in the saddle it ducks, and the mount hops to the side it was told
+        if (m) { const [fx, fz] = forward(m.yaw), side = moving ? c.intent.x * fz - c.intent.z * fx : 0; m.ride!.hop = Math.abs(side) > 0.4 && !m.exhausted && m.ride!.rearing <= 0 ? (side > 0 ? 1 : -1) : 0; if (m.ride!.hop) { c.dodgeYaw = m.yaw + (m.ride!.hop * Math.PI) / 2; this.spendStamina(m, RIDE_RULES.hopCost); } }
+        else if (c.grounded) { c.velocity.y = 2.7; c.grounded = false; }
         this.setState(c, 'dodge', DODGE_TIME);
         for (const e of [...c.effects]) e.definition.onDodge?.({ world: this, owner: c, effect: e }, false);
         this.events.emit('dodge', { combatant: c, attacker: null, perfect: false }); return true;
@@ -716,7 +723,7 @@ export class CombatWorld {
     }
   }
   private fall(c: Combatant, dt: number, hover: boolean): void {
-    const p = c.position, v = c.velocity;
+    const p = c.position, v = c.velocity; if (fly(this, c, dt)) return;
     if (c.attack && [...c.attack.running.values()].some((s) => s.step.do === 'leap')) return;
     const floor = this.arena.floor(p.x, p.z, p.y + CLIMB);
     if (c.flying && c.alive && c.state !== 'broken' && c.stun !== 'knockdown') {

@@ -10,6 +10,10 @@ export class ActionState {
   /** A firearm: the attack button is a trigger. */
   gun = false;
   prone = false;
+  /** On a mount: a button that both dodges and gallops waits to know which. Keyboards have one key for each. */
+  riding = false;
+  /** On a mount that flies. */
+  flying = false; private late = false;
   /** Buttons that are not about the fight: camera, menus. */
   onView: ((action: Action) => void) | null = null;
   /** Asks the companion of this place, from 0, to use its ability. */
@@ -50,7 +54,8 @@ export class ActionState {
       case 'ability1': this.commands.push({ type: 'ability' }); break;
       case 'ability2': case 'ability3': case 'ability4': this.onOrder?.(Number(action.slice(7)) - 2); break;
       case 'prone': this.prone = !this.prone; this.crouching = false; break;
-      case 'dodge': case 'jump': this.commands.push({ type: action }); this.stand(); break;
+      case 'dodge': if (this.late = this.riding && (source === 'touch' || source.startsWith('pad'))) break; this.commands.push({ type: 'dodge' }); this.stand(); break;
+      case 'jump': this.commands.push({ type: action }); this.stand(); break;
       case 'lock': this.commands.push({ type: 'lock' }); break;
       case 'next': this.commands.push({ type: 'lock', direction: 1 }); break;
       case 'previous': this.commands.push({ type: 'lock', direction: -1 }); break;
@@ -65,6 +70,7 @@ export class ActionState {
     // a tap: from lying to crouched, from crouched to upright
     if (action === 'crouch' && this.low) { this.crouching = this.prone && this.bindings.crouchToggle; this.prone = false; }
     if (action === 'light') this.commands.push({ type: 'light' });
+    if (action === 'dodge' && this.late && (this.time.get('dodge') ?? 0) < this.bindings.hold.sprint) this.commands.push({ type: 'dodge' });
     if (action === 'grenade' || action === 'smoke') this.commands.push({ type: 'throw' });
     const slot = slotOf(action); if (slot >= 0) this.commands.push({ type: 'cast', slot, self: false });
   }

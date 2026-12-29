@@ -2,6 +2,7 @@
 import type { Combatant } from '../core/combatant.js';
 import { effects } from '../core/effect.js';
 import type { HitResult } from '../core/hit.js';
+import { RIDE_RULES, throwRider } from '../core/mount.js';
 import { Registry } from '../core/registry.js';
 import { flatDistance, type Stun, type Vec3 } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
@@ -44,7 +45,8 @@ export function resonanceArea(world: CombatWorld, by: Combatant, centre: Vec3, r
   const each = (fn: (c: Combatant) => void) => (): ResonanceArea => { for (const t of targets) if (t.alive) fn(t); return area; };
   const area: ResonanceArea = {
     targets,
-    damage: (amount) => each((t) => world.damage(t, amount, by))(),
+    // the mount under it is in the same place
+    damage: (amount) => each((t) => { const m = t.mount; world.damage(t, amount, by); if (m) world.damage(m, amount * RIDE_RULES.shared, by); })(),
     pull: (metres = 2) => each((t) => control(world, t, by, () => drag(world, t, centre, metres, 0.25)))(),
     stagger: (stun, seconds) => each((t) => control(world, t, by, () => { world.stagger(t, stun, Math.atan2(centre.x - t.position.x, centre.z - t.position.z), 0, seconds, true); }))(),
     effect: (id, seconds) => each((t) => { world.applyEffect(t, id, by, seconds); })(),
@@ -57,7 +59,7 @@ const teams = new WeakMap<object, string>();
 effects.register({
   id: 'panic', name: 'Pânico', kind: 'debuff', tags: ['control'], duration: 3, stacking: 'ignore',
   // alone in its own team, it can hurt the others and be hurt by them; death also expires the effect and undoes this
-  onApply({ owner, effect }) { teams.set(effect, owner.team); owner.team = `panic:${owner.id}`; },
+  onApply({ world, owner, effect }) { if (owner.mount) throwRider(world, owner, effect.source); teams.set(effect, owner.team); owner.team = `panic:${owner.id}`; },
   onExpire({ world, owner, effect }) {
     owner.team = teams.get(effect) ?? owner.team; owner.taunt = null;
     if (owner.lock?.team === owner.team) world.setLock(owner, null);
