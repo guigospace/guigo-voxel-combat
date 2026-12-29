@@ -7,7 +7,7 @@ import { effects, type ActiveEffect } from './effect.js';
 import { PRESSURE_RULES, pressOn, relieve, stepPressure } from './suppression.js';
 import { EventBus } from './events.js';
 import { addAmmo, GUN_RULES, muzzleOf, startReload, stepGun } from './firearm.js';
-import { finishStride, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
+import { finishStride, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, steerMount, throwRider, toggleMount, turnRider } from './mount.js';
 import { releaseGrenade, stepGrenade, THROW_RULES } from './grenade.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
@@ -82,7 +82,6 @@ export interface CombatEvents {
   offBalance: { combatant: Combatant; by: Combatant; seconds: number };
 }
 /** Attacks that work sitting down: nothing that leaps, spins or uses the legs. */
-const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
 /** Extra rules that run every step: brains, resonances, whatever the game needs. */
 export interface CombatSystem { start?(world: CombatWorld): void; update?(world: CombatWorld, dt: number): void }
 
@@ -531,8 +530,8 @@ export class CombatWorld {
       if (c.helping || type === 'revive') return true;
     }
     if (type === 'cover') {
-      // the same button climbs on what is beside, and gets off
-      const near = c.mount || c.cover ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
+      // the same button climbs on what is beside, and gets off; brains say which of the two they want
+      const near = c.mount || c.cover || c.brain ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
       if (c.cover) leaveCover(this, c); else if (c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; else if (!enterCover(this, c)) this.events.emit('denied', { combatant: c, reason: 'cover' });
       return true;
     }

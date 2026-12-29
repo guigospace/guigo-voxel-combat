@@ -46,7 +46,7 @@ export function foreseeTactic(party: Party, id: string, how: { target?: Combatan
 /** Null when nobody can. */
 export function foreseeOrder(party: Party, id: string, how: AssignOptions = {}): Forecast | null {
   const p = party.plan(id, how), d = orders.get(id), target = how.target ?? null, areas: ForeseenArea[] = [], moves: Foreseen[] = []; if (!p.who.length) return null;
-  const add = (who: Combatant, at: Post, does: Doing, aim: Combatant | null = null, sure = true): void => { moves.push({ who, at, look: aim && flatDistance(aim.position, at) > 0.3 ? yawTo(at, aim.position) : at.yaw, target: aim, does, sure }); };
+  const add = (who: Combatant, at: Post, does: Doing, aim: Combatant | null = null, /** A mount does not stop on a coin. */ sure = !who.mount): void => { moves.push({ who, at, look: aim && flatDistance(aim.position, at) > 0.3 ? yawTo(at, aim.position) : at.yaw, target: aim, does, sure }); };
   /** As near as this, in a straight line. */
   const within = (c: Combatant, to: Vec3, reach: number): Post => { const away = flatDistance(c.position, to), k = away > reach ? (away - reach) / away : 0, x = c.position.x + (to.x - c.position.x) * k, z = c.position.z + (to.z - c.position.z) * k; return { x, y: c.position.y + (to.y - c.position.y) * k, z, yaw: away > 0.3 ? yawTo(c.position, to) : c.yaw, cover: null }; };
   if (d.needs === 'foe' || id === 'guard') return { moves: imagineAll(party, p.who.map((o) => [o.c, d.tactic!(o.c, assignment(d, { target, side: o.side }))] as const)).map((m) => (id === 'guard' && !m.target ? { ...m, does: 'near' as const } : m)), areas, ends: false };

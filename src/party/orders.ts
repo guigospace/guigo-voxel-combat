@@ -56,7 +56,7 @@ export interface Assignment {
 /** Tunable numbers. Metres and seconds. */
 export const ORDER_RULES = {
   /** Companions in the open stand this far from each other. */
-  apart: 1.7,
+  apart: 1.7, /** On horseback. */ apartRiding: 3,
   /** A cover this near to the chosen place is used. */
   cover: 1.7,
   /** Looking for something to hide behind. */
@@ -136,13 +136,15 @@ for (const o of ORDERS) orders.replace(o);
 /** The orders of one companion: the one it is doing, the ones after it, the place it stays in, and when it may attack. */
 export class OrderBook {
   readonly queue: Assignment[] = []; post: Post | null = null; fire: Fire = 'free';
+  /** On horseback, or on foot. Null: like the leader. */
+  saddle: boolean | null = null;
   private posted: ActiveTactic | null = null;
   constructor(private readonly brain: CompanionBrain, private readonly party: Party) {}
   /** What it is doing now. Null when it has nothing to do, or waits for the sign. */
   get current(): Assignment | null { const o = this.queue[0]; return o && !o.signal ? o : null; }
   get waiting(): boolean { return this.queue.some((o) => o.signal); }
   /** Has something from the player to obey. */
-  get any(): boolean { return this.queue.length > 0 || this.post !== null || this.fire !== 'free'; }
+  get any(): boolean { return this.queue.length > 0 || this.post !== null || this.fire !== 'free' || this.saddle !== null; }
   /** How it fights because of its orders; null leaves it to the tactic of the group. */
   get tactic(): ActiveTactic | null { return this.current?.tactic ?? this.posted; }
   /** Keeps a place until told otherwise. */
@@ -150,7 +152,7 @@ export class OrderBook {
   give(o: Assignment, after: boolean): void {
     if (after) this.queue.push(o); else if (o.definition.quick) this.queue.unshift(o); else { this.queue.length = 0; this.queue.push(o); } this.brain.regard();
   }
-  clear(): void { this.queue.length = 0; this.post = this.posted = null; this.fire = 'free'; this.brain.regard(); }
+  clear(): void { this.queue.length = 0; this.post = this.posted = null; this.fire = 'free'; this.saddle = null; this.brain.regard(); }
   /** The first one that waited for the sign may begin. */
   release(): boolean { const o = this.queue.find((q) => q.signal); if (!o) return false; o.signal = false; this.brain.regard(); return true; }
   /** @internal True while it takes care of the body. */
@@ -180,9 +182,9 @@ export function placesFor(party: Party, who: readonly Combatant[], at: Vec3): Ma
     if (!best) { rest.push(c); continue; } used++; taken.push(best.position); out.set(c, { ...best.position, yaw: best.yaw, cover: best });
   }
   // the ones on the left stay on the left
-  const ax = Math.cos(yaw), az = -Math.sin(yaw), along = (p: Vec3): number => p.x * ax + p.z * az, wide = rest.length + (used ? 1 : 0); rest.sort((a, b) => along(a.position) - along(b.position));
+  const ax = Math.cos(yaw), az = -Math.sin(yaw), along = (p: Vec3): number => p.x * ax + p.z * az, wide = rest.length + (used ? 1 : 0); rest.sort((a, b) => along(a.position) - along(b.position)); const apart = rest.some((c) => c.mount) ? ORDER_RULES.apartRiding : ORDER_RULES.apart;
   for (const [i, c] of rest.entries()) {
-    const slot = (i + (used && i >= rest.length / 2 ? 1 : 0) - (wide - 1) / 2) * ORDER_RULES.apart, [x, z] = world.arena.pushOut(at.x + ax * slot, at.z + az * slot, c.radius + 0.05, at.y + 0.4, at.y + c.height), y = world.arena.floor(x, z, at.y + 0.6), good = Number.isFinite(y) && Math.abs(y - at.y) < 1.2;
+    const slot = (i + (used && i >= rest.length / 2 ? 1 : 0) - (wide - 1) / 2) * apart, [x, z] = world.arena.pushOut(at.x + ax * slot, at.z + az * slot, c.radius + 0.05, at.y + 0.4, at.y + c.height), y = world.arena.floor(x, z, at.y + 0.6), good = Number.isFinite(y) && Math.abs(y - at.y) < 1.2;
     out.set(c, good ? { x, y, z, yaw, cover: null } : { ...at, yaw, cover: null });
   }
   return out;

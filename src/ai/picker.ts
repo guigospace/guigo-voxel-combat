@@ -1,5 +1,6 @@
 import { attacks, type AttackDefinition } from '../core/attack.js';
 import type { Combatant } from '../core/combatant.js';
+import { fromSaddle, RIDE_RULES } from '../core/mount.js';
 import { angleDelta, flatDistance, yawTo } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
 import type { TokenKind } from './hive.js';
@@ -24,6 +25,8 @@ export function rangeOf(self: Combatant, target: Combatant, a: AttackDefinition)
     else if (s.do === 'zone') area = Math.max(area, s.zone.radius + (s.zone.grow ?? 0) * s.zone.duration);
     else if (s.do === 'strike') strike = Math.max(strike, (s.shape.kind === 'arc' ? s.shape.range : s.shape.kind === 'line' ? s.shape.length : s.shape.radius + (s.shape.forward ?? 0)) * reach);
   }
+  // from the saddle there are no steps forward, and the arm reaches further
+  if (self.mount) return { min: 0, max: Math.max(area * 0.8, strike * RIDE_RULES.reachBonus + target.radius * 0.7) };
   // a little less than the limit, because targets move away
   return { min: ai.min, max: Math.min(ai.max * Math.max(1, reach) + grow, Math.max(area * 0.8, strike + travel * 0.85 + target.radius * 0.7)) };
 }
@@ -48,6 +51,7 @@ export class AttackPicker {
   /** Surrounded, what hits all around is worth more. */
   private crowded(world: CombatWorld, self: Combatant, a: AttackDefinition): number { const area = areaOf(self, a); if (!area || self.party) return 1; let n = 0; for (const o of world.enemiesOf(self)) if (flatDistance(o.position, self.position) < area + self.radius) n++; return n > 1 ? n : 1; }
   private useful(world: CombatWorld, self: Combatant, a: AttackDefinition): boolean {
+    if (self.mount && !fromSaddle(a)) return false;
     if (self.gun && a.motion.startsWith('shoot') && (self.gun.ammo <= 0 || self.gun.reload >= 0)) return false;
     for (const s of a.steps) {
       if (s.do === 'summon' && (!world.summoner || world.combatants.filter((c) => c.alive && c.kind === s.enemy && c.team === self.team).length >= (s.limit ?? Infinity))) return false;

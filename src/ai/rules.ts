@@ -1,4 +1,13 @@
 /** Numbers of the enemies' senses and behaviour. Change them directly: `BRAIN_RULES.meleeTokens = 1`. */
+/** Fighting on horseback. Metres and seconds. */
+export const SADDLE_RULES = {
+  /** Circles who it fights at this distance while it waits, with a blade; from afar, between these two. */
+  circle: 8, afar: [7, 16] as const,
+  /** With a blade: rides past, and turns back after this far or this long. */
+  away: 10, pass: 2.2,
+  /** Keeps this much breath of the mount: below it, only trots. */
+  breath: 30,
+};
 export const BRAIN_RULES = {
   /** Metres and half angle (radians) of the vision cone. */
   viewRange: 15, viewAngle: 1.1,

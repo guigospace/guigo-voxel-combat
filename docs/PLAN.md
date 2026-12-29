@@ -203,7 +203,7 @@ Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá m
 **Troca de personagem**
 
 - Segurar a tecla deixa o jogo a 15% da velocidade e mostra o grupo. A barra azul dura 5 s e se recupera em cerca de 12 s. Com ela vazia ainda dá para trocar, sem câmera lenta.
-- Quem você deixa continua lutando sozinho, com a arma que tem na mão. Se tiver arma de fogo e outra arma, guarda a de fogo. A cavalo, desmonta.
+- Quem você deixa continua lutando sozinho, com a arma que tem na mão. Se tiver arma de fogo e outra arma, guarda a de fogo. A cavalo, continua cavalgando.
 - Quem você assume já vem com o alvo dele. Em mãos da IA, cada um tem 65% da força.
 - Se o seu personagem cair, o controle passa sozinho para o próximo em 1,3 s.
 
@@ -319,6 +319,16 @@ As habilidades não gastam o pente. As descrições completas estão no menu.
 São poucas lutas: servem para achar exageros, não para comparar grupos parecidos. Aliados de espada e magia quase não ajudam contra oito atiradores.
 
 O plano de aliados está completo.
+
+### Aliados a cavalo
+
+- Cada aliado pode ter a sua montaria. Eles montam quando você monta e descem quando você desce. Quem perde o cavalo segue a pé.
+- **Cavalgando:** vão dos seus lados, no seu ritmo, contornam paredes, saltam obstáculos baixos e abrem espaço entre si.
+- **Lutando:** com lâmina, passam golpeando, se afastam e voltam. Com arco, magia ou arma de fogo, circulam o alvo atirando.
+- **A pé quando precisa:** descem para usar a habilidade, levantar alguém, fazer curativo ou ficar atrás de um abrigo, e depois montam de novo.
+- **Trocar de personagem** não derruba ninguém: quem você deixa continua a cavalo.
+- **Ordem:** na visão tática, "Montaria" (L, ou segurar X no controle) manda montar ou descer quem está selecionado. "Voltar para mim" desfaz.
+- Ainda em aberto: os inimigos não desviam do galope, então a cavalo a luta fica mais fácil.
 
 ### Visão tática
 

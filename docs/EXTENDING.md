@@ -224,4 +224,6 @@ spawnMount(world, 'pony', { x: 2 }, { owner: player });
   `radius`, `back` (do chão à sela) e `seat.height` (onde ficariam os pés de quem monta, em pé na sela).
 - `RIDE_RULES` guarda o que vale para todas: distância para montar, custo do galope, bônus de dano com a velocidade, parte do dano que o cavalo recebe e
   dano da queda.
+- `party.add('guardian', { mount: 'horse' })` ou `party.giveMount(aliado, 'pony')` dá uma montaria a um aliado. Ele segue o líder; `party.ride(quem, true | false | null)` decide por ele, e `null` devolve a decisão ao líder.
+- Qualquer inteligência de luta (`FighterBrain`, `GunnerBrain`) sabe cavalgar: basta o combatente estar montado. As distâncias ficam em `SADDLE_RULES`.
 - Da sela, só saem golpes sem salto, giro ou chute. Uma arma precisa ter pelo menos um golpe leve assim.

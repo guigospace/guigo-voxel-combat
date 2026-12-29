@@ -3,6 +3,7 @@
  * The rider's `intent` steers the mount: it turns in curves that open with speed, takes time to stop, jumps, and runs over
  * who is in front. Heavy blows, or the death of the mount, throw the rider.
  */
+import type { AttackDefinition } from './attack.js';
 import type { Combatant } from './combatant.js';
 import { leaveCover } from './cover.js';
 import type { BodySpec } from './enemy.js';
@@ -69,8 +70,10 @@ export interface RideState {
   trampled: Map<number, number>;
   /** Where the legs are in their cycle. */
   clock: GaitClock; lastYaw: number;
+  /** Metres left to where a brain is taking it; it slows down to stop there. */
+  gap: number;
 }
-export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN });
+export const newRide = (definition: MountDefinition): RideState => ({ definition, speed: 0, galloping: false, rearing: 0, calm: 0, called: null, callTime: 0, trampled: new Map(), clock: newClock(), lastYaw: NaN, gap: Infinity });
 
 /** Puts a mount in the world. With `owner`, it is on the same side and comes when that one whistles. */
 export function spawnMount(world: CombatWorld, id: string, position: Partial<Vec3>, options: { owner?: Combatant; team?: string; yaw?: number; name?: string } = {}): Combatant {
@@ -81,13 +84,16 @@ export function spawnMount(world: CombatWorld, id: string, position: Partial<Vec
 /** 0 standing to 1 at full gallop. */
 export const paceOf = (mount: Combatant): number => (mount.ride ? clamp(mount.ride.speed / mount.ride.definition.gallop, 0, 1) : 0);
 
-/** A mount without rider, of the same side, close enough to climb on. */
+/** Attacks that make sense sitting down. */
+export const fromSaddle = (a: AttackDefinition): boolean => !a.air && !['spin', 'kick', 'stomp', 'charge', 'roll'].includes(a.motion) && !a.steps.some((s) => s.do === 'leap');
+/** A mount without rider, of the same side, close enough to climb on: its own first, and the one of somebody else last. */
 export function mountNear(world: CombatWorld, c: Combatant): Combatant | null {
   if (c.mount || c.ride) return null;
-  let best: Combatant | null = null, near = RIDE_RULES.reach;
+  let best: Combatant | null = null, near = Infinity;
   for (const o of world.combatants) {
     if (!o.ride || !o.alive || o.rider || o.team !== c.team || Math.abs(o.position.y - c.position.y) > 1.2) continue;
-    const d = flatDistance(o.position, c.position); if (d < near) { near = d; best = o; }
+    const d = flatDistance(o.position, c.position); if (d >= RIDE_RULES.reach) continue;
+    const cost = d + (o === c.steed ? -10 : world.combatants.some((w) => w !== c && w.alive && w.steed === o) ? 10 : 0); if (cost < near) { near = cost; best = o; }
   }
   return best;
 }
@@ -203,11 +209,19 @@ function trample(world: CombatWorld, c: Combatant, rider: Combatant): void {
 function comeTo(world: CombatWorld, c: Combatant, dt: number): [x: number, z: number, sprint: boolean] {
   const r = c.ride!, to = r.called!, gap = flatDistance(c.position, to.position);
   if (!to.alive || to.mount || gap < 1.9 || (r.callTime -= dt) <= 0) { r.called = null; return [0, 0, false]; }
-  const p = c.position, wanted = yawTo(p, to.position), look = Math.min(gap, 1.6 + r.speed * 0.5), open = (yaw: number, y: number): boolean => { const [x, z] = forward(yaw); return [-0.45, 0.45].every((s) => world.arena.clear({ x: p.x + z * s, y: p.y + y, z: p.z - x * s }, { x: p.x + x * look + z * s, y: p.y + y, z: p.z + z * look - x * s })); };
-  let yaw = wanted;
-  if (!open(yaw, 0.6)) {
-    if (open(yaw, r.definition.jump + 0.45) && r.speed > 2.5 && Math.abs(angleDelta(c.yaw, yaw)) < 0.4) jumpMount(world, c);
-    else for (const turn of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) if (open(wanted + turn, 0.6)) { yaw = wanted + turn; break; }
-  }
-  const [x, z] = forward(yaw); return [x, z, gap > 9 && yaw === wanted];
+  const wanted = yawTo(c.position, to.position), yaw = wayRound(world, c, wanted, gap), [x, z] = forward(yaw); return [x, z, gap > 9 && yaw === wanted];
+}
+/** The direction nearest to the wanted one that is free for a mount: around walls and cliffs, and over what it can jump. `gap`: does not look further than this. */
+export function wayRound(world: CombatWorld, c: Combatant, wanted: number, gap = Infinity, side = 1): number {
+  const r = c.ride!, p = c.position, look = Math.min(gap, 1.6 + r.speed * 0.5), { arena } = world;
+  const open = (yaw: number, y: number): boolean => {
+    const [x, z] = forward(yaw), at = (k: number): number => arena.floor(p.x + x * look * k, p.z + z * look * k, p.y + 0.6 + look * k * 0.6) - p.y, end = at(1), half = at(0.5);
+    // hills go up little by little; walls do it at once
+    const rise = end > 0.3 && half > end * 0.25 ? end : Math.min(0, end); if (rise < -1.6 - look * 0.6) return false;
+    return [-0.45, 0.45].every((s) => arena.clear({ x: p.x + z * s, y: p.y + y, z: p.z - x * s }, { x: p.x + x * look + z * s, y: p.y + y + rise, z: p.z + z * look - x * s }));
+  };
+  if (open(wanted, 0.6)) return wanted;
+  if (open(wanted, r.definition.jump + 0.45) && r.speed > 2.5 && Math.abs(angleDelta(c.yaw, wanted)) < 0.4 && !c.exhausted) { jumpMount(world, c); return wanted; }
+  for (const turn of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7]) if (open(wanted + turn * side, 0.6)) return wanted + turn * side;
+  return wanted;
 }
