@@ -358,6 +358,27 @@ Vitórias em lutas simuladas, com o líder também controlado pela máquina e tr
 
 Parte do que falta para 100% são lutas que não terminaram, porque o líder simulado não vai atrás do último inimigo.
 
+### Lobo e montarias que voam
+
+- **Lobo gigante:** faz curvas fechadas, salta mais alto, pula mais longe na esquiva e morde sozinho quem está na frente. Aguenta menos que o cavalo e atropela mais fraco. Quando você desce, ele fica por perto e ataca quem luta com você.
+- **Águia gigante:** pular decola; segurar pular sobe; Z (ou agachar) desce e pousa. Correr acelera. Sem apertar nada, ela paira.
+- **Fôlego:** voar gasta o fôlego dela, e só o chão devolve. Quando acaba, ela plana até pousar.
+- **Rasante:** mergulhar sobre alguém atropela com até 80% mais dano.
+- **Saltar da sela no alto** não machuca, e dá para cair golpeando. Ser derrubado machuca mais quanto mais alto. Um ferimento forte na montaria a faz cair por um instante, e a magia Peso a traz ao chão.
+- **Aliados** com a mesma montaria voam na altura do líder e pousam com ele.
+- **Quem está a pé** sem arma de longe atira pedras em quem voa. Animais e inimigos montados que não voam não alcançam.
+- **Inimigos:** cavaleiro de lobo, arqueira alada e lanceiro alado, os dois últimos em serpes. Encontros "Cavaleiros de lobo" e "Ataque aéreo". A serpe de quem morreu pode ser sua.
+
+Simulações com três aliados de lâmina e magia (8 lutas cada, só uma ideia; as que não terminaram contam como não vencidas):
+
+| Encontro | A pé | Montado |
+| --- | --- | --- |
+| Cavaleiros de lobo | 100% | 100% (lobo) |
+| Ataque aéreo | 38% | 75% (águia) |
+| Cavalaria | 42% (a pé, 12 lutas) | 100% (lobo), 75% (águia) |
+
+Nenhuma dessas lutas a pé contra o ataque aéreo foi perdida: o líder simulado não vai atrás de quem sobra longe.
+
 ### Visão tática
 
 M, Start ou o botão ⌖ levam a câmera para cima da luta. O tempo cai para 5% da velocidade, sem limite. Só aparecem os inimigos que alguém do grupo vê, ou viu há pouco.
@@ -414,7 +435,8 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
 | Esquivar na sela | Alt | tocar no B | tocar no botão de esquiva |
-| Montar, desmontar, chamar o cavalo | T (ou E, ao lado dele) | Select | botão ♞ |
+| Montaria que voa: subir / descer | segurar Espaço / segurar Z | segurar A / segurar LB | segurar pular / segurar agachar |
+| Montar, desmontar, chamar a montaria | T (ou E, ao lado dele) | Select | botão ♞ |
 | Granada: segurar mira, soltar lança | G | RB + RT | botão (arraste para mirar) |
 | Recarregar | R | X | botão |
 | Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |

@@ -40,7 +40,7 @@ export const VIEW_COMMANDS: readonly ViewCommand[] = [
   { id: 'union', name: 'Ataque combinado', icon: '⚭', description: 'Com quem está selecionado, neste inimigo', key: 'KeyJ', needs: 'foe', wheel: 'act', bar: true, run: (v) => v.strike() },
   fire('free'), fire('return'), fire('hold'),
   order('cover', 'KeyE', 'be'), order('swap', 'KeyX', 'be'),
-  { id: 'ride', name: 'Montaria', icon: '♞', description: 'Montam, ou descem do cavalo', key: 'KeyL', needs: 'none', wheel: 'be', bar: true, state: (v) => (v.mounted ? 'Descer' : 'Montar'), run: (v) => (v.party.ride(v.chosen, !v.mounted) ? null : 'mount') },
+  { id: 'ride', name: 'Montaria', icon: '♞', description: 'Montam, ou descem da montaria', key: 'KeyL', needs: 'none', wheel: 'be', bar: true, state: (v) => (v.mounted ? 'Descer' : 'Montar'), run: (v) => (v.party.ride(v.chosen, !v.mounted) ? null : 'mount') },
   { id: 'posture', name: 'Postura', icon: '♟', description: 'Muda para a próxima postura', key: 'KeyB', needs: 'none', wheel: 'be', bar: true, state: (v) => v.posture, run: (v) => { v.nextPosture(); return null; } },
   { id: 'play', name: 'Jogar com', icon: '⇆', description: 'Passa a controlar essa pessoa', key: 'KeyH', needs: 'none', wheel: 'be', bar: true, run: (v) => { const c = v.selected[0] ?? v.friend; return c && v.party.control(c) ? null : 'nobody'; } },
 ];

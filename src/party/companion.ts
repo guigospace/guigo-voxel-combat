@@ -5,7 +5,7 @@ import { AttackPicker } from '../ai/picker.js';
 import { hiveOf } from '../ai/hive.js';
 import { goTo, steer } from '../ai/steering.js';
 import { ABILITY, type AbilityDefinition } from '../core/ability.js';
-import { RIDE_RULES, seated } from '../core/mount.js';
+import { heightOf, RIDE_RULES, seated } from '../core/mount.js';
 import type { Combatant } from '../core/combatant.js';
 import { angleDelta, flatDistance, forward, yawTo, type Vec3 } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
@@ -179,7 +179,7 @@ export class CompanionBrain extends GunnerBrain {
   /** Would ride now, by order or because the leader rides. */
   private get rides(): boolean { return (this.orders.saddle ?? this.party.riding) && !this.tactic?.definition.ambush; }
   /** Gets down to do something, and does not climb again at once. */
-  private getDown(world: CombatWorld, self: Combatant): void { this.afoot = world.time + COMPANION_RULES.afoot; self.intent.sprint = false; self.intent.x = self.intent.z = 0; if ((self.mount?.ride?.speed ?? 0) < 3.5 && !self.buffered) self.press({ type: 'mount' }); }
+  private getDown(world: CombatWorld, self: Combatant): void { this.afoot = world.time + COMPANION_RULES.afoot; self.intent.sprint = false; self.intent.x = self.intent.z = 0; this.landing = world.time + 0.5; if (!self.mount?.ride?.aloft && (self.mount?.ride?.speed ?? 0) < 3.5 && !self.buffered) self.press({ type: 'mount' }); }
   /** Climbs or gets down when it has to. True while it takes care of that. */
   private saddle(world: CombatWorld, self: Combatant): boolean {
     const { post, current } = this.orders, hide = this.armedGun ? post?.cover ?? current?.at?.cover ?? null : null, wall = hide !== null && flatDistance(self.position, hide.position) < 12;
@@ -192,6 +192,8 @@ export class CompanionBrain extends GunnerBrain {
     if (d > 4 && !s.ride!.called && world.time > this.whistled && !self.buffered) { this.whistled = world.time + 5; self.press({ type: 'mount' }); }
     self.intent.sprint = d > 3.5; goTo(world, self, s.position, 1, RIDE_RULES.reach * 0.8); return true;
   }
+  /** As high as the leader. */
+  protected override cruise(world: CombatWorld, _self: Combatant): number { const l = this.party.leader; return l.mount?.ride?.aloft ? Math.max(2.5, heightOf(world, l) + 0.4) : 0; }
   /** Beside the leader, at its pace. */
   private rideAlong(world: CombatWorld, self: Combatant): void {
     const { leader } = this.party, m = self.mount!, held = this.tactic?.ward ? null : this.tactic?.place ?? null, to = this.post(), off = flatDistance(self.position, to), i = self.intent, v = leader.velocity, pace = held ? 0 : Math.hypot(v.x, v.z);

@@ -28,6 +28,8 @@ for (const e of [
   { id: 'open_field', name: 'Campo aberto', enemies: [at('bandit', -6, 6), at('bandit', 5, 8), at('spearman', 0, 14), at('shield_guard', 9, 18), at('bandit_archer', -10, 20), at('bandit', -14, 12)] },
   { id: 'riders', name: 'Cavaleiros bandidos', enemies: [at('rider', -5, 14), at('rider', 5, 16), at('horse_archer', 0, 22)] },
   { id: 'cavalry', name: 'Cavalaria (para o grupo)', enemies: [at('lancer', -6, 20), at('lancer', 6, 20), at('rider', -12, 18), at('rider', 12, 18), at('horse_archer', -8, 28), at('horse_archer', 8, 28), at('spearman', -2, 14), at('spearman', 2, 14)] },
+  { id: 'wolf_riders', name: 'Cavaleiros de lobo', enemies: [at('wolf_rider', -5, 14), at('wolf_rider', 5, 15), at('wolf_rider', 0, 20), at('wolf', -3, 11), at('wolf', 3, 11)] },
+  { id: 'sky_riders', name: 'Ataque aéreo', enemies: [at('sky_archer', -7, 22), at('sky_lancer', 7, 20), at('bandit', -2, 13), at('spearman', 3, 14)] },
   { id: 'gun_riders', name: 'Batedoras montadas', enemies: [at('outrider', -8, 16), at('outrider', 8, 16), at('outrider', -4, 24), at('outrider', 5, 25), at('spearman', -2, 14), at('spearman', 3, 15), at('marksman', 0, 30)] },
 ]) encounters.replace(e);
 

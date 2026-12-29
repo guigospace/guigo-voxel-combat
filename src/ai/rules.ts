@@ -9,6 +9,8 @@ export const SADDLE_RULES = {
   away: 10, pass: 2.2,
   /** Keeps this much breath of the mount: below it, only trots. */
   breath: 30,
+  /** On what flies: metres above the target while it shoots or waits (a blade waits a little lower), from how far it comes down to strike, and share of the breath with which it takes off again. */
+  above: 4.5, swoop: 13, rested: 0.75,
   /** Gives up only when this far from its post. */
   leash: 70,
 };

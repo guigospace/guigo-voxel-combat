@@ -26,8 +26,9 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e 
 - **Cobertura:** você encosta em qualquer parede baixa ou alta, sai para atirar e volta. Os atiradores inimigos fazem o mesmo: cada um acha o seu
   esconderijo, eles se espalham para cercar você e recarregam escondidos.
 - **Granada:** segure para mirar, solte para lançar. O arco, o ponto de queda e a área da explosão aparecem antes, em vermelho se alguém for atingido.
-- **Montaria:** dois cavalos, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
+- **Montaria:** cavalos, lobo e águia, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
   cavalo morrer. Dá para esquivar na sela e usar a sua habilidade e o ataque combinado a cavalo. Assobie e ele vem. Cada aliado pode ter o seu: monta com você, galopa ao lado e luta da sela.
+  Além dos cavalos, há um lobo gigante, que morde sozinho e luta ao seu lado quando você desce, e uma águia gigante, que voa: suba, paire, mergulhe sobre alguém ou salte dela golpeando.
   Os inimigos também cavalgam: espadachins, lanceiros, arqueiras e batedoras. Quem está a pé rola para fora do caminho de um galope, ou firma a lança contra ele.
 - **Aliados:** até três companheiros lutam sozinhos ao seu lado, entre seis papéis: Guardião, Duelista, Assassino, Atirador, Curandeiro e Mago. Cada um tem cinco
   habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar, segurar posição, flanquear, fogo de cobertura ou emboscada. Cada aliado também segue até três regras "se… então…" que você escolhe. Jogadas boas enchem a barra do ataque combinado: um aliado abre a guarda e você finaliza, de um jeito para cada par de papéis.

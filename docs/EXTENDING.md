@@ -229,6 +229,9 @@ spawnMount(world, 'pony', { x: 2 }, { owner: player });
 - Um inimigo com `mount: 'raid_horse'` já chega montado, com o cavalo do lado dele. `spawnEnemy` cuida de tudo.
 - Em `tags` de um ataque: `saddle` só sai a cavalo, e `brace` é o golpe que firma contra quem vem a galope (nunca é escolhido fora disso; use `weight: 0`).
 - `CHARGE_RULES` diz com que antecedência e com que frequência quem está a pé reage a um galope, e quando quem caiu volta ao cavalo. `RIDE_RULES.lead` é quanto as inteligências antecipam o tiro em quem cavalga.
+- `strike` faz a montaria morder sozinha quem está na frente. `loyal: true` faz ela seguir e defender o dono a pé. `hop` muda o pulo da esquiva. `voice` escolhe os sons (`horse`, `wolf`, `bird`, `dragon`).
+- `fly: { speed, climb, dive, ceiling, cost }` faz a montaria voar. Quem a conduz usa `intent.rise` (1 sobe, -1 desce). `mount.ride.aloft` diz se está no ar e `heightOf(world, c)` a altura. O corpo precisa do clipe `Fly`; `Glide` é opcional.
+- A altura de voo das inteligências fica em `SADDLE_RULES.above`, e `cruise` diz a altura fora da luta. O ataque `stone_throw` é o que usam a pé contra quem voa.
 - `seated(ataque)` diz se uma habilidade sai da sela. As outras (`lunge`, salto, giro) começam com `vault`, um salto do cavalo.
 - Efeitos com `moveSpeed`, `noMove` ou `noJump` em quem cavalga valem também para o cavalo. Para mover alguém com uma magia, mova `bodyOf(alvo)`: é o cavalo, se houver um.
 - `RIDE_RULES.hop` e `hopCost` ajustam a esquiva na sela. Arma grande que atravessa o pescoço do cavalo: `saddle` em `GUN_POSES`.

@@ -38,7 +38,7 @@ function placeFor(kind: Place, ready?: ReturnType<typeof createCountry>, drawn?:
   places.set(kind, p = { view: drawn ?? createWorldView(made, viewOptions(kind)), arena: createSceneryArena({ terrain, solids, bounds: { x: 0, z: 0, radius: kind === 'country' ? ROAM : kind === 'field' ? FIELD : 26 } }) });
   scene.add(p.view.group); if (barricaded) coverMapOf(p).near({ x: 0, y: 5, z: 0 }, 18, Infinity); return p;
 }
-const ON_FIELD = new Set(['open_field', 'riders', 'cavalry', 'gun_riders']);
+const ON_FIELD = new Set(['open_field', 'riders', 'cavalry', 'gun_riders', 'wolf_riders', 'sky_riders']);
 const placeOf = (encounter: string): Place => (encounter === FREE ? 'country' : ON_FIELD.has(encounter) ? 'field' : gunfight(encounter) ? 'barricaded' : 'court');
 const gunfight = (encounter: string): boolean => encounters.get(encounter).enemies.some(({ enemy }) => ['gunner', 'dummy'].includes(enemies.get(enemy).brain));
 const doc = createPlace(); let { view, arena } = placeFor('barricaded');

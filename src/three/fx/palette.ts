@@ -40,6 +40,7 @@ export const LOOKS: Record<string, Look> = {
   canister: { color: 0xb8c0c8, second: 0x5a6470, trail: 40, roll: 9, parts: [[0, 0, 0, 0.1, 0.1, 0.24, 0x7c8894], [0, 0, 0.02, 0.112, 0.112, 0.05, 0xf4efe2], [0, 0, 0.14, 0.05, 0.05, 0.06, 0xb9b09a]] },
   smoke: blob(0xc6ccd2, 0xaeb6be, 0.4, 0), flash: blob(0xffffff, 0xfff6d0, 0.2), mine: blob(0xff8a2b, 0xffd24a, 0.2),
   explosion: blob(0xff8a2b, 0xffd24a, 0.3, 70),
+  stone: { color: 0x8d8a84, second: 0x5f5c57, trail: 8, roll: 0, parts: [[0, 0, 0, 0.17, 0.14, 0.17, 0x8d8a84], [0.03, 0.04, 0.02, 0.1, 0.1, 0.12, 0x76736d]] },
   knife: { color: 0xd0d6dc, second: 0x5a3a22, trail: 16, roll: 0, parts: [[0, 0, 0.1, 0.03, 0.08, 0.26, 0xd0d6dc], [0, 0, -0.1, 0.04, 0.05, 0.14, 0x5a3a22]] },
   rock: { ...blob(0x8d8678, 0x6a6458, 0.34, 14), roll: 4 }, bone: blob(0xece4cf, 0xc4b998, 0.18, 12), web: blob(0xeeeeee, 0xc8c8c8, 0.22, 24), ink: blob(0x2b2438, 0x584a78, 0.24), water: blob(0x5aa9f0, 0xbfe4ff, 0.24),
   venom: blob(0x8fd63f, 0x4c8a2a, 0.2), poison: blob(0x8fd63f, 0x4c8a2a, 0.2), acid: blob(0xc8e23f, 0x6f8a2a, 0.2), fire: blob(0xff8a2b, 0xffd24a, 0.26, 70), ember: blob(0xff8a2b, 0xffd24a, 0.14, 40), lava: blob(0xff5a1f, 0x5a2a1a, 0.3),

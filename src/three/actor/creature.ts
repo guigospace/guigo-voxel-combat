@@ -5,7 +5,7 @@ import { clamp, RIDE_RULES, type Combatant } from '../../core/index.js';
 import type { Steed } from './horse.js';
 import { addSaddle } from './saddle.js';
 
-interface Body { clips: Record<string, AnimationClip>; sockets: readonly { name: string; type: string; bone: string }[]; group: Object3D }
+interface Body { clips: Record<string, AnimationClip>; sockets: readonly { name: string; type: string; bone: string; position?: readonly number[] }[]; group: Object3D }
 /** Clips to try, in order, for each motion. */
 const CLIPS: Record<string, readonly string[]> = {
   tail: ['TailAttack', 'Attack'], breath: ['Breath', 'Attack'], roar: ['Breath', 'Coil', 'Idle'], claw: ['ClawAttack', 'Attack'], dive: ['ClawAttack', 'Attack'], grab: ['Grab', 'Attack'], pounce: ['Jump', 'ClawAttack', 'Attack'],
@@ -29,8 +29,8 @@ export class CreatureBody implements Steed {
     this.mouth = get('Mandibula') ?? this.head; let t: Object3D | undefined; for (let i = 1; i < 16; i++) t = get('Cauda' + i) ?? t; this.tail = t; this.claw = get('PeD') ?? get('PeDF') ?? get('CanelaDF'); for (let i = 1; i < 12; i++) this.tentacle = get('TentaculoA' + i) ?? this.tentacle;
     for (const o of [...this.neck.slice(-6), ...(this.head ? [this.head] : [])]) this.applied.push({ o, q: new Quaternion() });
     const back = get('PeDT') ?? get('PataDT'); let z = 0; if (back) { g.updateMatrixWorld(true); z = Math.abs(g.worldToLocal(back.getWorldPosition(new Vector3())).z); } this.half = z;
-    if (c.ride) { g.updateMatrixWorld(true); const socket = get('Encaixe_costas'), top = socket ? this.spine.worldToLocal(socket.getWorldPosition(new Vector3())).y : 0.25; this.unsaddle = addSaddle(this.spine, top); this.seatAt.set(0, top + 0.05, 0); }
-    this.width = 0.17 * scale; this.lastYaw = c.yaw; this.play('Idle', 0, true);
+    if (c.ride) { g.updateMatrixWorld(true); const at = body.sockets.find((s) => s.name === 'costas')?.position ?? [0, 10, 0], top = at[1]! * 0.025, z = at[2]! * 0.025; this.unsaddle = addSaddle(this.spine, top, z + 0.05, 1.1); this.seatAt.set(0, top + 0.05, z); }
+    this.width = 0.19 * scale; this.lastYaw = c.yaw; this.play('Idle', 0, true);
   }
   private unsaddle: (() => void) | null = null; private readonly seatAt = new Vector3();
   readonly width: number;
@@ -81,13 +81,21 @@ export class CreatureBody implements Steed {
       else { pitch = Math.cos(a) * 20 * k; roll = -Math.sin(a) * 22 * k; z = Math.cos(a) * 0.12 * k; neck = -14 * k; rate = 45; }
     } else if (c.ride) {
       const m = c.ride, d = m.definition, turning = Math.abs(Math.atan2(Math.sin(c.yaw - this.lastYaw), Math.cos(c.yaw - this.lastYaw))) / Math.max(dt, 1e-3);
-      if (m.rearing > 0) { const u = 1 - m.rearing / RIDE_RULES.rear; this.play('Idle', 0.1, true).timeScale = 2; pitch = -40 * smooth(u / 0.3) * (1 - smooth((u - 0.6) / 0.4)); neck = 18 * Math.sin(u * Math.PI); rate = 24; }
+      if (m.aloft) {
+        // wings beat to climb and to hover, and glide the rest of the way
+        const up = c.velocity.y, fast = m.speed / d.fly!.speed, glide = up < -1.2 || (fast > 0.8 && up < 0.6 && Math.sin(this.time * 0.9) > 0.2), name = glide && 'Glide' in this.body.clips ? 'Glide' : 'Fly';
+        this.play(name, 0.28, true).timeScale = glide && name === 'Fly' ? 0.3 : clamp(0.9 + up * 0.13 + (1 - fast) * 0.25, 0.5, 1.7); pitch = m.rearing > 0 ? 22 : clamp(-up * 4.2, -24, 32) + 6 * fast; neck = m.rearing > 0 ? -20 : -pitch * 0.4; roll = m.rearing > 0 ? Math.sin(this.time * 14) * 12 : 0; rate = 7;
+      } else if (m.rearing > 0) { const u = 1 - m.rearing / RIDE_RULES.rear; this.play('Idle', 0.1, true).timeScale = 2; pitch = -40 * smooth(u / 0.3) * (1 - smooth((u - 0.6) / 0.4)); neck = 18 * Math.sin(u * Math.PI); rate = 24; }
       else if (!c.grounded) { this.play('Run', 0.1, true).timeScale = 0.3; pitch = clamp(-c.velocity.y * 4.5, -20, 16); neck = -8; }
       else {
-        const name = m.speed > (d.walk + d.trot) / 2 ? 'Run' : m.speed > 0.2 || turning > 0.4 ? 'Walk' : 'Idle';
-        this.play(name, 0.22, true).timeScale = name === 'Idle' ? 1 : name === 'Run' ? clamp(m.speed / (2.6 * this.scale), 0.75, 2.1) : clamp(Math.max(m.speed, turning * 0.5) / (0.66 * this.scale), 0.6, 2.4);
+        // running birds open their wings, right where the rider is
+        const name = m.speed > (d.walk + d.trot) / 2 && d.voice !== 'bird' ? 'Run' : m.speed > 0.2 || turning > 0.4 ? 'Walk' : 'Idle';
+        this.play(name, 0.22, true).timeScale = name === 'Idle' ? 1 : name === 'Run' ? clamp(m.speed / (2.6 * this.scale), 0.75, 2.1) : clamp(Math.max(m.speed, turning * 0.5) / (0.66 * this.scale), 0.6, d.voice === 'bird' ? 3.4 : 2.4);
         const fast = clamp((m.speed - d.trot) / Math.max(0.1, d.gallop - d.trot), 0, 1); neck = 10 * fast; pitch = 1.5 * fast;
       }
+      // a bite on the way: the neck does it, whatever the legs do
+      if (m.strike >= 0) { const t = m.strike / RIDE_RULES.bite; neck += t < 1 ? -26 * smooth(t * 1.4) + 60 * smooth((t - 0.6) / 0.4) : 34 * (1 - smooth((t - 1) / 1.6)); stretch = t < 1 ? 1 : 1 + 0.05 * (1 - smooth((t - 1) / 1.5)); rate = 45; }
+      if (c.rider?.state === 'dodge') roll += -14 * m.hop;
     } else if (c.state === 'dodge') { const u = c.stateTime / Math.max(0.1, c.stateDuration), a = c.dodgeYaw - c.yaw; this.play(c.flying ? 'Fly' : 'Run', 0.08, true).timeScale = 1.6; pitch = Math.cos(a) * 14 * (1 - 2 * u); roll = -Math.sin(a) * 26 * Math.sin(Math.PI * u); }
     else {
       const flies = c.flying > 0 && 'Fly' in this.body.clips, name = flies ? 'Fly' : speed < 0.25 ? 'Idle' : speed > 2 ? 'Run' : 'Walk', a = this.play(name, 0.2, true); a.timeScale = flies ? 1 + speed * 0.08 : name === 'Idle' ? 1 : clamp(speed / ((name === 'Run' ? 2.6 : 0.9) * this.scale), 0.5, 2.6);
@@ -95,7 +103,7 @@ export class CreatureBody implements Steed {
       if (flies) pitch = Math.min(16, speed * 5);
     }
     // turning leans the body, more in flight
-    const turn = Math.atan2(Math.sin(c.yaw - this.lastYaw), Math.cos(c.yaw - this.lastYaw)); this.lastYaw = c.yaw; const lean = clamp(-turn / Math.max(dt, 1e-3), -4, 4) * (c.flying ? 9 : c.ride ? 6 : 3) * Math.min(1, speed / 2); this.bank += (lean - this.bank) * (1 - Math.exp(-dt * 8));
+    const turn = Math.atan2(Math.sin(c.yaw - this.lastYaw), Math.cos(c.yaw - this.lastYaw)); this.lastYaw = c.yaw; const lean = clamp(-turn / Math.max(dt, 1e-3), -4, 4) * (c.flying || c.ride?.aloft ? 9 : c.ride ? 6 : 3) * Math.min(1, speed / 2); this.bank += (lean - this.bank) * (1 - Math.exp(-dt * 8));
     const spin = run?.definition.motion === 'spin', k = 1 - Math.exp(-dt * rate); r.pitch += (pitch - r.pitch) * k; r.roll += (roll + this.bank - r.roll) * k; r.yaw = spin || Math.abs(r.yaw) > 180 ? yaw : r.yaw + (yaw - r.yaw) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k; r.neck += (neck - r.neck) * k; r.stretch += (stretch - r.stretch) * k;
     if (scrub >= 0 && this.current) { this.current.paused = false; this.current.timeScale = 1; this.current.time = scrub; }
     if (scrub >= 0) { const a = this.current!; a.timeScale = 0; this.mixer.update(dt); } else { if (this.current && this.current.timeScale === 0) this.current.timeScale = 1; this.mixer.update(frozen ? 0 : dt); }

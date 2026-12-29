@@ -7,7 +7,7 @@ import { effects, type ActiveEffect } from './effect.js';
 import { PRESSURE_RULES, pressOn, relieve, stepPressure } from './suppression.js';
 import { EventBus } from './events.js';
 import { addAmmo, GUN_RULES, muzzleOf, startReload, stepGun } from './firearm.js';
-import { RIDE_RULES, finishStride, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, seated, steerMount, vault, throwRider, toggleMount, turnRider } from './mount.js';
+import { RIDE_RULES, finishStride, fly, fromSaddle, jumpMount, leaveMount, mountNear, enterMount, placeRider, seated, steerMount, vault, throwRider, toggleMount, turnRider } from './mount.js';
 import { releaseGrenade, stepGrenade, THROW_RULES } from './grenade.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
@@ -75,7 +75,9 @@ export interface CombatEvents {
   /** aim: holds one. add: found more. */
   grenade: { combatant: Combatant; phase: 'aim' | 'throw' | 'cancel' | 'add' };
   /** up, down: climbed on or got off. thrown: fell. call: whistled for it. rear: it stood on its hind legs. */
-  mount: { combatant: Combatant; mount: Combatant; phase: 'up' | 'down' | 'leap' | 'thrown' | 'call' | 'rear' };
+  mount: { combatant: Combatant; mount: Combatant; phase: 'up' | 'down' | 'leap' | 'thrown' | 'call' | 'rear' | 'strike' };
+  /** A beat of the wings of a mount, this high above the ground. */
+  flap: { mount: Combatant; height: number };
   /** One hoof touches the ground; `strength` 0 (walking) to 1 (full gallop); `leg` in the order of `GAITS`. */
   hoof: { mount: Combatant; strength: number; leg: number };
   /** Was parried and cannot attack for a while. */
@@ -721,7 +723,7 @@ export class CombatWorld {
     }
   }
   private fall(c: Combatant, dt: number, hover: boolean): void {
-    const p = c.position, v = c.velocity;
+    const p = c.position, v = c.velocity; if (fly(this, c, dt)) return;
     if (c.attack && [...c.attack.running.values()].some((s) => s.step.do === 'leap')) return;
     const floor = this.arena.floor(p.x, p.z, p.y + CLIMB);
     if (c.flying && c.alive && c.state !== 'broken' && c.stun !== 'knockdown') {

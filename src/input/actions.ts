@@ -11,7 +11,9 @@ export class ActionState {
   gun = false;
   prone = false;
   /** On a mount: a button that both dodges and gallops waits to know which. Keyboards have one key for each. */
-  riding = false; private late = false;
+  riding = false;
+  /** On a mount that flies. */
+  flying = false; private late = false;
   /** Buttons that are not about the fight: camera, menus. */
   onView: ((action: Action) => void) | null = null;
   /** Asks the companion of this place, from 0, to use its ability. */

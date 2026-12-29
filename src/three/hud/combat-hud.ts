@@ -1,5 +1,5 @@
 import { Vector3, type Camera, type PerspectiveCamera } from 'three';
-import { AID_RULES, blockTop, enemies, mountNear, RULES, scoped, sightOf, snapToCover, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
+import { AID_RULES, blockTop, enemies, heightOf, mountNear, RULES, scoped, sightOf, snapToCover, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
 import { DEFAULT_BINDINGS, type Action, type Bindings, type Device } from '../../input/bindings.js';
 import { withKeys } from '../../input/key-names.js';
 import type { ActorLookup } from '../contracts.js';
@@ -22,7 +22,7 @@ export const HUD_TEXT = { chosen: '◎ alvo do grupo',
   charge: 'Carga', offBalance: 'Desequilibrado', broken: 'Guarda quebrada', counter: 'Contra-ataque', unseen: 'Furtivo', parry: 'Aparado', block: 'Defendido', perfect: 'Esquiva perfeita', spellTip: 'toque: no inimigo · segure: em você',
   head: 'Cabeça', crouching: 'Agachado', cover: 'Protegido', takeCover: 'Proteger-se', grenades: 'Granadas', letGo: 'Solte', throws: 'para lançar · defesa ou mira cancela', reloads: 'Recarregando', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
   smokes: 'Fumaça', bandages: 'Curativos', pressure: 'Pressão', pinned: 'Sob pressão', pinnedFoe: 'Acuado', bandage: 'Fazer curativo', bandaging: 'Fazendo curativo · mova-se para parar', drag: 'arrastar', drop: 'Soltar',
-  steed: 'Vida do cavalo', steedBreath: 'Fôlego do cavalo', ride: 'Montar no', health: 'Vida', stamina: 'Fôlego', mana: 'Mana', guard: 'Guarda',
+  steed: 'Vida da montaria', steedBreath: 'Fôlego da montaria', ride: 'Montar:', health: 'Vida', stamina: 'Fôlego', mana: 'Mana', guard: 'Guarda',
 };
 /** Buttons and what they do. In the ones of the keyboard, `{lock}` becomes the keys of that action, whatever the player chose. */
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
@@ -40,6 +40,12 @@ export const GUN_HINTS: Record<Device, readonly (readonly [string, string])[]> =
 export const RIDE_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
   keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'cavalgar'], ['{1:sprint}', 'galopar'], ['{1:jump}', 'saltar'], ['{1:mount} ou {1:cover}', 'desmontar'], ['{1:light}', 'atacar para onde olha'], ['{1:guard}', 'defender ou mirar'], ['{1:dodge}', 'esquivar na sela'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:swap}', 'trocar de arma'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
   gamepad: [['Analógico esq.', 'cavalgar'], ['B (segurar)', 'galopar'], ['A', 'saltar'], ['Select', 'desmontar'], ['X ou RT', 'atacar para onde olha'], ['LT', 'defender ou mirar'], ['B (tocar)', 'esquivar na sela']],
+  touch: [],
+};
+/** On a mount that flies. */
+const FLY_HINTS: typeof RIDE_HINTS = {
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'guiar'], ['{1:jump}', 'decolar; segure para subir'], ['{1:prone}', 'descer e pousar'], ['{1:sprint}', 'acelerar'], ['{1:mount} ou {1:cover}', 'saltar da sela'], ['{1:light}', 'atacar para onde olha'], ['{1:guard}', 'defender ou mirar'], ['{1:dodge}', 'esquivar na sela'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:swap}', 'trocar de arma'], ['{lock}', 'travar alvo'], ['{1:arsenal}', 'escolher armas']],
+  gamepad: [['Analógico esq.', 'guiar'], ['A', 'decolar; segure para subir'], ['LB', 'descer e pousar'], ['B (segurar)', 'acelerar'], ['Select', 'saltar da sela'], ['X ou RT', 'atacar para onde olha'], ['LT', 'defender ou mirar'], ['B (tocar)', 'esquivar na sela']],
   touch: [],
 };
 interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; after: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
@@ -111,7 +117,7 @@ export class CombatHud {
   private readonly steed: HTMLElement; private readonly steedName: HTMLElement; private readonly steedBars: readonly [Bar, Bar];
   private updateSteed(dt: number): void {
     const m = this.o.player.mount; if (this.steed.hidden === (m !== null)) { this.steed.hidden = m === null; this.root.classList.toggle('riding', m !== null); } if (!m) return;
-    text(this.steedName, m.name); const [health, breath] = this.steedBars, share = m.health / m.stat('maxHealth'); health.set(share, dt); health.low(share < 0.3); breath.set(m.stamina / m.stat('maxStamina'), dt); breath.low(m.exhausted);
+    text(this.steedName, m.ride!.aloft ? `${m.name} · ${Math.round(heightOf(this.o.world, m))} m` : m.name); const [health, breath] = this.steedBars, share = m.health / m.stat('maxHealth'); health.set(share, dt); health.low(share < 0.3); breath.set(m.stamina / m.stat('maxStamina'), dt); breath.low(m.exhausted);
   }
   /** Everything out of sight: menus, the view from above. */
   get hidden(): boolean { return this.root.style.visibility === 'hidden'; }
@@ -159,7 +165,7 @@ export class CombatHud {
   private keys(text: string): string { return withKeys(text, this.o.input?.bindings ?? DEFAULT_BINDINGS); }
   private showDevice(device: Device): void {
     const hint = this.accessibility.controlsHint && CONTROL_HINTS[device].length > 0; if (this.help.hidden === hint) this.help.hidden = !hint;
-    const hints = (this.o.player.mount ? RIDE_HINTS : this.o.player.gun ? GUN_HINTS : CONTROL_HINTS)[device]; const version = this.o.input?.version ?? 0; if (device === this.device && hints === this.hinted && version === this.keysVersion) return;
+    const hints = (this.o.player.mount ? (this.o.player.mount.ride!.definition.fly ? FLY_HINTS : RIDE_HINTS) : this.o.player.gun ? GUN_HINTS : CONTROL_HINTS)[device]; const version = this.o.input?.version ?? 0; if (device === this.device && hints === this.hinted && version === this.keysVersion) return;
     this.hinted = hints; this.keysVersion = version; this.device = device; this.root.classList.toggle('touch', device === 'touch'); this.spellKey = ''; this.help.textContent = '';
     for (const [key, what] of hints) { const b = this.doc.createElement('b'), s = this.doc.createElement('span'); b.textContent = this.keys(key); s.textContent = what; this.help.append(b, s); }
   }

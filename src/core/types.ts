@@ -59,8 +59,10 @@ export interface Intent {
   throwAt: Vec3 | null;
   /** Where the camera (or the eyes) point: free aim and target choice. */
   aimYaw: number; aimPitch: number;
+  /** On a mount that flies: 1 goes up, -1 goes down, 0 stays at that height. */
+  rise: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, smoke: false, throwAt: null, aimYaw: 0, aimPitch: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, smoke: false, throwAt: null, aimYaw: 0, aimPitch: 0, rise: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';
@@ -86,8 +88,10 @@ export interface Box { x: number; z: number; w: number; d: number; h: number }
 export function boxArena(boxes: readonly Box[], half = 25): Arena {
   return {
     floor: () => 0,
-    pushOut(x, z, r) {
+    pushOut(x, z, r, feet = 0) {
       for (const b of boxes) {
+        // over it
+        if (feet >= b.h) continue;
         const left = b.x - b.w / 2, right = b.x + b.w / 2, back = b.z - b.d / 2, front = b.z + b.d / 2, nx = clamp(x, left, right), nz = clamp(z, back, front), d = Math.hypot(x - nx, z - nz); if (d >= r) continue;
         if (d > 1e-6) { x = nx + ((x - nx) / d) * r; z = nz + ((z - nz) / d) * r; continue; }
         // inside: out by the nearest face
