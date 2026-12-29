@@ -34,9 +34,9 @@ const STUN = one('none', 'flinch', 'stagger', 'knockdown', 'launch'), HIT_KIND =
 const time = num(0, 20), size = num(0, 60);
 const hitEffects = arr(obj({ 'effect!': id, seconds: num(0.05, 600), chance: num(0, 1) }), 0, 8);
 const HIT: Fields = { 'damage!': num(0, 100), guard: num(0, 1000), stun: STUN, push: num(-40, 40), blockable: bool, parryable: bool, tier: num(0, 10), kind: HIT_KIND, stop: num(0, 0.5), effects: hitEffects };
-const zoneFields: Fields = { 'radius!': size, grow: num(-30, 60), band: num(0, 20), delay: time, 'duration!': num(0, 120), interval: num(0.05, 60), height: num(0, 50), 'look!': str(40) };
+const zoneFields: Fields = { 'radius!': size, grow: num(-30, 60), band: num(0, 20), delay: time, 'duration!': num(0, 120), interval: num(0.05, 60), height: num(0, 50), smoke: bool, trigger: num(0.1, 20), 'look!': str(40) };
 const ZONE = obj({ ...zoneFields, 'hit!': obj(HIT) });
-const projectileFields: Fields = { 'speed!': num(0.1, 200), 'radius!': num(0.01, 10), 'life!': num(0.05, 60), gravity: num(-50, 50), homing: num(0, 30), head: num(0, 100), falloff: arr(num(0, 1000), 3, 3), pierce: int(0, 100), 'look!': str(40), zone: ZONE };
+const projectileFields: Fields = { 'speed!': num(0.1, 200), 'radius!': num(0.01, 10), 'life!': num(0.05, 60), gravity: num(-50, 50), homing: num(0, 30), head: num(0, 100), falloff: arr(num(0, 1000), 3, 3), pierce: int(0, 100), pressure: num(0, 10), ghost: bool, 'look!': str(40), zone: ZONE };
 const PROJECTILE = obj({ ...projectileFields, 'hit!': obj(HIT) });
 const heights: Fields = { low: num(-20, 20), high: num(-20, 40) };
 const SHAPES: Record<string, Fields> = {
@@ -59,7 +59,7 @@ const STEPS: Record<string, Fields> = {
 };
 const AI = obj({ 'min!': num(0, 100), 'max!': num(0, 100), 'cooldown!': num(0, 600), weight: num(0, 100), below: num(0, 1) });
 const CHARGE = obj({ 'seconds!': num(0.1, 10), draw: obj({ 'damage!': num(0, 1), 'speed!': num(0.05, 1) }), pierce: int(0, 50) });
-const attackOptions: Fields = { mana: num(0, 1000), charge: CHARGE, tracking: num(0, 3600), trackingActive: num(0, 3600), armor: num(0, 9), telegraph: one('parry', 'dodge'), air: one('hover', 'plunge'), noise: num(0, 100), tags: arr(str(40), 0, 20), ai: AI };
+const attackOptions: Fields = { mana: num(0, 1000), charge: CHARGE, tracking: num(0, 3600), trackingActive: num(0, 3600), armor: num(0, 9), telegraph: one('parry', 'dodge'), air: one('hover', 'plunge'), noise: num(0, 100), free: bool, arc: bool, tags: arr(str(40), 0, 20), ai: AI };
 const ATTACK: Fields = { 'id!': id, 'name!': str(80), 'motion!': str(40), 'windup!': time, 'active!': time, 'recovery!': time, 'steps!': arr(free, 1, 64), 'stamina!': num(0, 1000), ...attackOptions };
 const stats = (rule: Rule): Rule => obj(Object.fromEntries(Object.keys(BASE_STATS).map((k) => [k, rule])));
 const EFFECT: Fields = {
@@ -79,7 +79,7 @@ const WEAPON: Fields = {
 };
 const ENEMY: Fields = {
   'id!': id, 'name!': str(80), 'description!': str(600), 'body!': free, 'height!': num(0.1, 30), 'radius!': num(0.05, 15), flying: num(0, 30), 'stats!': stats(num(-1e4, 1e6)),
-  weapon: id, offhand: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool,
+  weapon: id, offhand: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool, group: obj({ health: num(-0.3, 5), guard: num(-0.3, 5), power: num(-0.3, 5) }),
 };
 /** Settings of the ready behaviours, checked against the type of their defaults. */
 const range = { t: 'arr', of: num(0, 100), min: 2, max: 2 } as const;

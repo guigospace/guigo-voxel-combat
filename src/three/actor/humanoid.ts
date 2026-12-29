@@ -41,6 +41,8 @@ const FALL_FRONT: readonly MotionKey[] = [
   { at: 1.2, hip: [0, -10, 0], hipRot: [16, 0, 0], chest: [42, 0, 0], head: [-10, 0, 0], tiltX: 14, lift: 0.5, R: [-0.7, -0.8, 0.6], L: [0.7, -0.8, 0.6], footR: [-2, 0, -6], footL: [2, 0, 5], cape: 12 },
   { at: 1.6, hip: [0, -7, 0], hipRot: [6, 0, 0], chest: [26, 0, 0], head: [2, 0, 0], tiltX: 0, lift: 0, footR: [-2, 0, -5], footL: [2, 0, 5], cape: 16 },
 ];
+/** Most steps per second of each leg inside a skirt. */
+const STEPS = 2.6;
 const BROKEN: PoseSpec = { hip: [0, -6.5, -1.5], hipRot: [6, 0, 0], chest: [34, 8, 6], head: [22, 6, 10], R: [-0.7, -0.85, 0.32], tipR: [-0.2, -0.45, 0.9], edgeR: [0, -1, -0.4], L: [0.65, -0.85, 0.35], grip: 0, footR: [-3, 0, -4], footL: [3, 0, 3], cape: 14 };
 const RISE: PoseSpec = { hip: [0, 0, 0], hipRot: [4, 0, 0], chest: [6, 0, 0], footR: [-1, 3, -5], footL: [1, 9, 4], cape: 2 }, DROP: PoseSpec = { hip: [0, 0, 0], hipRot: [0, 0, 0], chest: [14, 0, 0], footR: [-2.5, 5, -3], footL: [2.5, 3, 3], cape: 46 };
 
@@ -199,7 +201,7 @@ export class Humanoid {
     p[CH.handR + 1]! += b * 0.05; p[CH.handL + 1]! -= b * 0.16;
   }
 
-  private throwK = 0; private throwU = 0; private wallSide = 1; private bowAt = -1; private bowTime = -0.1;
+  private dragK = 0; private throwK = 0; private throwU = 0; private wallSide = 1; private bowAt = -1; private bowTime = -0.1;
   /** The string follows the bar, and lets go from wherever it was. Null for everything that is not drawn. */
   private drawn(run: NonNullable<Combatant['attack']>): number | null {
     if (this.style !== 'bow' || !run.definition.charge) return null;
@@ -251,25 +253,33 @@ export class Humanoid {
     // behind something very low it ducks further
     this.duckK = near(this.duckK, c.crouching && c.cover?.low ? clamp((0.7 - c.top / c.height) / 0.2, 0, 1) : 0, 24);
     if (this.duckK > 0.001) { const q = this.duckK; p[CH.hip + 1]! -= 4.5 * q; p[CH.hip + 2]! -= 1.5 * q; p[CH.chest]! += 16 * q; p[CH.head]! -= 10 * q; }
+    // bent over whoever it drags
+    this.dragK = near(this.dragK, c.dragging ? 1 : 0, 10); if (this.dragK > 0.01) { const q = this.dragK; p[CH.hip + 1]! -= 3 * q; p[CH.chest]! += 34 * q; p[CH.head]! -= 18 * q; p[CH.handL + 1]! -= 0.22 * q; }
     if (this.crouchK > 0.001) { const q = this.crouchK; p[CH.hip + 1]! -= 8.5 * q; p[CH.hip + 2]! -= 2 * q; p[CH.chest]! += 24 * q; p[CH.hipRot]! += 10 * q; p[CH.footR + 2]! -= 3 * q; p[CH.footL + 2]! += 3 * q; p[CH.footR]! -= q; p[CH.footL]! += q; p[CH.handR + 1]! += 0.05 * q; p[CH.head]! += 4 * q; }
-    this.moveK = near(this.moveK, speed > (c.prone ? 0.12 : 0.25) ? 1 : 0, 14); if (this.moveK > 0.01 && this.proneK < 0.9) this.legs(p, this.vz, this.vx, speed, dt, this.moveK * (1 - this.proneK));
+    this.moveK = near(this.moveK, speed > (c.prone ? 0.12 : 0.25) ? 1 : 0, 14); if (this.moveK > 0.01 && this.proneK < 0.9) this.legs(p, this.vz, this.vx, speed, dt, this.moveK * (1 - this.proneK)); this.skeleton.stepping = this.moveK * (1 - this.crouchK) * (1 - this.proneK);
     if (this.proneK > 0.001) this.lie(p, speed, dt);
   }
 
+  /** Longest step that way that fits in the skirt, voxels. */
+  private stride(dx: number, dz: number): number {
+    const { limits: l, legLength } = this.skeleton; if (!l) return Infinity; const reach = (deg: number): number => 2 * legLength * Math.sin(Math.min(60, deg * 0.9) * (Math.PI / 180));
+    return Math.max(3, 1 / Math.hypot(dz / reach(Math.min(l.forward, l.back)), dx / reach(l.open)));
+  }
   /** Feet that stick to the ground: during its support, each foot goes back exactly as fast as the body goes ahead. */
   private legs(p: Pose, z: number, x: number, speed: number, dt: number, k = 1): void {
     const n = Math.hypot(x, z) || 1, dx = x / n, dz = z / n, run = smooth((speed - 1.6) / 2), fast = smooth((speed - 4) / 2), low = this.crouchK, size = this.skeleton.hip.position.y > 0 ? 1 : 1;
-    const voxels = (speed / this.scale / VOXEL) * size, support = 0.64 - 0.24 * run - 0.05 * fast, length = (12 + 9 * run + 4 * fast) * (1 - 0.22 * Math.abs(dx)) * (1 - 0.2 * low);
-    this.phase = (this.phase + (voxels * support * dt) / length) % 1;
+    const voxels = (speed / this.scale / VOXEL) * size, support = 0.64 - 0.24 * run - 0.05 * fast, wide = (12 + 9 * run + 4 * fast) * (1 - 0.22 * Math.abs(dx)) * (1 - 0.2 * low), fits = this.stride(dx, dz), length = Math.min(wide, fits), short = length / wide;
+    // in a long skirt the steps are short and quick, up to a point: then they slide a little, as in the clips of the character package
+    this.phase = (this.phase + Math.min((voxels * support) / length, short < 1 ? STEPS : Infinity) * dt) % 1;
     const foot = (offset: number, at: number, side: number): void => {
       const f = (this.phase + offset) % 1; let along: number, lift = 0;
-      if (f < support) along = length * (0.5 - f / support); else { const u = (f - support) / (1 - support); along = length * (-0.5 + smooth(u)) - Math.sin(u * Math.PI) * 2.5 * run; lift = (2.6 + 4.6 * run + 2 * fast) * Math.sin(Math.PI * u ** 0.8); }
-      const fx = dx * along + side * (1 - 0.6 * run), fz = dz * along + 1.2 * run;
+      if (f < support) along = length * (0.5 - f / support); else { const u = (f - support) / (1 - support); along = length * (-0.5 + smooth(u)) - Math.sin(u * Math.PI) * 2.5 * run * short; lift = (2.6 + 4.6 * run + 2 * fast) * short * Math.sin(Math.PI * u ** 0.8); }
+      const fx = dx * along + side * (1 - 0.6 * run), fz = dz * along + 1.2 * run * short;
       p[at]! += (fx - p[at]!) * k; p[at + 1]! += (lift - p[at + 1]!) * k; p[at + 2]! += (fz - p[at + 2]!) * k;
     };
     foot(0, CH.footR, -1); foot(0.5, CH.footL, 1);
     const mid = Math.PI * 4 * (this.phase - support / 2), sway = Math.cos(Math.PI * 2 * (this.phase - support * 0.1)), calm = 1 - 0.75 * this.guardK;
-    p[CH.hip + 1]! += k * ((-1.2 - 1.6 * run - 0.6 * fast) * (1 - 0.4 * low) + (Math.cos(mid) * (0.5 * (1 - run) - 1.5 * run - 0.5 * fast)));
+    p[CH.hip + 1]! += k * ((-1.2 - 1.6 * run - 0.6 * fast) * (1 - 0.4 * low) + (Math.cos(mid) * (0.5 * (1 - run) - 1.5 * run - 0.5 * fast))) * short;
     // hips look a little to where they go, the chest stays with the target
     let turn = Math.atan2(dx, dz); if (Math.abs(turn) > Math.PI / 2 + 0.01) turn = wrap(turn + Math.PI); turn = clamp(turn * 28, -36, 36);
     p[CH.hipRot + 1]! += k * (turn - sway * (5 + 6 * run)); p[CH.toeR] = p[CH.toeL] = k * turn * 0.3; p[CH.hipRot + 2]! += k * Math.sin(Math.PI * 2 * this.phase) * 3 * run;

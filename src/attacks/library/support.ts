@@ -10,6 +10,8 @@ export const SUPPORT: AttackDefinition[] = [
   support('harden', { name: 'Endurecer', motion: 'cast', windup: 0.6, extra: extra(15, 1, { below: 0.7 }) }, { do: 'effect', time: 0, effect: 'hardened', on: 'self' }),
   support('mend_allies', { name: 'Cura em grupo', motion: 'castHeavy', windup: 1, extra: extra(14, 2) }, { do: 'effect', time: 0, effect: 'regrowth', on: 'allies', range: 10 }),
   support('summon_wolves', { name: 'Chamar lobos', windup: 1.1, extra: { ...extra(20, 2), noise: 15 } }, { do: 'summon', time: 0, enemy: 'wolf', count: 2, limit: 3 }),
+  support('call_guards', { name: 'Chamar a guarda', windup: 1, extra: { ...extra(20, 2), noise: 15 } }, { do: 'summon', time: 0, enemy: 'shield_guard', count: 1, limit: 2 }, { do: 'summon', time: 0, enemy: 'bandit_archer', count: 1, limit: 2 }),
+  support('call_wyrmlings', { name: 'Chamar as sombras', motion: 'castHeavy', windup: 1, extra: extra(20, 2) }, { do: 'summon', time: 0, enemy: 'crow', count: 3, limit: 4 }),
   support('summon_vipers', { name: 'Chamar víboras', motion: 'castHeavy', windup: 1.1, extra: extra(20, 2) }, { do: 'summon', time: 0, enemy: 'viper', count: 2, limit: 3 }),
 ];
 /** An example of mixing: a jump that raises a wall of fear. */

@@ -1,10 +1,12 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { clamp, effects, muzzleOf, timeToContact, throwPath, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { clamp, effects, heldGrenade, muzzleOf, timeToContact, throwPath, yawTo, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
+import { softenOutlines } from '../actor/outline.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
 import { Trail } from './trail.js';
 
+const SMOKE_CUBES = 120, SMOKE_SHADES = [0x6f777f, 0x7f878f, 0x8f979f, 0xa2a9b0, 0xb6bcc2];
 export interface FxOptions {
   /** Warnings turn to it. */
   camera?: Camera;
@@ -15,6 +17,12 @@ export interface FxOptions {
   /** Fewer particles, no pulsing. */
   reducedMotion?: boolean;
   trails?: boolean;
+  /** Line around bodies and marks on the ground that tell friends from enemies. `group` (default): only when someone fights beside the player. */
+  sides?: boolean | 'group';
+  /** Of these two, the line around bodies and the marks on the ground. Both are on by default. */
+  outline?: boolean; marks?: boolean;
+  /** 0 is a solid line around bodies; towards 1 it gets thinner and more see-through. */
+  softness?: number;
   /** Multiplies the number of particles (0.5 on weak phones). */
   density?: number;
 }
@@ -36,20 +44,27 @@ export class CombatFx {
   private time = 0; private pulse = 0; private readonly off: (() => void)[];
 
   constructor(private readonly world: CombatWorld, scene: Object3D, private readonly actors: ActorLookup, options: FxOptions = {}) {
-    this.options = { flashes: true, trails: true, density: 1, ...options };
+    this.options = { sides: 'group', outline: true, marks: true, softness: 0.35, flashes: true, trails: true, density: 1, ...options };
     this.group.name = 'CombatFx'; scene.add(this.group);
-    this.solid = new CubeBatch(this.group, 900); this.glow = new CubeBatch(this.group, 1400, 0.55); this.over = new CubeBatch(this.group, 420, 0.95); this.over.mesh.material.depthTest = false; this.over.mesh.renderOrder = 20;
+    this.solid = new CubeBatch(this.group, 1300); this.glow = new CubeBatch(this.group, 1400, 0.55); this.over = new CubeBatch(this.group, 420, 0.95); this.over.mesh.material.depthTest = false; this.over.mesh.renderOrder = 20;
     this.dust = new CubeParticles(this.group, 900);
     for (let i = 0; i < TRAILS; i++) this.trails.push(new Trail(this.group));
     const { events } = world;
     this.off = [
       events.on('hit', (h) => this.onHit(h)), events.on('block', (h) => this.onBlock(h)), events.on('parry', (h) => this.onParry(h)),
       events.on('guardBreak', ({ combatant: c }) => this.onBreak(c)),
+      events.on('duo', (e) => {
+        const { leader: a, partner: b, target: t } = e, at = t.position, gold = C.duo;
+        if (e.phase === 'start') { for (const c of [a, b]) { this.ring(c.position.x, c.position.y + 0.1, c.position.z, 0.2, 1.6, 0.45, gold, 0.12); this.rise(c, 10, gold, 0xffffff); } if (this.beams.length < 8) this.beams.push({ a, b, age: 0, life: 0.5, color: gold }); this.ring(at.x, at.y + 0.1, at.z, 3.4, t.radius + 0.3, 0.5, gold, 0.14); }
+        else if (e.phase === 'finish') { this.rise(a, 12, gold, 0xffffff); this.world.after(0.5, () => { this.ring(at.x, at.y + 0.1, at.z, 0.4, 5, 0.5, gold, 0.18); this.burst(t.center, 34, 5, gold, 0xffffff, 0.11, 0.7, 4); if (this.options.flashes) this.actors(t)?.flash(gold, 0.14); }); }
+      }),
+      events.on('tactic', (e) => { this.held = e.place ? { ...e.place, range: e.range } : null; if (e.target) this.ring(e.target.position.x, e.target.position.y + 0.1, e.target.position.z, 2.2, e.target.radius + 0.3, 0.5, C.ally, 0.14); }),
       events.on('charged', ({ combatant: c }) => { this.ring(c.position.x, c.position.y + c.height * 0.5, c.position.z, 0.2, 1.3, 0.25, C.chargeFull, 0.08); if (this.options.flashes) this.actors(c)?.flash(C.chargeFull, 0.1); }),
       events.on('dodge', (e) => { const c = e.combatant; this.ghost(c, e.perfect ? C.parryPerfect : C.dodge, e.perfect ? 0.5 : 0.3); if (e.perfect) this.ring(c.position.x, c.position.y + 0.9, c.position.z, 0.3, 1.8, 0.35, C.dodge, 0.07); else this.puff(c, 5, 1.6); }),
       events.on('hoof', ({ mount, strength, leg }) => { if (strength > 0.3 && (leg & 1) === 0) this.puff(mount, Math.round(1 + strength * 3), 0.8 + strength); }), events.on('mount', (e) => { if (e.phase === 'rear' || e.phase === 'thrown') this.puff(e.mount, 12, 2); }),
       events.on('jump', ({ combatant: c }) => this.puff(c, 6, 1.4)), events.on('land', ({ combatant: c, speed }) => { if (speed > 3.5) this.puff(c, Math.min(22, speed * 1.4), Math.min(4, speed * 0.28)); }),
-      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
+      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && !attacker.party && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
+      events.on('revive', ({ combatant: c }) => { this.burst(c.center, 30, 2.4, C.heal, 0xffffff, 0.09, 0.9, -1); }),
       events.on('death', ({ combatant: c }) => { this.lags.delete(c.id); this.burst(c.center, 26, 2.6, C.hurt, 0x5a4a48, 0.09, 0.9, 6); }),
       events.on('remove', ({ combatant: c }) => { this.lags.delete(c.id); this.hidden.delete(c.id); this.burst(c.position, 14, 1.4, 0x5a4a48, 0x2b2430, 0.08, 0.8, -1); }),
       events.on('heal', ({ combatant: c, amount }) => { if (amount >= 1) this.rise(c, 8, C.heal, 0xffffff); }),
@@ -64,12 +79,16 @@ export class CombatFx {
       events.on('shot', ({ combatant: c, weapon }) => this.onShot(c, weapon.id)),
       events.on('projectile', ({ projectile: p }) => {
         // the rules shoot from in front of the body; the eye expects the tip of the barrel
-        if (p.definition.look === 'grenade') { const t = p.owner.throwing && throwPath(this.world, p.owner); if (t) this.landings.set(p, { ...t.end, radius: t.radius }); return; }
+        if (p.definition.look === 'grenade' || p.definition.look === 'canister') { const t = p.owner.throwing && throwPath(this.world, p.owner); if (t) this.landings.set(p, { ...t.end, radius: t.radius }); return; }
         if (!p.owner.weapon?.gun || !this.actors(p.owner)?.muzzle(TIP)) return;
         const d = { x: TIP.x - p.position.x, y: TIP.y - p.position.y, z: TIP.z - p.position.z }; if (Math.hypot(d.x, d.y, d.z) < 1.6) this.fromBarrel.set(p, d);
         if (p.attack) this.onShot(p.owner, p.owner.weapon.id);
       }),
-      events.on('zone', ({ zone: z }) => { if (z.definition.look === 'explosion') this.onExplosion(z); }),
+      events.on('zone', ({ zone: z }) => { const { look, smoke, radius: r } = z.definition; if (look === 'explosion') this.onExplosion(z); else if (smoke) { const p = { x: z.position.x, y: z.position.y + 0.4, z: z.position.z }; this.burst(p, 26, r * 1.5, 0xd4d8dc, 0xa8b0b8, 0.3, 0.9, -0.8); } else if (look === 'flash') this.onFlash(z); }),
+      // a trap goes off at the end of its warning
+      events.on('zoneEnd', ({ zone: z }) => { if (z.definition.look === 'mine' && z.armed) this.onExplosion(z); }),
+      events.on('aid', (e) => { if (e.phase === 'end') this.rise(e.target, 12, 0xf4efe2, C.heal); }),
+      events.on('pinned', (e) => { if (e.on) this.puff(e.combatant, 8, 1.2); }),
       events.on('projectileEnd', ({ projectile: p, struck }) => {
         const l = lookOf(p.definition.look);
         if (p.definition.look === 'bullet') { if (!struck && p.age < p.definition.life - 0.02) this.burst(p.position, 4, 2.2, l.second, 0xfff0c0, 0.05, 0.3, 7); return; }
@@ -81,22 +100,27 @@ export class CombatFx {
   update(seconds: number): void {
     const dt = Math.min(0.1, Math.max(0, seconds || 0)), { world } = this; this.time += dt; this.pulse += dt * 60;
     this.solid.begin(); this.glow.begin(); this.over.begin();
-    for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); this.drawCharge(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
+    const me = this.options.player, sides = this.options.sides === 'group' ? world.combatants.some((c) => c.party && c !== me) : this.options.sides === true;
+    softenOutlines(this.options.softness ?? 0);
+    for (const c of world.combatants) { this.drawSide(c, sides); if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); this.drawCharge(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
     for (const t of this.trails) { const o = t.owner as Combatant | null; if (o && (!o.alive || !o.attack || !striking(o))) t.owner = null; t.update(o?.freeze ? dt * 0.15 : dt, this.trailColor.get(t) ?? C.playerTrail); }
+    if (this.held) this.circle(this.glow, this.held.x, this.held.y + 0.05, this.held.z, this.held.range, 0.24, 0.03, C.ally, 48, this.options.reducedMotion ? 0 : this.time * 0.05);
     for (const z of world.zones) this.drawZone(z);
-    for (const p of world.projectiles) { this.drawProjectile(p, dt); const l = this.landings.get(p); if (l) this.blastArea(l, l.radius, C.telegraphDodge); }
+    for (const p of world.projectiles) { this.drawProjectile(p, dt); const l = this.landings.get(p); if (l) this.blastArea(l, l.radius, p.definition.look === 'canister' ? 0xd4d8dc : C.telegraphDodge); }
     if (this.options.player?.throwing) this.drawThrow(this.options.player);
     for (const g of this.ghosts) if (g.age < g.life) { g.age += dt; this.silhouette(g.x, g.y, g.z, g.yaw, g.height, g.radius, g.color, Math.max(0, 1 - g.age / g.life)); }
     for (const r of this.rings) if (r.age < r.life) { r.age += dt; const u = Math.min(1, r.age / r.life), e = 1 - (1 - u) ** 2; this.circle(this.glow, r.x, r.y + r.lift * u, r.z, r.from + (r.to - r.from) * e, r.size * (1 - u * 0.8), r.size * (1 - u * 0.8), r.color, 26, 0); }
     for (let i = this.beams.length - 1; i >= 0; i--) { const b = this.beams[i]!; b.age += dt; if (b.age >= b.life) { this.beams.splice(i, 1); continue; } this.line(b.a, b.b, b.color, 0.07 * (1 - b.age / b.life), Math.min(1, b.age / b.life * 2.5)); }
     this.solid.end(); this.glow.end(); this.over.end(); this.dust.update(dt);
   }
-  dispose(): void { for (const f of this.off) f(); for (const t of this.trails) t.dispose(); this.solid.dispose(); this.glow.dispose(); this.over.dispose(); this.dust.dispose(); this.group.removeFromParent(); this.beams.length = 0; this.lags.clear(); }
+  dispose(): void { for (const f of this.off) f(); for (const c of this.world.combatants) this.actors(c)?.outline?.(null); for (const t of this.trails) t.dispose(); this.solid.dispose(); this.glow.dispose(); this.over.dispose(); this.dust.dispose(); this.group.removeFromParent(); this.beams.length = 0; this.lags.clear(); }
 
   /** Cubes that burst from a point; free for the game to use. */
   burst(at: { x: number; y: number; z: number }, count: number, speed: number, color: number, second: number, size: number, life: number, gravity = 9): void {
     for (let i = 0, n = this.amount(count); i < n; i++) { const a = Math.random() * TAU, up = Math.random() * 1.6 - 0.5, s = speed * (0.4 + Math.random() * 0.8); this.dust.emit(at.x, at.y, at.z, Math.cos(a) * s, up * s, Math.sin(a) * s, size * (0.6 + Math.random() * 0.8), life * (0.5 + Math.random() * 0.6), i % 3 ? color : second, gravity); }
   }
+  /** The place the group defends. */
+  private held: { x: number; y: number; z: number; range: number } | null = null;
   private amount(n: number): number { return Math.ceil(n * (this.options.density ?? 1) * (this.options.reducedMotion ? 0.5 : 1)); }
   private ring(x: number, y: number, z: number, from: number, to: number, life: number, color: number, size: number, lift = 0): void { let r = this.rings[0]!; for (const o of this.rings) if (o.age >= o.life) { r = o; break; } Object.assign(r, { x, y, z, from, to, life, color, size, lift }); r.age = 0; }
   private ghost(c: Combatant, color: number, life: number): void { let g = this.ghosts[0]!; for (const o of this.ghosts) if (o.age >= o.life) { g = o; break; } g.x = c.position.x; g.y = c.position.y; g.z = c.position.z; g.yaw = c.yaw; g.height = c.height; g.radius = c.radius; g.color = color; g.life = life; g.age = 0; }
@@ -111,6 +135,19 @@ export class CombatFx {
     for (let i = 0, k = this.amount(big ? 7 : 1); i < k; i++) this.dust.emit(from.x, from.y, from.z, s * (1 + Math.random() * 2) + (Math.random() - 0.5), 0.3 + Math.random() * 0.5, n * (1 + Math.random() * 2) + (Math.random() - 0.5), big ? 0.09 : 0.05, 0.4, C.dust, -0.6, 4);
     if (weapon === 'rocketLauncher') { for (let i = 0, k = this.amount(10); i < k; i++) this.dust.emit(from.x - s * 1.2, from.y, from.z - n * 1.2, -s * (2 + Math.random() * 3), Math.random(), -n * (2 + Math.random() * 3), 0.13, 0.6, C.dust, -0.4, 3); return; }
     const size = big ? 0.045 : 0.03, out = 1.3 + Math.random() * 0.6; this.dust.emit(from.x - s * 0.45, from.y + 0.03, from.z - n * 0.45, -n * out, 1.6 + Math.random() * 0.6, s * out, size, 0.6, weapon === 'shotgun' ? 0xc4302b : 0xe0b050, 9, 0.6);
+  }
+  private onFlash(z: Zone): void {
+    const p = { x: z.position.x, y: z.position.y + 0.8, z: z.position.z }, r = z.definition.radius; this.ring(p.x, p.y, p.z, 0.2, r, 0.3, 0xffffff, 0.24);
+    this.burst(p, 34, r * 3, 0xffffff, 0xfff6d0, this.options.reducedMotion ? 0.09 : 0.2, 0.35, 1);
+  }
+  /** Big slow cubes that turn on the spot; the ones too near the camera leave, so that who is inside still sees something. */
+  private drawSmoke(z: Zone, left: number): void {
+    const p = z.position, r = z.radius * Math.min(1, 0.25 + z.age * 1.6), eye = this.options.camera?.position, t = this.options.reducedMotion ? 0 : this.time, high = z.definition.height ?? 2.5, k = Math.min(1, left / 1.2);
+    for (let i = 0; i < SMOKE_CUBES; i++) {
+      const u = (i * 0.618034) % 1, a = i * 2.39996 + t * (0.05 + u * 0.07), d = Math.sqrt((i + 0.5) / SMOKE_CUBES) * r * 0.96, y = p.y + 0.25 + u * (high - 0.45) * Math.sqrt(Math.max(0.12, 1 - 0.8 * (d / r) ** 2)) + Math.sin(t * 0.7 + i) * 0.08, x = p.x + Math.sin(a) * d, w = p.z + Math.cos(a) * d; let size = (0.5 + ((i * 0.37) % 1) * 0.45) * k * Math.min(1, 0.4 + z.age * 2);
+      if (eye) { const near = Math.hypot(eye.x - x, eye.y - y, eye.z - w); if (near < 3.4) size *= Math.max(0, (near - 1.6) / 1.8); }
+      if (size > 0.02) this.solid.box(x, y, w, size, size * 0.85, size, SMOKE_SHADES[(i * 7 + (u < 0.4 ? 0 : 2)) % (u < 0.4 ? 3 : 5)]!, a * 1.7);
+    }
   }
   private onExplosion(z: Zone): void {
     const p = { x: z.position.x, y: z.position.y + 0.5, z: z.position.z }, r = z.definition.radius;
@@ -193,7 +230,7 @@ export class CombatFx {
     const size = left < 0.22 ? 0.05 : 0.018; this.glow.oriented(m.x + x * l / 2, m.y + y * l / 2, m.z + z * l / 2, size, size, l, color, Q.setFromUnitVectors(ALONG, V.set(x, y, z)));
   }
   private drawTelegraph(c: Combatant): void {
-    const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || a.contacted) return;
+    const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || c.party || a.contacted) return;
     const left = timeToContact(a), u = clamp(1 - left / Math.max(a.definition.windup, (a.definition.charge?.seconds ?? 0) + 0.4), 0, 1), now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];
     const size = (0.028 + 0.02 * u) * (now && !this.options.reducedMotion ? 1.45 : 1) * Math.max(1, Math.sqrt(c.height / 1.6)), x = c.position.x, y = c.position.y + c.height + 0.45, z = c.position.z;
     this.glyph(rows, x, y, z, size, now ? 0xffffff : color, color);
@@ -211,6 +248,11 @@ export class CombatFx {
   }
   private drawZone(z: Zone): void {
     const d = z.definition, look = lookOf(d.look), p = z.position, delay = d.delay ?? 0, friendly = z.owner.team === this.options.player?.team;
+    if (d.smoke) { this.drawSmoke(z, d.duration - z.age); return; }
+    if (d.trigger && !z.armed) { // a trap: small, with a light that blinks
+      const on = (z.waited ?? 0) < 0.8 || Math.sin(this.time * 6) > 0.4; this.solid.box(p.x, p.y + 0.05, p.z, 0.34, 0.1, 0.34, 0x4a5238); this.solid.box(p.x, p.y + 0.12, p.z, 0.16, 0.06, 0.16, 0x2f3528); if (on) this.solid.box(p.x, p.y + 0.17, p.z, 0.08, 0.06, 0.08, friendly ? C.ally : C.telegraphDodge);
+      if (friendly) this.circle(this.glow, p.x, p.y + 0.04, p.z, d.trigger, 0.08, 0.03, C.ally, 18, 0); return;
+    }
     if (z.age < delay) {
       const u = z.age / delay, color = friendly ? look.color : C.telegraphDodge, n = Math.min(56, Math.ceil(16 + d.radius * 9));
       this.circle(this.glow, p.x, p.y + 0.04, p.z, d.radius, 0.1, 0.05, color, n, 0);
@@ -236,8 +278,8 @@ export class CombatFx {
   private readonly landings = new WeakMap<Projectile, { x: number; y: number; z: number; radius: number }>();
   /** The arc of the grenade in the hand, where it lands and all that it reaches. Seen through walls, because it goes over them. */
   private drawThrow(c: Combatant): void {
-    if (c.throwing!.gone) return; const path = throwPath(this.world, c); if (!path) return;
-    const color = path.caught.length ? C.telegraphDodge : C.chargeFull, look = lookOf(c.grenade!.look), h = this.actors(c)?.offHand?.(TIP) ?? path.points[0]!;
+    if (c.throwing!.gone) return; const path = throwPath(this.world, c), { smoke } = c.throwing!; if (!path) return;
+    const color = smoke ? 0xd4d8dc : path.caught.length ? C.telegraphDodge : C.chargeFull, look = lookOf(heldGrenade(c)?.look ?? 'grenade'), h = this.actors(c)?.offHand?.(TIP) ?? path.points[0]!;
     for (const q of look.parts) this.solid.box(h.x + q[0], h.y + q[1], h.z + q[2], q[3], q[4], q[5], q[6], 0);
     // dots that run along it, evenly spaced
     let left = 0.7 + ((this.options.reducedMotion ? 0 : this.time * 2) % 0.5), dots = 0;
@@ -246,7 +288,7 @@ export class CombatFx {
       for (; left <= l && dots < 70; left += 0.5, dots++) { const u = left / l; this.over.box(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u, 0.07, 0.07, 0.07, color, c.yaw); } left -= l;
     }
     this.blastArea(path.end, path.radius, color);
-    for (const t of path.caught) this.circle(this.over, t.position.x, t.position.y + 0.06, t.position.z, t.radius + 0.2, 0.1, 0.05, color, 10, this.time * 2);
+    if (!smoke) for (const t of path.caught) this.circle(this.over, t.position.x, t.position.y + 0.06, t.position.z, t.radius + 0.2, 0.1, 0.05, color, 10, this.time * 2);
   }
   /** Edge and centre of an explosion that is coming, lying on the ground whatever its shape. */
   private blastArea(at: { x: number; y: number; z: number }, radius: number, color: number): void {
@@ -264,6 +306,17 @@ export class CombatFx {
     if (v.y < -4 && Math.hypot(v.x, v.z) < 1) { const y = this.world.arena.floor(at.x, at.z, at.y), high = Math.max(0, at.y - y); if (Number.isFinite(y)) this.circle(this.glow, at.x, y + 0.05, at.z, 0.35 + high * 0.06, 0.1, 0.05, C.telegraphDodge, 14, 0); }
   }
   private drawBroken(c: Combatant): void { const p = c.position, y = p.y + c.height + 0.12; for (let i = 0; i < 5; i++) { const a = this.time * 4 + (i / 5) * TAU; this.solid.box(p.x + Math.sin(a) * 0.32, y + Math.sin(a * 2) * 0.05, p.z + Math.cos(a) * 0.32, 0.08, 0.08, 0.08, i % 2 ? C.guardBreak : 0xfff0d0, a); } }
+  /** Friends stand on a round line; enemies on four spikes, that close in on whoever is after the player. Shape and colour say the same thing. */
+  private drawSide(c: Combatant, on: boolean): void {
+    const me = this.options.player, actor = this.actors(c); if (!me || !actor) return; const friend = c.team === me.team, d = Math.hypot(c.position.x - me.position.x, c.position.z - me.position.z);
+    // who is not seen is not told, and mounts and doubles have no side
+    const show = on && c.alive && d < 32 && !c.ride && c.stat('visibility') > 0.5 && (friend ? c.party : c.brain !== null);
+    actor.outline?.(show && this.options.outline && c !== me ? (friend ? C.ally : C.foe) : null); if (!show || !this.options.marks || c.mount) return;
+    const { x, z } = c.position, y = this.world.arena.floor(x, z, c.position.y + 0.3) + 0.03, r = c.radius + 0.24;
+    if (friend) { this.circle(this.glow, x, y, z, r, c === me ? 0.05 : 0.12, 0.02, c === me ? 0xffffff : C.ally, Math.round(r * 30), 0); return; }
+    const after = c.lock === me, turn = after ? yawTo(c.position, me.position) : c.yaw, k = after && !this.options.reducedMotion ? 0.05 * Math.sin(this.time * 7) : 0;
+    for (let i = 0; i < 4; i++) { const a = turn + (i / 4) * TAU, front = after && i === 0 ? 1.7 : 1; for (let n = 0; n < 3; n++) { const at = r + k + n * 0.13 * front, w = (0.42 - n * 0.14) * front; this.glow.box(x + Math.sin(a) * at, y, z + Math.cos(a) * at, w, 0.02, 0.13 * front, C.foe, a); } }
+  }
   private drawVisibility(c: Combatant): void {
     const gone = c.stat('visibility') <= 0.05; if (gone === this.hidden.has(c.id)) return;
     if (gone) this.hidden.add(c.id); else this.hidden.delete(c.id); this.actors(c)?.setOpacity(gone ? 0.28 : 1);

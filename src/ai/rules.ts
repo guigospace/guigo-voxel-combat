@@ -17,6 +17,8 @@ export const BRAIN_RULES = {
   searchTime: 6,
   /** Who notices someone warns allies this near, after a moment. */
   alertRange: 8, alertDelay: 0.5,
+  /** Who made the most to deserve it seems this many metres nearer when choosing a target. */
+  threatMetres: 8,
   /** Gives up when this far from its post. */
   leash: 32,
   /** Simultaneous attackers on the same target. */
@@ -29,6 +31,8 @@ export const BRAIN_RULES = {
   gunReload: 0.35,
   /** Seconds between the starts of two attacks on the same target, whoever makes them; 0 lets them overlap. */
   attackGap: 1,
+  /** The same two for who fights beside a player: they do not wait so much for each other. */
+  partyTokens: 3, partyGap: 0.3,
   /** Longer pauses in a crowd: 0.4 adds 40% for each ally fighting the same target. */
   crowdPause: 0.4,
   /** Off: in a group, who is behind the target walks around to where it can be seen before attacking. */

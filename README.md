@@ -13,14 +13,14 @@ npm install
 npm run dev
 ```
 
-Abra `http://localhost:5178/arena/`, escolha até duas armas, magias e adversários. A tecla `K` abre o painel para ajustar a câmera durante a luta. Em `/lab/` dá para ver cada animação quadro a quadro.
+Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e adversários. A tecla `K` abre o painel para ajustar a câmera e a linha em volta dos personagens durante a luta. Em `/lab/` dá para ver cada animação quadro a quadro.
 
 ## O que vem pronto
 
 - **Combate:** combos sem recompensa para spam, golpes pesados e arco com barra de carga, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
   stamina e mana.
 - **10 armas medievais** e **162 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
-- **22 inimigos**, dois deles chefes, em **14 encontros**: bandidos, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **22 inimigos**, dois deles chefes, em **15 encontros**: bandidos, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
 - **Armas de fogo:** pistola, submetralhadora, fuzil, escopeta, rifle de precisão, lança-míssil e minigun, com munição, recarga, coice, dispersão, tiro na
   cabeça, quatro miras (duas com luneta) e troca entre duas armas. Dá para atirar andando, agachado e deitado.
 - **Cobertura:** você encosta em qualquer parede baixa ou alta, sai para atirar e volta. Os atiradores inimigos fazem o mesmo: cada um acha o seu
@@ -28,7 +28,12 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias e adversár
 - **Granada:** segure para mirar, solte para lançar. O arco, o ponto de queda e a área da explosão aparecem antes, em vermelho se alguém for atingido.
 - **Montaria:** dois cavalos, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
   cavalo morrer. Assobie e ele vem.
+- **Aliados:** até três companheiros lutam sozinhos ao seu lado, entre seis papéis: Guardião, Duelista, Assassino, Atirador, Curandeiro e Mago. Cada um tem cinco
+  habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar, segurar posição, flanquear, fogo de cobertura ou emboscada. Cada aliado também segue até três regras "se… então…" que você escolhe. Jogadas boas enchem a barra do ataque combinado: um aliado abre a guarda e você finaliza, de um jeito para cada par de papéis.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
+- **Grupo com armas de fogo:** mais seis papéis (Assalto, Suporte, Batedor, Franco-atirador, Médico e Demolidor), com cinco habilidades cada. Eles se protegem, cercam o inimigo, jogam granada e fumaça e arrastam quem caiu para longe dos tiros.
+  Tiros que passam perto deixam qualquer um acuado. A cura é por curativos, e a vida tem blocos. No menu da arena, "Grupos prontos" monta tudo com um clique.
+- **Visão tática:** um botão mostra a luta de cima, quase parada, para dar ordens a um aliado, a vários ou a todos: mover, atacar, flanquear, prender, granada, esperar e outras, em sequência ou ao seu sinal. Antes de confirmar, bonecos mostram onde cada um vai ficar, o caminho e em quem vai atirar. No controle, uma ordem de ataque são três toques: quem, em quem, confirmar.
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
 - **Botões:** uma janela para trocar teclas e botões do mouse, inclusive os laterais. As dicas na tela acompanham a escolha.
 - **Armas a qualquer momento:** Tab abre a lista e troca a que está na mão ou a guardada, sem recomeçar a luta.

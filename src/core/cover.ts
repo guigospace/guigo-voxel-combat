@@ -1,5 +1,6 @@
 import type { Combatant } from './combatant.js';
 import { angleDelta, clamp, flatDistance, forward, type Arena, type Vec3 } from './types.js';
+import { PRESSURE_RULES } from './suppression.js';
 import type { CombatWorld } from './world.js';
 
 /** Tunable numbers of hiding behind things, like `RULES`. Metres and seconds. */
@@ -105,14 +106,19 @@ export function enterCover(world: CombatWorld, c: Combatant): boolean {
 }
 export function leaveCover(world: CombatWorld, c: Combatant): void { if (c.cover) { c.cover = null; world.events.emit('cover', { combatant: c, on: false }); } }
 
+/** What cannot be done from behind something. */
+const LEAVING = new Set(['strike', 'lunge', 'leap', 'blink', 'execute', 'wave']);
 /** Once per step, after the posture: moves along the wall, comes out to shoot and hides again. */
 export function stepCover(world: CombatWorld, c: Combatant, dt: number): void {
   const v = c.cover; if (!v) return;
-  const i = c.intent, moving = Math.hypot(i.x, i.z) > 0.2, melee = c.attack !== null && !c.attack.definition.steps.some((s) => s.do === 'projectile');
+  const i = c.intent, moving = Math.hypot(i.x, i.z) > 0.2, sends = c.attack !== null && c.attack.definition.steps.some((s) => s.do === 'projectile'), melee = c.attack !== null && !sends && (c.attack.definition.steps.length === 0 || c.attack.definition.steps.some((s) => LEAVING.has(s.do)));
   const thrown = c.state === 'dodge' || c.state === 'broken' || c.state === 'dead' || (c.state === 'stun' && (c.stun === 'knockdown' || c.stun === 'launch'));
-  if (thrown || melee || !c.grounded || c.prone || i.prone || (i.sprint && moving) || flatDistance(c.position, v.position) > COVER_RULES.step + 0.6) { leaveCover(world, c); return; }
+  if (thrown || melee || !c.grounded || c.prone || i.prone || (i.sprint && moving) || flatDistance(c.position, v.position) > COVER_RULES.step + 0.6) {
+    // it had asked to leave as well: asking twice would put it back
+    if (c.buffered?.command.type === 'cover') c.buffered = null; leaveCover(world, c); return;
+  }
   if (c.state === 'stun') { v.out = Math.max(0, v.out - dt / COVER_RULES.hide); c.crouching = v.low; return; }
-  const g = c.gun, wants = c.throwing ? !v.low : c.attack !== null || (g ? g.reload < 0 && c.swapTime <= 0 && (i.guard || i.trigger || g.wanted > 0 || g.hot > HOT - COVER_RULES.linger) : i.guard && Boolean(c.weapon?.ranged));
+  const g = c.gun, wants = c.throwing ? !v.low : c.attack !== null ? sends : (g ? g.reload < 0 && c.swapTime <= 0 && (i.guard || i.trigger || g.wanted > 0 || g.hot > HOT - COVER_RULES.linger) : i.guard && Boolean(c.weapon?.ranged));
   if (wants) {
     const aim = c.throwing ? c.throwing.yaw : c.attack && c.lock ? Math.atan2(c.lock.position.x - v.position.x, c.lock.position.z - v.position.z) : i.aimYaw;
     // chosen on the way out; while out it only changes when that way is no longer good
@@ -123,7 +129,7 @@ export function stepCover(world: CombatWorld, c: Combatant, dt: number): void {
     if (v.away > COVER_RULES.leave) { leaveCover(world, c); return; }
     if (Math.abs(slide) > 0.35) slideAlong(world, c, v, slide > 0 ? 1 : -1, c.stat('moveSpeed') * COVER_RULES.speed * Math.min(1, Math.abs(slide)) * dt);
   } else v.away = 0;
-  v.out = clamp(v.out + (wants ? dt / COVER_RULES.out : -dt / COVER_RULES.hide), 0, 1);
+  v.out = clamp(v.out + (wants ? dt / (COVER_RULES.out * (c.pinned ? PRESSURE_RULES.slow : 1)) : -dt / COVER_RULES.hide), 0, 1);
   c.crouching = v.low ? !(wants && v.peek !== null && v.out > 0.3) && !(v.peek === null && wants && Math.abs(angleDelta(v.yaw, i.aimYaw)) > 1.75) : i.crouch && v.out <= 0.3;
 }
 /** One step along the wall, going round what is not flat. Stops where the body would show. */

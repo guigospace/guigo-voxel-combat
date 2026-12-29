@@ -23,7 +23,7 @@ export class Senses {
     // in a fight it keeps an eye on whom it already knows; from behind, only touch gives someone away
     const known = this.tracks.get(other.id)?.aware ?? false, angle = Math.abs(angleDelta(self.yaw, yawTo(self.position, other.position)));
     if (angle > R.viewAngle && !(known && d < 8) && !(d < R.touchRange && !other.crouching)) return 0;
-    return world.arena.clear(self.center, other.center) ? Math.max(0.05, 1 - d / range) : 0;
+    return world.arena.clear(self.center, other.center) && !world.smoked(self.center, other.center) ? Math.max(0.05, 1 - d / range) : 0;
   }
 
   update(world: CombatWorld, self: Combatant, dt: number): void {

@@ -157,6 +157,50 @@ claude --plugin-dir caminho\para\guigo-voxel-combat
 
 O conteúdo criado fica em `combat-content.json`, na pasta do jogo. Depois de mudar o código do pacote, gere tudo de novo com `npm run build:bundle`.
 
+## Aliados
+
+Três registros: `roles` (quem são), `postures` (como lutam) e `abilities`. Uma habilidade é um ataque comum, com os mesmos passos, mais recarga e alcance:
+
+```ts
+import { abilities, hitOf, Party, roles } from 'guigo-voxel-combat';
+
+abilities.register({
+  id: 'mage_spark', role: 'mage', name: 'Centelha', description: 'Explode em volta do alvo.', cooldown: 10, aim: 'enemy', range: 14,
+  attack: { id: 'mage_spark', name: 'Centelha', motion: 'cast', windup: 0.3, active: 0.1, recovery: 0.4, stamina: 0, steps: [
+    { do: 'zone', time: 0, place: 'target', zone: { radius: 2, duration: 0.1, look: 'lightning', hit: { ...hitOf({ damage: 2, kind: 'magic' }), power: 10 } } },
+  ] },
+});
+const party = new Party(world, player);
+party.add('mage', { ability: 'mage_spark', posture: 'aggressive' });
+party.order(0);                       // o primeiro aliado usa a habilidade
+party.setPosture(0, 'defensive');
+```
+
+Para trocar de personagem, crie `const troca = new PartySwitcher(party, input)`, chame `world.update(dt * troca.update(dt))` depois de `input.update(dt)`, passe `switcher: troca` ao `CombatHud`
+e ouça `control`. A câmera lenta (`SlowMotion`, números em `SLOW_RULES`) também serve sozinha. `ARMS` diz como a IA luta com cada arma: inclua as suas.
+
+Táticas são dados: `tactics.register({ id, name, description, icon, focus | spread | around, leash, range })`; `flank`, `suppress`, `ambush` e `cooldown` também são opções; as oito primeiras vão para a roda, e `party.command(id)` usa qualquer uma (evento `tactic`).
+
+Ordens: `party.assign('move', { who: [aliado], at, queue, signal })` devolve `{ who, reason }`: quem aceitou, ou por que ninguém aceitou. Sem `who`, vale para todos. `party.stay()`, `setFire(quem, 'free' | 'return' | 'hold')`, `recall()` e `go()` (dá o sinal) completam. Ordens novas entram no registro `orders`; o evento é `order` (`given`, `done`…).
+
+Previsão: `foreseeTactic(party, 'pincer', { target, at })` e `foreseeOrder(party, 'flank', { who, target })` devolvem `{ moves, areas, ends }` sem mudar nada, ou `null` se ninguém puder. `command` e `assign` mandam os aliados para os mesmos abrigos.
+
+Visão tática pronta: `createCommandMode({ party, input, camera, scene, element, container, actors, yaw, hud })`, de `/three`. A cada quadro: `const tempo = dt * visao.update(dt)` depois de `input.update(dt)`, e `visao.draw(dt)` depois da câmera e dos corpos. Chame `visao.toggle()` quando `input.onView` receber `command`. Os textos estão em `COMMAND_TEXT`, os números em `VIEW_RULES` e `COMMAND_INPUT`. Para outra interface, use só `CommandView`, que não depende de Three.js.
+
+Ataque combinado: `party.union.strike(aliado?)`, com a barra em `party.union.value` (0 a 1). O que cada papel faz está no registro `duos`, com o id do papel: `{ id, name, opener, finisher }`, e cada parte tem um ataque comum. Um papel sem registro usa o do Duelista. `DUO_RULES` tem os ganhos da barra; os eventos são `union` (encheu) e `duo` (`start`, `finish`, `end`).
+
+Armas de fogo: os papéis `assault`, `support`, `scout`, `sniper`, `medic` e `demolisher` usam `kit` (`grenades`, `smokes`, `bandages`, `sidearm`) e `aid` (rapidez para curar e levantar). Para a vida em blocos, crie o jogador com `blocks: 4, bandages: 2, smokes: 1`: os aliados seguem o líder. Os números estão em `PRESSURE_RULES`, `AID_RULES`, `SQUAD_RULES` e `GUN_RULES.flank`.
+Num ataque, `projectile.pressure` diz quanto a bala pressiona, `ghost` atravessa paredes, `zone.smoke` é fumaça, `zone.trigger` é armadilha, `free` não gasta munição e `arc` dispensa linha de tiro. Granadas novas aceitam `zone`. Nas táticas, `for: 'guns' | 'blades'` escolhe a roda. Eventos: `pinned`, `aid` e `callout` (as frases ficam em `CALLOUTS`).
+
+Regras de aliados: `party.setRules(0, [{ when: 'group_hurt', then: 'ability' }])`. As partes são dados nos registros `conditions` (`find` devolve quem achou, `true` ou `false`) e `responses` (`act` devolve `false` quando não dá agora, e a próxima regra tem a vez). `ruleFits` diz se combinam e `RULE_ADVICE` tem a sugestão de cada papel.
+
+Um inimigo com `boss: true` cresce com o grupo: `PARTY_RULES.boss` diz quanto por aliado, e `group: { health, guard, power }` muda isso para ele. Em `brainOptions`, `outnumbered` encurta as pausas quando está cercado, `restless` é a chance de mudar de alvo depois de um ataque e `reinforce` é o ataque que chama ajuda a cada fase.
+
+- `power: 10` no golpe faz o dano não depender da arma na mão: `damage: 1` vale 10 pontos.
+- `aim: 'self'` com `near: 2` faz o aliado chegar a 2 m de um inimigo antes de usar.
+- Passos novos, úteis em qualquer ataque: `mend`, `taunt`, `gather`, `chain`, `execute` e `forgotten`.
+- O que cada papel prefere atacar fica em `taste`; o peso da ameaça, em `BRAIN_RULES.threatMetres` e no atributo `threat`; o ritmo do grupo, em `partyTokens` e `partyGap`.
+
 ## Montarias
 
 `mounts` é o registro. Parta de uma que existe e mude o que quiser:

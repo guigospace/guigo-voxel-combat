@@ -17,16 +17,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 .picks input:checked + span { background: #e6b65c; border-color: #e6b65c; color: #1b1a12; font-weight: 700; }
 .picks input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .picks input:disabled + span { opacity: .4; }
+#menu .member { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+#menu .member b { width: 74px; }
+#menu .rules { flex-basis: 100%; font-size: 15px; }
+#menu .rules summary { cursor: pointer; padding: 5px 0; color: #ffd24a; width: max-content; }
+#menu .rules p { margin: 0 0 6px; color: #cfc6b0; font-size: 14px; }
+#menu .rules button { font-size: 15px; padding: 8px 14px; min-height: 0; background: #2c3b30; }
+#menu .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+#menu .rule select { max-width: 100%; }
+#menu .member small { flex-basis: 100%; color: #cfc6b0; font-size: 14px; }
+#menu select { font: inherit; padding: 8px 10px; color: #f2ead8; background: #2a3327; border: 2px solid #3d4a38; max-width: 100%; color-scheme: dark; }
+#menu select[hidden] { display: none; } #menu select:disabled { opacity: .6; } #menu select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu button { font: inherit; font-weight: 700; font-size: 19px; padding: 12px 30px; border: 0; background: #c4472f; color: #fff; cursor: pointer; }
 #menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu :is(.keys, .camera) { background: #2c3340; font-size: 17px; padding: 13px 18px; } #menu :is(.keys, .camera):hover { background: #3d4759; }
 #menu button:disabled { opacity: .45; cursor: default; }
+#menu .kits { display: flex; flex-wrap: wrap; gap: 8px; } #menu .kits button { font-size: 16px; padding: 11px 16px; background: #2f5a4a; } #menu .kits button:hover { background: #3b705c; } #menu .kits small { flex-basis: 100%; color: #cfc6b0; font-size: 14px; }
 #menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #menu .row label { color: #cfc6b0; }
 /* the touch controls rest while the menu is open */
-body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause, #tune, #arms) { visibility: hidden; }
+body:has(#menu:not([hidden])) :is(.gvt, .gvh, .gvc, #pause, #tune, #arms) { visibility: hidden; }
 #pause { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 16px/1 inherit; cursor: pointer; }
 :is(#tune, #arms) { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 52px); height: 44px; padding: 0 14px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 14px/1 inherit; cursor: pointer; }
+body.above :is(#arms, #tune) { visibility: hidden; }
 body.tuning :is(#arms, #tune, #pause, .gvh-spells, .gvh-tip, .gvh-gun) { visibility: hidden; }
 @media not (pointer: coarse) { #pause { display: none; } #tune { right: 8px; } }
 #arms { right: calc(max(8px, env(safe-area-inset-right)) + 140px); }

@@ -12,6 +12,10 @@ export class ActionState {
   prone = false;
   /** Buttons that are not about the fight: camera, menus. */
   onView: ((action: Action) => void) | null = null;
+  /** Asks the companion of this place, from 0, to use its ability. */
+  /** While someone is being chosen, the keys of the spells and abilities choose. */
+  onPick: ((slot: number) => void) | null = null;
+  onOrder: ((companion: number) => void) | null = null;
   /** The crouch button found it crouched or lying: only its release, or the hold, decides. */
   private low = false;
   /** Action → what is holding it down (two keys can hold the same action). */
@@ -34,14 +38,17 @@ export class ActionState {
     const first = set.size === 0; set.add(source);
     if (!first) return;
     this.time.set(action, 0); this.spent.delete(action);
+    const pick = this.onPick ? pickOf(action) : -1; if (pick >= 0) { this.spent.add(action); this.onPick!(pick); return; }
     switch (action) {
       case 'light': if (this.gun) { this.commands.push({ type: 'light' }); this.spent.add('light'); } else if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
       case 'heavy': this.commands.push({ type: 'charge', heavy: true }); break;
       case 'sprint': this.stand(); break;
-      case 'reload': case 'sight': case 'swap': case 'cover': case 'mount': this.commands.push({ type: action }); break;
+      case 'reload': case 'sight': case 'swap': case 'cover': case 'mount': case 'aid': this.commands.push({ type: action }); break;
       // who holds something else gets up to throw
-      case 'grenade': if (!this.gun) this.prone = false; break;
-      case 'shoulder': case 'camera': case 'arsenal': this.onView?.(action); break;
+      case 'grenade': case 'smoke': if (!this.gun) this.prone = false; break;
+      case 'shoulder': case 'camera': case 'arsenal': case 'command': this.onView?.(action); break;
+      case 'ability1': this.commands.push({ type: 'ability' }); break;
+      case 'ability2': case 'ability3': case 'ability4': this.onOrder?.(Number(action.slice(7)) - 2); break;
       case 'prone': this.prone = !this.prone; this.crouching = false; break;
       case 'dodge': case 'jump': this.commands.push({ type: action }); this.stand(); break;
       case 'lock': this.commands.push({ type: 'lock' }); break;
@@ -58,7 +65,7 @@ export class ActionState {
     // a tap: from lying to crouched, from crouched to upright
     if (action === 'crouch' && this.low) { this.crouching = this.prone && this.bindings.crouchToggle; this.prone = false; }
     if (action === 'light') this.commands.push({ type: 'light' });
-    if (action === 'grenade') this.commands.push({ type: 'throw' });
+    if (action === 'grenade' || action === 'smoke') this.commands.push({ type: 'throw' });
     const slot = slotOf(action); if (slot >= 0) this.commands.push({ type: 'cast', slot, self: false });
   }
   update(dt: number): void {
@@ -74,4 +81,6 @@ export class ActionState {
   /** Lets go of everything without doing anything. */
   clear(): void { for (const s of this.held.values()) s.clear(); this.commands.length = 0; if (!this.bindings.crouchToggle) this.crouching = false; }
 }
+/** Spells, then abilities: 0 to 7. */
+const pickOf = (a: Action): number => a.startsWith('ability') ? Number(a.slice(7)) + 3 : slotOf(a);
 const slotOf = (a: Action): number => a.startsWith('spell') ? Number(a.slice(5)) - 1 : -1;

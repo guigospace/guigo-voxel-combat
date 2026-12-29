@@ -20,15 +20,15 @@ export class Hive {
     this.tokens = this.tokens.filter((t) => t.until > this.world.time && t.holder.alive && t.target.alive);
     const own = this.tokens.find((t) => t.holder === holder);
     if (own && own.target === target && own.kind === kind) { own.until = this.world.time + 0.25; return true; }
-    if (this.count(target, kind) >= (kind === 'melee' ? BRAIN_RULES.meleeTokens : kind === 'gun' ? BRAIN_RULES.gunTokens : BRAIN_RULES.rangedTokens)) return false;
+    if (this.count(target, kind) >= (holder.party ? BRAIN_RULES.partyTokens : kind === 'melee' ? BRAIN_RULES.meleeTokens : kind === 'gun' ? BRAIN_RULES.gunTokens : BRAIN_RULES.rangedTokens)) return false;
     this.release(holder); this.tokens.push({ holder, target, kind, until: this.world.time + 0.25 });
     return true;
   }
   private readonly next = new Map<number, number>();
   /** True when nobody else has just started an attack on it. Taking the turn starts the next gap. */
-  turn(target: Combatant): boolean {
+  turn(target: Combatant, by?: Combatant): boolean {
     if ((this.next.get(target.id) ?? 0) > this.world.time) return false;
-    this.next.set(target.id, this.world.time + BRAIN_RULES.attackGap); return true;
+    this.next.set(target.id, this.world.time + (by?.party ? BRAIN_RULES.partyGap : BRAIN_RULES.attackGap)); return true;
   }
   /** How many are fighting the same target as this one, itself included. */
   crowd(self: Combatant, target: Combatant): number { return this.world.combatants.filter((c) => c.alive && c.brain && c.team === self.team && (c === self || c.lock === target)).length; }
@@ -43,9 +43,9 @@ export class Hive {
   /** Where the others of its team are, or are going to. */
   places(self: Combatant): Vec3[] { for (const c of this.claims.keys()) if (!c.alive) this.claims.delete(c); return this.world.combatants.filter((c) => c !== self && c.alive && c.team === self.team && c.gun).map((c) => this.claims.get(c)?.position ?? c.position); }
   taken(self: Combatant, spot: CoverSpot, room = 2.4): boolean { return this.places(self).some((p) => flatDistance(p, spot.position) < room); }
-  private mover: { who: Combatant; until: number } | null = null;
-  /** One changes place while the others keep shooting. */
-  moving(self: Combatant, seconds = 0.5): boolean { const m = this.mover; if (m && m.who !== self && m.who.alive && m.until > this.world.time) return false; this.mover = { who: self, until: this.world.time + seconds }; return true; }
+  private readonly movers = new Map<string, { who: Combatant; until: number }>();
+  /** In each team, one changes place while the others keep shooting. */
+  moving(self: Combatant, seconds = 0.5): boolean { const m = this.movers.get(self.team); if (m && m.who !== self && m.who.alive && m.until > this.world.time) return false; this.movers.set(self.team, { who: self, until: this.world.time + seconds }); return true; }
   release(holder: Combatant): void { this.tokens = this.tokens.filter((t) => t.holder !== holder); }
   count(target: Combatant, kind: TokenKind): number { return this.tokens.filter((t) => t.target === target && t.kind === kind && t.until > this.world.time).length; }
 }

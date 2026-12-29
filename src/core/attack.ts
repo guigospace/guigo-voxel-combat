@@ -27,6 +27,10 @@ export interface ProjectileDefinition {
   /** Extra targets it goes through. */
   pierce?: number;
   hit: HitSpec;
+  /** Weight of passing close to someone with a firearm: 1 fills the bar (see `PRESSURE_RULES`). */
+  pressure?: number;
+  /** Goes through walls. */
+  ghost?: boolean;
   /** What it looks like: 'arrow', 'bolt', 'rock', 'venom', 'fire'... The view decides how to draw it. */
   look: string;
   /** Left where it lands. */
@@ -44,6 +48,10 @@ export interface ZoneDefinition {
   duration: number;
   /** Seconds between hits on the same target. Without it, each target is hit once. */
   interval?: number;
+  /** Hurts nobody and hides: nobody sees through it, though bullets pass. */
+  smoke?: boolean;
+  /** A trap: waits, for up to 40 s, until an enemy is this near. Only then the delay starts. */
+  trigger?: number;
   /** Metres above the ground that it reaches (default 2). */
   height?: number;
   hit: HitSpec;
@@ -111,6 +119,10 @@ export interface AttackDefinition extends Definition {
   /** Radius within which others hear it. */
   noise?: number;
   tags?: readonly string[];
+  /** A shot that does not come out of the magazine: abilities with a pose of shooting. */
+  free?: boolean;
+  /** Goes over what is in the way, or needs no line to the target: brains do not look for a clear one. */
+  arc?: boolean;
   /** Hints for brains. Distances in metres, already final (not scaled by reach). */
   ai?: { min: number; max: number; cooldown: number; weight?: number; /** Only below this part of the health. */ below?: number };
 }

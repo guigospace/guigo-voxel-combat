@@ -28,6 +28,12 @@ export function rangeOf(self: Combatant, target: Combatant, a: AttackDefinition)
   return { min: ai.min, max: Math.min(ai.max * Math.max(1, reach) + grow, Math.max(area * 0.8, strike + travel * 0.85 + target.radius * 0.7)) };
 }
 
+/** Metres around itself that this attack covers; 0 when it only goes ahead. */
+export function areaOf(self: Combatant, a: AttackDefinition): number {
+  let r = 0; for (const s of a.steps) { if (s.do === 'zone' && s.place !== 'target') r = Math.max(r, s.zone.radius + (s.zone.grow ?? 0) * s.zone.duration); else if (s.do === 'strike' && ((s.shape.kind === 'arc' && s.shape.angle > 200) || (s.shape.kind !== 'arc' && s.shape.kind !== 'line' && !s.shape.forward))) r = Math.max(r, (s.shape.kind === 'arc' ? s.shape.range : s.shape.radius) * self.stat('reach')); }
+  return r;
+}
+
 /** Chooses what to do next: what is ready, fits the distance and was not just used. */
 export class AttackPicker {
   private readonly ready = new Map<string, number>();
@@ -39,6 +45,8 @@ export class AttackPicker {
     const health = self.health / self.stat('maxHealth');
     return this.ids.map((id) => attacks.get(id)).filter((a) => (this.ready.get(a.id) ?? 0) <= world.time && health <= (a.ai?.below ?? 1) && this.useful(world, self, a));
   }
+  /** Surrounded, what hits all around is worth more. */
+  private crowded(world: CombatWorld, self: Combatant, a: AttackDefinition): number { const area = areaOf(self, a); if (!area || self.party) return 1; let n = 0; for (const o of world.enemiesOf(self)) if (flatDistance(o.position, self.position) < area + self.radius) n++; return n > 1 ? n : 1; }
   private useful(world: CombatWorld, self: Combatant, a: AttackDefinition): boolean {
     if (self.gun && a.motion.startsWith('shoot') && (self.gun.ammo <= 0 || self.gun.reload >= 0)) return false;
     for (const s of a.steps) {
@@ -53,7 +61,7 @@ export class AttackPicker {
     const options = this.available(world, self).map((a) => {
       const r = rangeOf(self, target, a);
       if (d < r.min || d > r.max + reachable) return { a, w: 0 };
-      return { a, w: (a.ai?.weight ?? 1) * (d <= r.max ? 1.6 : 1) * (a.id === this.last ? 0.3 : 1) * (a.tags?.includes('back') ? (behind ? 4 : 0.6) : 1) };
+      return { a, w: (a.ai?.weight ?? 1) * (d <= r.max ? 1.6 : 1) * (a.id === this.last ? 0.3 : 1) * (a.tags?.includes('back') ? (behind ? 4 : 0.6) : 1) * this.crowded(world, self, a) };
     });
     let left = world.random() * options.reduce((s, o) => s + o.w, 0);
     for (const o of options) if (o.w > 0 && (left -= o.w) <= 0) return o.a;

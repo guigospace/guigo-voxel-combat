@@ -43,6 +43,11 @@ export class FollowCamera {
   private readonly shakeOffset = [0, 0, 0]; private readonly shakeSpeed = [0, 0, 0]; private kick = 0;
   /** What it is doing now, and one to force while its numbers are adjusted. */
   mode: CameraMode = 'walk'; preview: CameraMode | null = null;
+  /** This one is between the camera and `player`, too near to see past: do not draw it. */
+  blocks(c: Combatant, player: Combatant): boolean {
+    if (c === player || c.team !== player.team || c.fallen || player.mount === c) return false; const a = this.camera.position, bx = player.position.x - a.x, bz = player.position.z - a.z, x = c.position.x - a.x, z = c.position.z - a.z, long = bx * bx + bz * bz, u = long > 0 ? (x * bx + z * bz) / long : 0;
+    return Math.hypot(x, z) < 1.6 || (u > -0.1 && u < 0.85 && Math.hypot(x - bx * u, z - bz * u) < 0.75);
+  }
   /** Looking through a scope: hide the body of the player. */
   get firstPerson(): boolean { return this.mode === 'scope'; }
   private world: CombatWorld | null = null; private side: number; private back = 0; private time = 0; private swayYaw = 0; private swayPitch = 0;
@@ -70,22 +75,28 @@ export class FollowCamera {
   /** Opens (positive) or closes the field of view for an instant, degrees. */
   fovKick(degrees: number): void { if (!this.options.reducedMotion) this.kick = clamp(this.kick + degrees, -12, 12); }
   /** Reacts to the fight of `player` by itself. Returns the function that stops it. */
+  private watched: Combatant | null = null; private flight: { x: number; y: number; z: number; time: number; long: number } | null = null;
+  /** The player passed to `player`: flies there. */
+  follow(player: Combatant): void {
+    this.watched = player; const q = this.pivot, p = player.seen; this.untouched = 9; this.back = 0;
+    this.flight = this.ready ? { x: q.x, y: q.y, z: q.z, time: 0, long: clamp(0.3 + Math.hypot(p.x - q.x, p.z - q.z) * 0.025, 0.35, 0.8) } : null;
+  }
   listen(world: CombatWorld, player: Combatant): () => void {
-    this.world = world;
+    this.world = world; this.watched = player;
     const { events } = world, off = [
       events.on('shot', (e) => {
-        if (e.combatant !== player) return;
+        if (e.combatant !== this.watched) return;
         const k = (Math.PI / 180) * this.options.recoil, up = e.up * k; this.pitch = clamp(this.pitch + up, this.options.minPitch, this.options.maxPitch); this.back += up * 0.65; this.yaw = angleDelta(0, this.yaw + e.side * k);
         if (e.up > 2) { this.impulse(0.1 * e.up, this.yaw + Math.PI); this.fovKick(1.5); }
       }),
-      events.on('zone', ({ zone }) => { if (zone.definition.look === 'explosion') this.impulse(clamp(1.6 - flatDistance(zone.position, player.position) / 9, 0, 1.4)); }),
-      events.on('hit', (h) => { if (h.damage <= 0 || h.spec.damage === 0) return; if (h.target === player) this.impulse(0.45 + h.damage / 60, h.yaw); else if (h.attacker === player) { this.impulse(0.12 * Math.min(4, h.spec.damage), h.yaw); if (h.spec.damage >= 1.8) this.fovKick(-2.5); } }),
-      events.on('block', (h) => { if (h.target === player) this.impulse(0.25, h.yaw); }),
-      events.on('parry', (h) => { if (h.target === player || h.attacker === player) { this.impulse(0.25 + 0.3 * h.parryStrength); this.fovKick(-4 * h.parryStrength); } }),
-      events.on('guardBreak', (e) => { if (e.combatant === player || e.by === player) { this.impulse(0.6); this.fovKick(5); } }),
-      events.on('dodge', (e) => { if (e.combatant === player) this.fovKick(e.perfect ? 5 : 1.5); }),
-      events.on('resonance', (e) => { if (e.by === player) { this.impulse(0.5); this.fovKick(5); } }),
-      events.on('zone', ({ zone }) => { if (zone.definition.grow && flatDistance(zone.position, player.position) < 10) this.impulse(0.4); }),
+      events.on('zone', ({ zone }) => { if (zone.definition.look === 'explosion') this.impulse(clamp(1.6 - flatDistance(zone.position, this.watched!.position) / 9, 0, 1.4)); }),
+      events.on('hit', (h) => { if (h.damage <= 0 || h.spec.damage === 0) return; if (h.target === this.watched) this.impulse(0.45 + h.damage / 60, h.yaw); else if (h.attacker === this.watched) { this.impulse(0.12 * Math.min(4, h.spec.damage), h.yaw); if (h.spec.damage >= 1.8) this.fovKick(-2.5); } }),
+      events.on('block', (h) => { if (h.target === this.watched) this.impulse(0.25, h.yaw); }),
+      events.on('parry', (h) => { if (h.target === this.watched || h.attacker === this.watched) { this.impulse(0.25 + 0.3 * h.parryStrength); this.fovKick(-4 * h.parryStrength); } }),
+      events.on('guardBreak', (e) => { if (e.combatant === this.watched || e.by === this.watched) { this.impulse(0.6); this.fovKick(5); } }),
+      events.on('dodge', (e) => { if (e.combatant === this.watched) this.fovKick(e.perfect ? 5 : 1.5); }),
+      events.on('resonance', (e) => { if (e.by === this.watched) { this.impulse(0.5); this.fovKick(5); } }),
+      events.on('zone', ({ zone }) => { if (zone.definition.grow && flatDistance(zone.position, this.watched!.position) < 10) this.impulse(0.4); }),
     ];
     return () => { for (const f of off) f(); };
   }
@@ -134,13 +145,16 @@ export class FollowCamera {
     this.yaw = angleDelta(0, this.yaw);
     const q = this.pivot;
     if (!this.ready) { q.x = px; q.y = py; q.z = pz; this.distance = distance; this.ready = true; }
-    q.x = damp(q.x, px, o.smooth, dt); q.z = damp(q.z, pz, o.smooth, dt); q.y = damp(q.y, py, o.smooth * 0.6, dt); this.shoulder = damp(this.shoulder, shoulder, 9, dt); this.side = damp(this.side, this.edge(c) || Math.sign(o.side) || 1, 9, dt);
+    q.x = damp(q.x, px, o.smooth, dt); q.z = damp(q.z, pz, o.smooth, dt); q.y = damp(q.y, py, o.smooth * 0.6, dt);
+    // between two characters: a smooth trip, through walls
+    const fly = this.flight; if (fly) { const u = Math.min(1, (fly.time += dt) / fly.long), k = u * u * (3 - 2 * u); q.x = fly.x + (px - fly.x) * k; q.y = fly.y + (py - fly.y) * k + Math.sin(u * Math.PI) * 0.6; q.z = fly.z + (pz - fly.z) * k; if (u >= 1) this.flight = null; }
+    this.shoulder = damp(this.shoulder, shoulder, 9, dt); this.side = damp(this.side, this.edge(c) || Math.sign(o.side) || 1, 9, dt);
 
     // breathing moves scopes: less crouched, much less lying
     const drift = mode === 'scope' && !o.reducedMotion ? ((sight?.scope?.sway ?? 0.25) * o.sway * (c.prone ? 0.25 : c.crouching ? 0.6 : 1) * Math.PI) / 180 : 0; this.swayYaw = damp(this.swayYaw, Math.sin(this.time * 0.9) * drift, 6, dt); this.swayPitch = damp(this.swayPitch, Math.sin(this.time * 1.7 + 1) * drift * 0.8, 6, dt);
     const yaw = this.yaw + this.swayYaw, pitch = this.pitch + this.swayPitch, sin = Math.sin(yaw), cos = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     // shoulder first, then back; each stops at walls
-    const side = this.free(q.x, q.y, q.z, -cos * Math.sign(this.side), 0, sin * Math.sign(this.side), this.shoulder * Math.abs(this.side)) * Math.sign(this.side), sx = q.x - cos * side, sz = q.z + sin * side, room = this.free(sx, q.y, sz, -sin * cp, -sp, -cos * cp, distance);
+    const side = fly ? this.shoulder * this.side : this.free(q.x, q.y, q.z, -cos * Math.sign(this.side), 0, sin * Math.sign(this.side), this.shoulder * Math.abs(this.side)) * Math.sign(this.side), sx = q.x - cos * side, sz = q.z + sin * side, room = fly ? distance : this.free(sx, q.y, sz, -sin * cp, -sp, -cos * cp, distance);
     this.distance = room < this.distance ? damp(this.distance, room, 30, dt) : damp(this.distance, room, 5, dt); if (this.distance > room) this.distance = Math.min(this.distance, room + 0.25);
     let x = sx - sin * cp * this.distance, y = q.y - sp * this.distance, z = sz - cos * cp * this.distance;
     const floor = this.arena.floor(x, z, Math.max(y, p.y) + 0.6); if (Number.isFinite(floor)) y = Math.max(y, floor + 0.25);

@@ -54,6 +54,7 @@ const CSS = `
 .gvct label.line output{font-variant-numeric:tabular-nums}
 .gvct label.line.changed output{color:#ffd24a;font-weight:700}
 .gvct input[type=range]{grid-column:1/-1;width:100%;margin:2px 0;accent-color:#ffd24a;height:20px}
+.gvct input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#ffd24a}
 .gvct button,.gvct select{font:inherit;color:inherit;background:#2c3340;border:0;padding:7px 11px;min-height:34px;cursor:pointer}
 .gvct button:hover,.gvct select:hover{background:#3d4759}.gvct :focus-visible{outline:2px solid #fff;outline-offset:1px}
 .gvct button[aria-pressed=true]{background:#ffd24a;color:#12151c;font-weight:700}
@@ -62,22 +63,33 @@ const CSS = `
 .gvct footer{padding:12px 14px;display:grid;gap:8px;border-top:2px solid #2c3340}
 .gvct p{margin:0;font-size:13px;color:#c9c3b4;min-height:1.35em}`;
 
-export interface CameraTunerOptions { container: HTMLElement; /** Key of `localStorage` where it is saved. Without it, nothing is kept. */ storage?: string; onOpen?: (open: boolean) => void }
+export interface CameraTunerOptions { container: HTMLElement; /** Key of `localStorage` where it is saved. Without it, nothing is kept. */ storage?: string; onOpen?: (open: boolean) => void; /** More settings of the game, shown first in the same panel, that change while playing. */ extra?: { name: string; settings: readonly ExtraSetting[] } }
+/** A slider, or a box to tick when `max` is missing. The game keeps the value. */
+export interface ExtraSetting { label: string; min?: number; max?: number; step?: number; unit?: string; get(): number | boolean; set(value: number | boolean): void }
 export class CameraTuner {
   private readonly root: HTMLElement; private readonly style: HTMLElement; private readonly note: HTMLElement; private readonly preset: HTMLSelectElement;
   /** The player asked to stop the fight meanwhile. The game reads it. */
   frozen = false; private readonly hold: HTMLButtonElement;
   private readonly rows: { slider: Slider; line: HTMLElement; input: HTMLInputElement; output: HTMLElement }[] = []; private readonly views: { mode: CameraMode; button: HTMLElement }[] = []; private readonly sides: { side: number; button: HTMLElement }[] = [];
+  private readonly extras: (() => void)[] = [];
   constructor(private follow: FollowCamera, private readonly o: CameraTunerOptions) {
     const doc = o.container.ownerDocument, make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] => { const e = doc.createElement(tag); if (text) e.textContent = text; parent.append(e); return e; };
     const button = (parent: HTMLElement, text: string, run: () => void): HTMLButtonElement => { const b = make('button', parent, text); b.type = 'button'; b.addEventListener('click', run); return b; };
     this.style = doc.createElement('style'); this.style.textContent = CSS; this.root = doc.createElement('aside'); this.root.className = 'gvct'; this.root.hidden = true; this.root.setAttribute('aria-label', 'Ajustar a câmera'); o.container.append(this.style, this.root);
-    const head = make('header', this.root), title = make('h2', head, 'Câmera'); button(title, 'Fechar', () => { this.open = false; });
+    const head = make('header', this.root), title = make('h2', head, o.extra ? 'Visual' : 'Câmera'); button(title, 'Fechar', () => { this.open = false; });
     this.preset = make('select', head); this.preset.setAttribute('aria-label', 'Ponto de partida'); this.preset.append(new Option('Começar de…', '')); for (const [id, p] of Object.entries(CAMERA_PRESETS)) this.preset.append(new Option(p.name, id));
     this.preset.addEventListener('change', () => { const p = CAMERA_PRESETS[this.preset.value]; if (p) this.apply(p.options); this.preset.value = ''; });
     const shoulders = make('div', head); shoulders.className = 'row'; for (const [side, name] of [[-1, 'Ombro esquerdo'], [1, 'Ombro direito']] as const) this.sides.push({ side, button: button(shoulders, name, () => { this.follow.options.side = side; this.changed(); }) });
     this.hold = make('button', head, 'Pausar a luta enquanto ajusto'); this.hold.type = 'button'; this.hold.addEventListener('click', () => { this.frozen = !this.frozen; this.refresh(); });
     const body = make('div', this.root); body.className = 'body';
+    if (o.extra) {
+      const box = make('section', body); make('h3', box, o.extra.name);
+      for (const x of o.extra.settings) {
+        const line = make('label', box); line.className = 'line'; make('span', line, x.label); const tick = x.max === undefined, output = tick ? null : make('output', line), input = make('input', line); if (tick) input.type = 'checkbox'; else Object.assign(input, { type: 'range', min: `${x.min ?? 0}`, max: `${x.max}`, step: `${x.step ?? 1}` });
+        input.addEventListener('input', () => { x.set(tick ? input.checked : Number(input.value)); this.refresh(); });
+        this.extras.push(() => { const v = x.get(); if (tick) input.checked = Boolean(v); else input.value = `${v}`; if (output) output.textContent = `${v}${x.unit ?? ''}`; });
+      }
+    }
     for (const section of CAMERA_SECTIONS) {
       const box = make('section', body), name = make('h3', box, section.name), { mode } = section;
       if (mode) { const b = button(name, 'Ver agora', () => { this.follow.preview = this.follow.preview === mode ? null : mode; this.refresh(); }); b.title = 'Mostra esta câmera mesmo parado, para ajustar'; this.views.push({ mode, button: b }); }
@@ -104,7 +116,7 @@ export class CameraTuner {
   apply(changes: Partial<CameraOptions>): void { for (const { slider: { key } } of this.rows) this.follow.options[key] = changes[key] ?? CAMERA_DEFAULTS[key]; this.follow.options.side = changes.side ?? CAMERA_DEFAULTS.side; this.changed(); }
   /** Shows the numbers again, after the game changed them. */
   refresh(): void {
-    const { options, preview } = this.follow;
+    for (const show of this.extras) show(); const { options, preview } = this.follow;
     for (const { slider, line, input, output } of this.rows) { const v = options[slider.key], shown = RADIANS.has(slider.key) ? (v * 180) / Math.PI : v; input.value = `${v}`; output.textContent = `${Number(shown.toFixed(RADIANS.has(slider.key) ? 0 : 2))}${slider.unit ? (slider.unit === '°' ? '°' : ` ${slider.unit}`) : ''}`; line.classList.toggle('changed', Math.abs(v - CAMERA_DEFAULTS[slider.key]) > 1e-6); }
     this.hold.setAttribute('aria-pressed', `${this.frozen}`);
     for (const v of this.views) v.button.setAttribute('aria-pressed', `${preview === v.mode}`); for (const v of this.sides) v.button.setAttribute('aria-pressed', `${options.side === v.side}`);
