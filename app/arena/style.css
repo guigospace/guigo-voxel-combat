@@ -1,0 +1,23 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; color: #f2ead8; font: 16px/1.4 "Trebuchet MS", "Segoe UI", sans-serif; }
+#game { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+#game canvas { display: block; }
+#menu { position: fixed; inset: 0; z-index: 50; display: flex; overflow: auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(90deg, #11160fee, #11160fcc 60%, #11160f55); }
+#menu[hidden] { display: none; }
+#menu .loading { margin: auto; font-size: 20px; }
+#menu form { margin: auto 0; width: min(680px, 100%); }
+#menu h1 { margin: 0 0 4px; font-size: 34px; line-height: 1.1; }
+#menu .lead { margin: 0 0 18px; color: #cfc6b0; }
+#menu fieldset { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
+#menu legend { padding: 0; margin-bottom: 6px; font-weight: 700; color: #e6b65c; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.picks label { position: relative; }
+.picks input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.picks span { display: block; padding: 9px 13px; background: #2a3327; border: 2px solid #3d4a38; }
+.picks input:hover + span { border-color: #6f8064; }
+.picks input:checked + span { background: #e6b65c; border-color: #e6b65c; color: #1b1a12; font-weight: 700; }
+.picks input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
+.picks input:disabled + span { opacity: .4; }
+#menu button { font: inherit; font-weight: 700; font-size: 19px; padding: 12px 30px; border: 0; background: #c4472f; color: #fff; cursor: pointer; }
+#menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+#menu .row label { color: #cfc6b0; }

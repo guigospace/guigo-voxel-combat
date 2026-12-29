@@ -5,7 +5,7 @@ export const COURT = 17;
 export function createPlace(seed = 11): WorldDocument {
   const circle = (radius: number): { shape: 'circle'; x: number; z: number; radius: number } => ({ shape: 'circle', x: 0, z: 0, radius });
   const doc = generateWorld({
-    name: 'Ruínas', seed, size: 128, settlements: [], pois: [], rivers: 0, caves: 0, roads: false, nature: { density: 1.1 }, weather: { kind: 'sunny', hour: 16.6 },
+    name: 'Ruínas', seed, size: 128, settlements: [], pois: [], rivers: 0, caves: 0, roads: false, nature: { density: 1, meadows: 0 }, weather: { kind: 'sunny', hour: 16.6 },
     terrain: { preset: 'hills', voxelSize: 0.25, edits: [
       { type: 'flatten', area: circle(COURT + 6), height: 5, falloff: 12 },
       { type: 'paint', area: circle(COURT - 1), texture: 'overgrown_paving' },
