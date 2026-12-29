@@ -1,4 +1,4 @@
-export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'cover' | 'mount' | 'grenade' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'arsenal' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'ability1' | 'ability2' | 'ability3' | 'ability4' | 'forward' | 'back' | 'left' | 'right';
+export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'cover' | 'mount' | 'grenade' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'arsenal' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'ability1' | 'ability2' | 'ability3' | 'ability4' | 'switch' | 'forward' | 'back' | 'left' | 'right';
 export type Device = 'keyboard' | 'gamepad' | 'touch';
 
 export interface Bindings {
@@ -26,10 +26,11 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
     lock: ['Mouse1', 'KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
     // your own, then the ones of the companions
     ability1: ['Digit5'], ability2: ['Digit6'], ability3: ['Digit7'], ability4: ['Digit8'],
+    switch: ['KeyH'],
   },
   gamepad: { jump: 0, dodge: 1, mount: 8, light: [2, 7], heavy: 3, guard: [4, 6], crouch: 10, lock: 11, swap: 12, sight: 13, previous: 14, next: 15 },
   gamepadGun: { reload: 2, light: 7, cover: 4 },
-  gamepadModifier: { button: 5, actions: { spell1: 0, spell2: 1, spell3: 2, spell4: 3, grenade: 7, ability1: 12, ability2: 14, ability3: 13, ability4: 15 } },
+  gamepadModifier: { button: 5, actions: { spell1: 0, spell2: 1, spell3: 2, spell4: 3, grenade: 7, ability1: 12, ability2: 14, ability3: 13, ability4: 15, switch: 4 } },
   hold: { heavy: 0.22, self: 0.25, sprint: 0.25, prone: 0.35 },
   mouse: 0.0024, stick: 3.2, touch: 0.0062, invertY: false, deadZone: 0.16, crouchToggle: true,
 };

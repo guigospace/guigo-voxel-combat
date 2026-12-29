@@ -50,7 +50,7 @@ interface Reaction { type: 'parry' | 'block' | 'dodge'; to: Combatant; run: obje
 
 export class FighterBrain implements Brain {
   readonly senses = new Senses();
-  readonly picker: AttackPicker;
+  picker: AttackPicker;
   mode: BrainMode = 'idle';
   target: Combatant | null = null;
   phase = 0;

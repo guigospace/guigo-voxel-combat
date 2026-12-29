@@ -176,6 +176,9 @@ party.order(0);                       // o primeiro aliado usa a habilidade
 party.setPosture(0, 'defensive');
 ```
 
+Para trocar de personagem, crie `const troca = new PartySwitcher(party, input)`, chame `world.update(dt * troca.update(dt))` depois de `input.update(dt)`, passe `switcher: troca` ao `CombatHud`
+e ouça `control`. A câmera lenta (`SlowMotion`, números em `SLOW_RULES`) também serve sozinha. `ARMS` diz como a IA luta com cada arma: inclua as suas.
+
 - `power: 10` no golpe faz o dano não depender da arma na mão: `damage: 1` vale 10 pontos.
 - `aim: 'self'` com `near: 2` faz o aliado chegar a 2 m de um inimigo antes de usar.
 - Passos novos, úteis em qualquer ataque: `mend`, `taunt`, `gather`, `chain`, `execute` e `forgotten`.

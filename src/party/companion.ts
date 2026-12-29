@@ -1,5 +1,6 @@
 import { BEHAVIOURS } from '../ai/behaviours.js';
 import { DEFAULT_STYLE, FighterBrain, type BrainStyle } from '../ai/brain.js';
+import { AttackPicker } from '../ai/picker.js';
 import { hiveOf } from '../ai/hive.js';
 import { goTo, steer } from '../ai/steering.js';
 import { ABILITY, type AbilityDefinition } from '../core/ability.js';
@@ -11,6 +12,15 @@ import { postures, type PostureDefinition, type RoleDefinition } from './roles.j
 
 /** Places around the leader, metres: to its side and behind, out of the way of the camera. */
 export const PLACES = [[-2.1, -0.5], [2.1, -0.5], [-3.7, -1.3]] as const;
+type Arms = Pick<RoleDefinition, 'attacks' | 'brain'>;
+const GUNS: Arms = { attacks: ['gun_burst', 'gun_spray', 'kick_away'], brain: 'ranged' }, BOW: Arms = { attacks: ['arrow_shot', 'arrow_fan', 'arrow_volley', 'kick_away', 'heavy_arrow'], brain: 'ranged' }, MAGIC: Arms = { attacks: ['hex_bolts', 'fireball', 'kick_away', 'heavy_hex'], brain: 'caster' };
+/** How a companion fights with each weapon when it is not the one of its role. Add the ones of your game. */
+export const ARMS: Record<string, Arms> = {
+  sword1H: { attacks: ['blade_cut', 'blade_backhand', 'blade_overhead', 'heavy_cleave'], brain: 'melee' }, sword2H: { attacks: ['blade_cut', 'blade_backhand', 'blade_combo', 'blade_overhead', 'heavy_cleave'], brain: 'melee' },
+  axe2H: { attacks: ['blade_overhead', 'blade_whirl', 'heavy_crush'], brain: 'melee' }, spear: { attacks: ['pike_thrust', 'pike_dash', 'blade_whirl', 'heavy_pierce'], brain: 'melee' }, dagger: { attacks: ['stab_flurry', 'blade_backhand', 'heavy_frenzy'], brain: 'skirmisher' },
+  shield: { attacks: ['shield_bash', 'kick_away'], brain: 'melee' }, bow: BOW, crossbow: BOW, staff: MAGIC, wand: MAGIC,
+  pistol: GUNS, smg: GUNS, rifle: GUNS, minigun: GUNS, rocketLauncher: GUNS, shotgun: { attacks: ['gun_buckshot', 'kick_away'], brain: 'melee' }, sniper: { attacks: ['heavy_snipe', 'gun_burst', 'kick_away'], brain: 'ranged' },
+};
 /** Metres: runs to catch up, gives up walking and appears near the leader. */
 export const COMPANION_RULES = { hurry: 6, lost: 30, orderTime: 5 };
 
@@ -21,9 +31,29 @@ export class CompanionBrain extends FighterBrain {
   order: { ability: AbilityDefinition; target: Combatant | null; until: number } | null = null;
   /** Going to lift this one. */
   rescue: Combatant | null = null;
-  private readonly usual: BrainStyle;
-  constructor(readonly party: Party, readonly role: RoleDefinition, readonly place: number) {
+  private usual: BrainStyle;
+  constructor(readonly party: Party, readonly role: RoleDefinition) {
     super(role.attacks, { ...DEFAULT_STYLE, ...BEHAVIOURS[role.brain], ...role.style, wander: 0 }); this.usual = { ...this.style };
+  }
+  /** Fights with what is in the hands, that may not be the weapon of its role. */
+  arm(self: Combatant): void {
+    // someone who can put a firearm away fights better with the other weapon
+    if (self.gun && self.role !== 'marksman') { const other = self.loadout.findIndex((l) => l.weapon && !l.weapon.gun); if (other >= 0) self.press({ type: 'swap', slot: other }); }
+    this.armed = null;
+  }
+  private armed: string | null = null;
+  private suit(self: Combatant): void {
+    const id = self.weapon?.id ?? ''; if (id === this.armed) return; const own = id === this.role.weapon, a = own ? this.role : ARMS[id] ?? (self.gun ? ARMS['rifle']! : self.weapon?.ranged ? ARMS['bow']! : ARMS['sword2H']!); this.armed = id;
+    this.plan = null; this.picker = new AttackPicker(a.attacks); this.usual = { ...DEFAULT_STYLE, ...BEHAVIOURS[a.brain], ...(own ? this.role.style : {}), wander: 0 }; this.setPosture(this.posture.id);
+  }
+  /** The player leaves this body to it, or takes it. */
+  settle(world: CombatWorld, self: Combatant): void { this.order = null; this.rescue = null; this.target = null; this.settled = false; this.dropPlan(world, self); hiveOf(world).release(self); }
+  override think(world: CombatWorld, self: Combatant, dt: number): void {
+    this.suit(self);
+    // on foot, and out of the cover the player left it in
+    if (self.mount) { const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.trigger = false; if (!self.buffered) self.press({ type: 'mount' }); return; }
+    if (self.cover && !self.buffered) self.press({ type: 'cover' });
+    super.think(world, self, dt);
   }
   setPosture(id: string): void {
     const p = this.posture = postures.get(id), u = this.usual, chance = (v: number): number => Math.min(0.85, Math.max(0, v + (v > 0 ? p.defend : 0)));
@@ -71,6 +101,7 @@ export class CompanionBrain extends FighterBrain {
     self.press({ type: 'ability' }); return true;
   }
   private lift(world: CombatWorld, self: Combatant): boolean {
+    if (self.helping) return true;
     const { all } = this.party; let r = this.rescue; if (r && !r.fallen) r = this.rescue = null;
     if (!r) {
       // the nearest one that is free goes, and healers go first
@@ -78,13 +109,12 @@ export class CompanionBrain extends FighterBrain {
       for (const f of all) { if (!f.fallen || all.some((c) => c.alive && (c.helping?.target === f || (c.brain as CompanionBrain | null)?.rescue === f))) continue; const free = all.filter((c) => c.alive && c.brain instanceof CompanionBrain && !c.brain.rescue).sort((a, b) => cost(a, f) - cost(b, f)); if (free[0] === self) { this.rescue = r = f; break; } }
     }
     if (!r) return false;
-    if (self.helping) return true;
     if (goTo(world, self, r.position, 1, 1.3)) self.press({ type: 'revive' }); else self.intent.sprint = flatDistance(self.position, r.position) > 3;
     return true;
   }
 
   // ---- out of the fight ----
-  private spot(): Vec3 { const { leader } = this.party, [side, ahead] = PLACES[this.place % PLACES.length]!, [x, z] = forward(leader.yaw), p = leader.position; return { x: p.x - z * side + x * ahead, y: p.y, z: p.z + x * side + z * ahead }; }
+  private spot(): Vec3 { const { leader } = this.party, [side, ahead] = PLACES[Math.max(0, this.party.companions.findIndex((c) => c.brain === this)) % PLACES.length]!, [x, z] = forward(leader.yaw), p = leader.position; return { x: p.x - z * side + x * ahead, y: p.y, z: p.z + x * side + z * ahead }; }
   protected override search(world: CombatWorld, self: Combatant, dt: number): void { this.mode = 'idle'; this.idle(world, self, dt); }
   protected override idle(world: CombatWorld, self: Combatant, _dt: number): void {
     const { leader } = this.party, d = flatDistance(self.position, leader.position), to = this.spot(); this.mode = 'idle'; hiveOf(world).release(self);

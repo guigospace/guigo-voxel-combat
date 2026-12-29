@@ -200,7 +200,14 @@ Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá m
 |  | Vórtice | Puxa os inimigos para junto do alvo e estoura. | 20 s |
 |  | Acelerar | O grupo se move, ataca e conjura mais rápido. | 26 s |
 
-Próximas etapas: trocar de personagem com câmera lenta; roda de táticas; regras "se… então…"; ataque combinado.
+**Troca de personagem**
+
+- Segurar a tecla deixa o jogo a 15% da velocidade e mostra o grupo. A barra azul dura 5 s e se recupera em cerca de 12 s. Com ela vazia ainda dá para trocar, sem câmera lenta.
+- Quem você deixa continua lutando sozinho, com a arma que tem na mão. Se tiver arma de fogo e outra arma, guarda a de fogo. A cavalo, desmonta.
+- Quem você assume já vem com o alvo dele. Em mãos da IA, cada um tem 65% da força.
+- Se o seu personagem cair, o controle passa sozinho para o próximo em 1,3 s.
+
+Próximas etapas: roda de táticas; regras "se… então…"; ataque combinado.
 
 ### Câmera
 
@@ -220,6 +227,7 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Travar / trocar alvo | botão do meio (ou Q) / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
 | Sua habilidade / as dos três aliados | 5 / 6, 7 e 8 | RB + direcional ↑ / ←, ↓ e → | 4 botões verdes |
+| Trocar de personagem | H: tocar vai para o próximo; segurar escolhe com o mouse ou 1 a 4 | RB + LB, e analógico direito para escolher | botão ⇆: tocar / segurar e arrastar |
 | Levantar um aliado caído | E, ao lado dele | LB | botão da cobertura, que acende |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |

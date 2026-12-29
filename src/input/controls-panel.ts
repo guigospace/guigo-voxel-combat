@@ -16,7 +16,7 @@ export const CONTROL_SECTIONS: readonly { name: string; actions: readonly (reado
   { name: 'Movimento', actions: [['forward', 'Para a frente'], ['back', 'Para trás'], ['left', 'Para a esquerda'], ['right', 'Para a direita'], ['sprint', 'Correr ou galopar'], ['jump', 'Pular'], ['dodge', 'Esquivar'], ['crouch', 'Agachar'], ['prone', 'Deitar'], ['cover', 'Proteger-se'], ['mount', 'Montar, desmontar ou chamar o cavalo']] },
   { name: 'Combate', actions: [['light', 'Atacar ou atirar'], ['heavy', 'Golpe pesado ou coronhada'], ['guard', 'Defender, aparar ou mirar'], ['lock', 'Travar alvo'], ['next', 'Próximo alvo'], ['previous', 'Alvo anterior'], ['grenade', 'Granada'], ['swap', 'Trocar de arma'], ['arsenal', 'Escolher armas'], ['reload', 'Recarregar'], ['sight', 'Trocar de mira']] },
   { name: 'Magias', actions: [['spell1', 'Magia 1'], ['spell2', 'Magia 2'], ['spell3', 'Magia 3'], ['spell4', 'Magia 4']] },
-  { name: 'Habilidades', actions: [['ability1', 'Sua habilidade'], ['ability2', 'Do primeiro aliado'], ['ability3', 'Do segundo aliado'], ['ability4', 'Do terceiro aliado']] },
+  { name: 'Grupo', actions: [['switch', 'Trocar de personagem (segurar: escolher)'], ['ability1', 'Sua habilidade'], ['ability2', 'Do primeiro aliado'], ['ability3', 'Do segundo aliado'], ['ability4', 'Do terceiro aliado']] },
   { name: 'Câmera', actions: [['shoulder', 'Trocar de ombro'], ['camera', 'Ajustar a câmera']] },
 ];
 const ACTIONS = CONTROL_SECTIONS.flatMap((s) => s.actions.map(([a]) => a)), NAME = new Map(CONTROL_SECTIONS.flatMap((s) => s.actions));

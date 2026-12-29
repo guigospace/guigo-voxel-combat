@@ -6,6 +6,7 @@ import type { ActorLookup } from '../contracts.js';
 import { COMBAT_COLORS as C, statusOf, THREADS, threadOf } from '../fx/palette.js';
 import { iconOf, PARTY_TEXT, PartyPanel, waitOf } from './party-panel.js';
 import type { Party } from '../../party/party.js';
+import type { PartySwitcher } from '../../party/switcher.js';
 import { HUD_CSS } from './style.js';
 
 /** What the interface needs from the input module. */
@@ -13,7 +14,7 @@ export interface HudInput { readonly device: Device; readonly bindings?: Binding
 /** Comfort settings; the same object can go to the camera and the effects. All can change during the game. */
 export interface AccessibilityOptions { shake: boolean; flashes: boolean; numbers: boolean; reducedMotion: boolean; controlsHint: boolean }
 export const DEFAULT_ACCESSIBILITY: AccessibilityOptions = { shake: true, flashes: true, numbers: true, reducedMotion: false, controlsHint: true };
-export interface HudOptions { world: CombatWorld; player: Combatant; camera: Camera; actors: ActorLookup; container: HTMLElement; input?: HudInput; accessibility?: Partial<AccessibilityOptions>; /** Shows the companions of the player. */ party?: Party }
+export interface HudOptions { world: CombatWorld; player: Combatant; camera: Camera; actors: ActorLookup; container: HTMLElement; input?: HudInput; accessibility?: Partial<AccessibilityOptions>; /** Shows the companions of the player. */ party?: Party; /** Shows the choice of character and the bar of slow motion. */ switcher?: PartySwitcher }
 
 /** Texts, to translate or rename. */
 export const HUD_TEXT = {
@@ -24,7 +25,7 @@ export const HUD_TEXT = {
 };
 /** Buttons and what they do. In the ones of the keyboard, `{lock}` becomes the keys of that action, whatever the player chose. */
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:switch}', 'trocar de personagem (segure: escolher)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
   gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)'], ['RB + segurar RT', 'mirar granada (solte: lançar)']],
   touch: [],
 };
@@ -62,7 +63,7 @@ export class CombatHud {
     this.style = this.doc.createElement('style'); this.style.textContent = HUD_CSS; this.root = this.el('gvh'); o.container.append(this.style, this.root);
     this.low = this.el('gvh-low', this.root); this.scope = this.el('gvh-scope', this.root); this.scope.hidden = true;
     const panel = this.el('gvh-panel', this.root), row = (): HTMLElement => this.el('gvh-row', panel); this.own = new Marks(this, panel, 'gvh-self', 6);
-    if (o.party) this.party = new PartyPanel({ el: (name, parent) => this.el(name, parent), keyOf: (action) => this.keyOf(action), touchButton: (action) => o.input?.touchButton?.(action) ?? null, place: (el, x, y, z) => this.place(el, x, y, z) }, panel, this.root, o.party);
+    if (o.party) this.party = new PartyPanel({ el: (name, parent) => this.el(name, parent), keyOf: (action) => this.keyOf(action), touchButton: (action) => o.input?.touchButton?.(action) ?? null, place: (el, x, y, z) => this.place(el, x, y, z) }, panel, this.root, o.party, o.switcher);
     const h = row(), healthBar = new Bar(this, h, C.health, 'big', true, HUD_TEXT.health); this.count = this.el('gvh-num', h);
     this.bars = { health: healthBar, stamina: new Bar(this, panel, C.stamina, '', false, HUD_TEXT.stamina), mana: new Bar(this, panel, C.mana, '', false, HUD_TEXT.mana), guard: new Bar(this, panel, C.guard, '', false, HUD_TEXT.guard) };
     const steed = this.steed = this.el('gvh-steed', panel); steed.hidden = true; const steedName = this.steedName = this.el('name', steed); void steedName; this.steedBars = [new Bar(this, steed, C.health, '', true, HUD_TEXT.steed), new Bar(this, steed, C.stamina, '', false, HUD_TEXT.steedBreath)];
@@ -88,7 +89,9 @@ export class CombatHud {
     on('remove', (e) => this.forget(e.combatant));
   }
   private readonly party: PartyPanel | null = null;
-  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
+  /** The player passed to another character. */
+  follow(player: Combatant): void { this.o.player = player; this.spellKey = '-'; this.root.classList.remove('riding'); this.steed.hidden = true; }
+  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
   private ability: { root: HTMLElement; button: HTMLElement | null } | null = null;
   private updateAbility(): void {
     const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || p.mount !== null || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);

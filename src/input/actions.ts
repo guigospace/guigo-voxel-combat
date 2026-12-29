@@ -13,6 +13,8 @@ export class ActionState {
   /** Buttons that are not about the fight: camera, menus. */
   onView: ((action: Action) => void) | null = null;
   /** Asks the companion of this place, from 0, to use its ability. */
+  /** While someone is being chosen, the keys of the spells choose. */
+  onPick: ((slot: number) => void) | null = null;
   onOrder: ((companion: number) => void) | null = null;
   /** The crouch button found it crouched or lying: only its release, or the hold, decides. */
   private low = false;
@@ -36,6 +38,7 @@ export class ActionState {
     const first = set.size === 0; set.add(source);
     if (!first) return;
     this.time.set(action, 0); this.spent.delete(action);
+    if (this.onPick && slotOf(action) >= 0) { this.spent.add(action); this.onPick(slotOf(action)); return; }
     switch (action) {
       case 'light': if (this.gun) { this.commands.push({ type: 'light' }); this.spent.add('light'); } else if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
       case 'heavy': this.commands.push({ type: 'charge', heavy: true }); break;

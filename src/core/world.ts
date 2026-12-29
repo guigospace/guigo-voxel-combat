@@ -29,6 +29,8 @@ export interface CombatEvents {
   death: { combatant: Combatant; by: Combatant | null }; heal: { combatant: Combatant; amount: number };
   /** Got up with the help of a companion, or of an ability. */
   revive: { combatant: Combatant; by: Combatant | null };
+  /** The player passed from one character to another. */
+  control: { combatant: Combatant; from: Combatant };
   effectStart: { owner: Combatant; effect: ActiveEffect }; effectEnd: { owner: Combatant; effect: ActiveEffect };
   castStart: { caster: Combatant; spell: SpellDefinition; self: boolean }; castEnd: { caster: Combatant; spell: SpellDefinition; self: boolean; target: Combatant | null; interrupted: boolean };
   resonance: { target: Combatant; by: Combatant; id: string; name: string };
