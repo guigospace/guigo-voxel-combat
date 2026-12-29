@@ -98,7 +98,7 @@ export class Combatant {
   get alive(): boolean { return this.state !== 'dead'; }
   /** A shield in either hand. */
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
-  get aiming(): boolean { return this.guarding && Boolean(this.weapon?.ranged); }
+  get aiming(): boolean { return (this.guarding || (this.attack !== null && this.intent.guard)) && Boolean(this.weapon?.ranged); }
   /** Middle of the body. */
   get center(): Vec3 { return { x: this.position.x, y: this.position.y + this.height * 0.55, z: this.position.z }; }
 

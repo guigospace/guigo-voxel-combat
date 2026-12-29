@@ -407,7 +407,7 @@ export class CombatWorld {
     const a = c.attack!, d = a.definition; let advance = dt * c.stat('attackSpeed') * (c.exhausted && !c.brain ? 0.7 : 1);
     // a plunge waits for the ground at the edge of contact
     if (d.air === 'plunge' && !c.grounded && a.time + advance >= 0 && !a.contacted) { advance = Math.max(0, -1e-3 - a.time); c.velocity.y = Math.min(c.velocity.y, -15); }
-    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = target ? yawTo(c.position, target.position) : c.brain ? c.yaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
+    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
     const turn = angleDelta(c.yaw, wanted), max = ((rate * Math.PI) / 180) * advance; c.yaw += clamp(turn, -max, max);
     a.time += advance;
     if (!a.contacted && a.time >= 0) { a.contacted = true; this.events.emit('attackContact', { attacker: c, attack: d }); if (d.noise ?? 5) this.events.emit('noise', { position: c.position, radius: d.noise ?? 5, by: c }); }
