@@ -27,6 +27,8 @@ export class PlayerInput {
   onDevice: ((device: Device) => void) | null = null;
   /** Buttons that do not go to the combatant: `shoulder` (which side the camera is on) and `camera` (its panel). */
   set onView(run: ((action: Action) => void) | null) { this.actions.onView = run; }
+  /** The buttons of the abilities of the companions: `input.onOrder = (n) => party.order(n)`. */
+  set onOrder(run: ((companion: number) => void) | null) { this.actions.onOrder = run; }
   private current: Device = 'keyboard';
   private readonly actions: ActionState; private readonly touch: TouchControls | null = null;
   private readonly undo: (() => void)[] = [];
@@ -120,7 +122,7 @@ export class PlayerInput {
     // only firearms fight lying down
     if (c.mount) a.stand();
     if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();
-    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show(a.gun && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true);
+    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show((a.gun || c.party) && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true);
     // flicking the right stick changes target
     if (c.lock && Math.abs(this.flickX) > 0.8) { if (!this.flicked) c.press({ type: 'lock', direction: this.flickX > 0 ? 1 : -1 }); this.flicked = true; } else if (Math.abs(this.flickX) < 0.4) this.flicked = false;
     for (const command of a.commands) c.press(command);

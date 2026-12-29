@@ -12,6 +12,8 @@ export class ActionState {
   prone = false;
   /** Buttons that are not about the fight: camera, menus. */
   onView: ((action: Action) => void) | null = null;
+  /** Asks the companion of this place, from 0, to use its ability. */
+  onOrder: ((companion: number) => void) | null = null;
   /** The crouch button found it crouched or lying: only its release, or the hold, decides. */
   private low = false;
   /** Action → what is holding it down (two keys can hold the same action). */
@@ -42,6 +44,8 @@ export class ActionState {
       // who holds something else gets up to throw
       case 'grenade': if (!this.gun) this.prone = false; break;
       case 'shoulder': case 'camera': case 'arsenal': this.onView?.(action); break;
+      case 'ability1': this.commands.push({ type: 'ability' }); break;
+      case 'ability2': case 'ability3': case 'ability4': this.onOrder?.(Number(action.slice(7)) - 2); break;
       case 'prone': this.prone = !this.prone; this.crouching = false; break;
       case 'dodge': case 'jump': this.commands.push({ type: action }); this.stand(); break;
       case 'lock': this.commands.push({ type: 'lock' }); break;

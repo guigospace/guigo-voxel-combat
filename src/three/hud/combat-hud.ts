@@ -1,9 +1,11 @@
 import { Vector3, type Camera, type PerspectiveCamera } from 'three';
-import { enemies, mountNear, scoped, sightOf, snapToCover, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
+import { enemies, mountNear, RULES, scoped, sightOf, snapToCover, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
 import { DEFAULT_BINDINGS, type Action, type Bindings, type Device } from '../../input/bindings.js';
 import { withKeys } from '../../input/key-names.js';
 import type { ActorLookup } from '../contracts.js';
 import { COMBAT_COLORS as C, statusOf, THREADS, threadOf } from '../fx/palette.js';
+import { iconOf, PARTY_TEXT, PartyPanel, waitOf } from './party-panel.js';
+import type { Party } from '../../party/party.js';
 import { HUD_CSS } from './style.js';
 
 /** What the interface needs from the input module. */
@@ -11,11 +13,11 @@ export interface HudInput { readonly device: Device; readonly bindings?: Binding
 /** Comfort settings; the same object can go to the camera and the effects. All can change during the game. */
 export interface AccessibilityOptions { shake: boolean; flashes: boolean; numbers: boolean; reducedMotion: boolean; controlsHint: boolean }
 export const DEFAULT_ACCESSIBILITY: AccessibilityOptions = { shake: true, flashes: true, numbers: true, reducedMotion: false, controlsHint: true };
-export interface HudOptions { world: CombatWorld; player: Combatant; camera: Camera; actors: ActorLookup; container: HTMLElement; input?: HudInput; accessibility?: Partial<AccessibilityOptions> }
+export interface HudOptions { world: CombatWorld; player: Combatant; camera: Camera; actors: ActorLookup; container: HTMLElement; input?: HudInput; accessibility?: Partial<AccessibilityOptions>; /** Shows the companions of the player. */ party?: Party }
 
 /** Texts, to translate or rename. */
 export const HUD_TEXT = {
-  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição', cover: 'Nada para se proteger aqui', grenade: 'Sem granadas', mount: 'Nenhum cavalo por perto', hold: 'Segure para mirar a granada' },
+  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição', cover: 'Nada para se proteger aqui', grenade: 'Sem granadas', mount: 'Nenhum cavalo por perto', hold: 'Segure para mirar a granada', ability: 'Não dá para usar a habilidade agora' },
   charge: 'Carga', offBalance: 'Desequilibrado', broken: 'Guarda quebrada', counter: 'Contra-ataque', unseen: 'Furtivo', parry: 'Aparado', block: 'Defendido', perfect: 'Esquiva perfeita', spellTip: 'toque: no inimigo · segure: em você',
   head: 'Cabeça', crouching: 'Agachado', cover: 'Protegido', takeCover: 'Proteger-se', grenades: 'Granadas', letGo: 'Solte', throws: 'para lançar · defesa ou mira cancela', reloads: 'Recarregando', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
   steed: 'Vida do cavalo', steedBreath: 'Fôlego do cavalo', ride: 'Montar no', health: 'Vida', stamina: 'Fôlego', mana: 'Mana', guard: 'Guarda',
@@ -38,7 +40,7 @@ export const RIDE_HINTS: Record<Device, readonly (readonly [string, string])[]> 
   gamepad: [['Analógico esq.', 'cavalgar'], ['B (segurar)', 'galopar'], ['A', 'saltar'], ['Select', 'desmontar'], ['X ou RT', 'atacar para onde olha'], ['LT', 'defender ou mirar']],
   touch: [],
 };
-interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
+interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; after: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
 interface Floating { el: HTMLElement; x: number; y: number; z: number; dx: number; age: number; life: number }
 const V = new Vector3(), css = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -60,6 +62,7 @@ export class CombatHud {
     this.style = this.doc.createElement('style'); this.style.textContent = HUD_CSS; this.root = this.el('gvh'); o.container.append(this.style, this.root);
     this.low = this.el('gvh-low', this.root); this.scope = this.el('gvh-scope', this.root); this.scope.hidden = true;
     const panel = this.el('gvh-panel', this.root), row = (): HTMLElement => this.el('gvh-row', panel); this.own = new Marks(this, panel, 'gvh-self', 6);
+    if (o.party) this.party = new PartyPanel({ el: (name, parent) => this.el(name, parent), keyOf: (action) => this.keyOf(action), touchButton: (action) => o.input?.touchButton?.(action) ?? null, place: (el, x, y, z) => this.place(el, x, y, z) }, panel, this.root, o.party);
     const h = row(), healthBar = new Bar(this, h, C.health, 'big', true, HUD_TEXT.health); this.count = this.el('gvh-num', h);
     this.bars = { health: healthBar, stamina: new Bar(this, panel, C.stamina, '', false, HUD_TEXT.stamina), mana: new Bar(this, panel, C.mana, '', false, HUD_TEXT.mana), guard: new Bar(this, panel, C.guard, '', false, HUD_TEXT.guard) };
     const steed = this.steed = this.el('gvh-steed', panel); steed.hidden = true; const steedName = this.steedName = this.el('name', steed); void steedName; this.steedBars = [new Bar(this, steed, C.health, '', true, HUD_TEXT.steed), new Bar(this, steed, C.stamina, '', false, HUD_TEXT.steedBreath)];
@@ -73,16 +76,23 @@ export class CombatHud {
     this.note = this.el('gvh-note', this.root); this.banner = this.el('gvh-banner', this.root); this.help = this.el('gvh-help', this.root);
     const { events } = o.world, on: typeof events.on = (type, f) => { const stop = events.on(type, f); this.undo.push(stop); return stop; };
     on('hit', (r) => this.showHit(r)); on('block', (r) => this.showHit(r)); on('parry', (r) => this.showHit(r));
-    on('heal', (e) => { if (e.combatant === o.player && e.amount >= 1) this.number(e.combatant, `+${Math.round(e.amount)}`, C.heal, ''); });
+    on('heal', (e) => { if (e.combatant === o.player ? e.amount >= 1 : o.party?.companions.includes(e.combatant) && e.amount >= 6) this.number(e.combatant, `+${Math.round(e.amount)}`, C.heal, ''); });
     on('guardBreak', (e) => { this.number(e.combatant, HUD_TEXT.broken, C.guardBreak, 'big', 1.2); });
     on('dodge', (e) => { if (e.perfect && e.combatant === o.player) this.number(e.combatant, HUD_TEXT.perfect, C.dodge, '', 1); });
-    on('denied', (e) => { if (e.combatant === o.player) this.say(HUD_TEXT.denied[e.reason]); });
+    on('denied', (e) => { if (e.combatant === o.player) this.say(HUD_TEXT.denied[e.reason]); else if (o.party?.companions.includes(e.combatant)) this.say(`${e.combatant.name}: ${HUD_TEXT.denied[e.reason].toLowerCase()}`); });
     on('resonance', (e) => { this.banner.textContent = e.name; this.banner.style.opacity = '1'; this.bannerTime = 1.3; });
     on('alert', (e) => { const f = this.foes.get(e.combatant) ?? this.foe(e.combatant); if (e.target === o.player && e.noticed) f.alert = 0.9; });
     on('offBalance', (e) => { if (e.combatant === o.player || e.by === o.player) this.number(e.combatant, HUD_TEXT.offBalance, e.combatant === o.player ? C.hurt : C.parry, 'small', 1.1); });
     // the best moment to leave a cover
     on('reload', (e) => { if (e.phase === 'start' && e.combatant.team !== o.player.team) this.number(e.combatant, HUD_TEXT.reloads, C.parry, 'small', 1.4); });
     on('remove', (e) => this.forget(e.combatant));
+  }
+  private readonly party: PartyPanel | null = null;
+  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
+  private ability: { root: HTMLElement; button: HTMLElement | null } | null = null;
+  private updateAbility(): void {
+    const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || p.mount !== null || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);
+    for (const e of [this.ability.root, this.ability.button]) if (e) { if (e.style.getPropertyValue('--cd') !== `${wait}`) e.style.setProperty('--cd', `${wait}`); e.classList.toggle('poor', far); }
   }
   private readonly steed: HTMLElement; private readonly steedName: HTMLElement; private readonly steedBars: readonly [Bar, Bar];
   private updateSteed(dt: number): void {
@@ -100,7 +110,7 @@ export class CombatHud {
     const max = p.stat('maxHealth'), share = p.health / max; this.bars.health.set(share, dt); this.bars.health.low(share < 0.3 && p.alive);
     this.bars.stamina.set(p.stamina / p.stat('maxStamina'), dt); this.bars.stamina.low(p.exhausted); this.bars.mana.set(p.mana / p.stat('maxMana'), dt); this.bars.guard.set(p.guard / p.stat('maxGuard'), dt); this.bars.guard.low(p.state === 'broken');
     text(this.count, `${Math.ceil(p.health)}`); opacity(this.low, p.alive && share < 0.35 ? (0.35 - share) * 2.4 : 0); this.own.set(p.effects, true);
-    this.updateSpells(); this.updateSteed(dt); this.updateGun(dt); this.cross.hidden = !p.aiming || p.gun !== null; showCharge(this.charge, p);
+    this.updateSpells(); this.updateAbility(); this.party?.update(); this.updateSteed(dt); this.updateGun(dt); this.cross.hidden = !p.aiming || p.gun !== null; showCharge(this.charge, p);
     if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) this.note.style.opacity = '0'; if (this.bannerTime > 0 && (this.bannerTime -= dt) <= 0) this.banner.style.opacity = '0';
     let boss: Combatant | null = null;
     for (const c of world.combatants) if (c.team !== p.team) { if (c.alive && enemies.has(c.kind) && enemies.get(c.kind).boss && !boss) boss = c; this.updateFoe(c, dt); }
@@ -137,9 +147,10 @@ export class CombatHud {
     for (const [key, what] of hints) { const b = this.doc.createElement('b'), s = this.doc.createElement('span'); b.textContent = this.keys(key); s.textContent = what; this.help.append(b, s); }
   }
   private updateSpells(): void {
-    const p = this.o.player, key = p.spells.join(); this.tip.hidden = !p.spells.length;
+    const p = this.o.player, key = `${p.spells.join()}|${p.role}|${p.ability?.id ?? ''}`; this.tip.hidden = !p.spells.length;
     if (key !== this.spellKey) {
-      this.spellKey = key; this.spellBox.textContent = ''; this.slots.length = 0;
+      this.spellKey = key; this.spellBox.textContent = ''; this.slots.length = 0; this.ability = null; const a = p.ability, own = this.o.input?.touchButton?.('ability1') ?? null; if (own) own.hidden = !a;
+      if (a) { const root = this.el('gvh-spell gvh-own', this.spellBox), slot = this.doc.createElement('b'), icon = this.el('icon', root), name = this.doc.createElement('small'); slot.textContent = this.keyOf('ability1'); icon.textContent = iconOf(a.role); name.textContent = a.name; root.title = a.description; root.append(slot, name); if (own) { own.textContent = icon.textContent; own.setAttribute('aria-label', a.name); } this.ability = { root, button: own }; }
       for (const [i, id] of p.spells.entries()) {
         const s = spells.get(id), thread = THREADS[threadOf([id]) ?? ''], root = this.el('gvh-spell', this.spellBox), name = this.doc.createElement('small'), cost = this.doc.createElement('u'), slot = this.doc.createElement('b'); root.style.setProperty('--c', s.color);
         name.textContent = s.name; cost.textContent = `${s.mana}`; slot.textContent = this.device === 'gamepad' ? 'ABXY'[i] ?? '' : this.keys(`{1:spell${i + 1}}`); root.append(slot, cost, this.glyph(thread?.glyph ?? ['.#.', '###', '.#.']), name); root.title = `${s.onTarget?.name ?? '—'} / ${s.onSelf?.name ?? '—'}`;
@@ -158,6 +169,7 @@ export class CombatHud {
     const p = this.o.player, device = this.o.input?.device ?? 'keyboard';
     if (p.throwing?.phase === 'aim') { this.looked = 0; this.prompt.hidden = device === 'touch'; text(this.promptKey, HUD_TEXT.letGo); text(this.promptWhat, HUD_TEXT.throws); return; }
     if ((this.looked -= dt) > 0) return; this.looked = 0.25;
+    const down = p.state === 'free' && !p.helping ? this.o.world.fallenNear(p) : null; if (down) { this.o.input?.touchButton?.('cover')?.classList.add('hint'); this.prompt.hidden = device === 'touch'; text(this.promptWhat, `${PARTY_TEXT.lift} ${down.name}`); text(this.promptKey, device === 'gamepad' ? 'LB' : this.keys('{1:cover}')); return; }
     const ride = p.state === 'free' && !p.prone ? mountNear(this.o.world, p) : null; this.o.input?.touchButton?.('mount')?.classList.toggle('hint', ride !== null);
     if (ride) { this.prompt.hidden = device === 'touch' || !this.accessibility.controlsHint; text(this.promptWhat, `${HUD_TEXT.ride} ${ride.name.toLowerCase()}`); text(this.promptKey, device === 'gamepad' ? 'Select' : this.keys('{1:cover}')); return; }
     const show = p.gun !== null && !p.mount && !p.cover && p.state === 'free' && !p.prone && !p.sprinting && !p.aiming && snapToCover(this.o.world.arena, p, p.position) !== null;
@@ -180,13 +192,14 @@ export class CombatHud {
   }
   private foe(c: Combatant): Foe {
     let f = this.foes.get(c); if (f) return f;
-    const root = this.el('gvh-at', this.root), box = this.el('gvh-foe', root), eye = this.el('gvh-eye', box), fill = this.doc.createElement('span'), marks = new Marks(this, box, 'gvh-marks', 2), bars = this.el('', box), name = this.el('name', bars); eye.append(fill); name.textContent = c.name; root.hidden = true;
-    f = { root, name, eye, fill, marks, bars, health: new Bar(this, bars, C.health, '', true), guard: new Bar(this, bars, C.guard, 'guard'), charge: this.el('gvh-charge', box), alert: 0, hurt: 0, dead: 0 }; this.foes.set(c, f); return f;
+    const root = this.el('gvh-at', this.root), box = this.el('gvh-foe', root), eye = this.el('gvh-eye', box), fill = this.doc.createElement('span'), marks = new Marks(this, box, 'gvh-marks', 2), bars = this.el('', box), name = this.el('name', bars), after = this.el('after', bars); eye.append(fill); name.textContent = c.name; root.hidden = true;
+    f = { root, name, after, eye, fill, marks, bars, health: new Bar(this, bars, C.health, '', true), guard: new Bar(this, bars, C.guard, 'guard'), charge: this.el('gvh-charge', box), alert: 0, hurt: 0, dead: 0 }; this.foes.set(c, f); return f;
   }
   private forget(c: Combatant): void { this.foes.get(c)?.root.remove(); this.foes.delete(c); this.sums.delete(c); }
   private updateFoe(c: Combatant, dt: number): void {
     const p = this.o.player, f = this.foe(c), d = Math.hypot(c.position.x - p.position.x, c.position.z - p.position.z); f.alert = Math.max(0, f.alert - dt); f.hurt = Math.max(0, f.hurt - dt); if (!c.alive) f.dead += dt;
     const seen = c.awareness.get(p.id) ?? 0, sneaking = c.brain !== null && seen < 1, boss = c.id === this.bossId && !this.boss.root.hidden, bars = !boss && (p.lock === c || f.hurt > 0 || (d < 14 && seen >= 1)), eye = c.alive && (f.alert > 0 || (sneaking && (seen > 0.02 || p.crouching) && d < 20));
+    if (this.party) { const to = c.lock, who = c.alive && to ? (to === p ? PARTY_TEXT.you : this.o.party!.companions.includes(to) ? to.name : '') : ''; text(f.after, who ? `▸ ${who}` : ''); f.after.classList.toggle('me', to === p); }
     if (!f.charge.firstChild) f.charge.append(this.doc.createElement('i')); const charging = c.alive && d < 22 && showCharge(f.charge, c);
     const visible = (charging || bars || eye || (!boss && c.effects.length > 0 && d < 20)) && f.dead < 0.7 && c.stat('visibility') > 0.05 && this.place(f.root, c.position.x, c.position.y + c.height + (c.attack?.definition.telegraph ? (charging ? 1.2 : 0.95) : 0.55), c.position.z);
     if (f.root.hidden === visible) f.root.hidden = !visible; if (!visible) return;
@@ -220,9 +233,9 @@ export class CombatHud {
 const NONE: ActiveEffect[] = [];
 /** One small bar for both things: how full a held attack is, or how long it still cannot attack after being parried. */
 function showCharge(el: HTMLElement, c: Combatant): boolean {
-  const held = c.attack?.charge, level = held && held.time > 0.1 ? c.chargeLevel : null, off = level === null && c.alive && c.offBalance > 0, on = level !== null || off;
+  const help = c.helping, held = c.attack?.charge, level = help ? help.time / RULES.reviveTime : held && held.time > 0.1 ? c.chargeLevel : null, off = level === null && c.alive && c.offBalance > 0, on = level !== null || off;
   if (el.hidden === on) el.hidden = !on; if (!on) return false;
-  const kind = off ? 'off' : level! >= 1 ? 'full' : ''; if (el.dataset['kind'] !== kind) el.dataset['kind'] = kind;
+  const kind = help ? 'help' : off ? 'off' : level! >= 1 ? 'full' : ''; if (el.dataset['kind'] !== kind) el.dataset['kind'] = kind;
   (el.firstChild as HTMLElement).style.setProperty('--v', (off ? c.offBalance / c.offBalanceTotal : level!).toFixed(3)); return true;
 }
 const text = (el: HTMLElement, value: string): void => { if (el.textContent !== value) el.textContent = value; };

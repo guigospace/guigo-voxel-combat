@@ -43,6 +43,11 @@ export class FollowCamera {
   private readonly shakeOffset = [0, 0, 0]; private readonly shakeSpeed = [0, 0, 0]; private kick = 0;
   /** What it is doing now, and one to force while its numbers are adjusted. */
   mode: CameraMode = 'walk'; preview: CameraMode | null = null;
+  /** This one is between the camera and `player`, too near to see past: do not draw it. */
+  blocks(c: Combatant, player: Combatant): boolean {
+    if (c === player || c.team !== player.team || c.fallen || player.mount === c) return false; const a = this.camera.position, bx = player.position.x - a.x, bz = player.position.z - a.z, x = c.position.x - a.x, z = c.position.z - a.z, long = bx * bx + bz * bz, u = long > 0 ? (x * bx + z * bz) / long : 0;
+    return Math.hypot(x, z) < 1.3 || (u > -0.1 && u < 0.85 && Math.hypot(x - bx * u, z - bz * u) < 0.6);
+  }
   /** Looking through a scope: hide the body of the player. */
   get firstPerson(): boolean { return this.mode === 'scope'; }
   private world: CombatWorld | null = null; private side: number; private back = 0; private time = 0; private swayYaw = 0; private swayPitch = 0;

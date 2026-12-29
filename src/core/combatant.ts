@@ -1,3 +1,4 @@
+import type { AbilityDefinition } from './ability.js';
 import type { AttackDefinition, StepContext } from './attack.js';
 import { duckedTop, type CoverState } from './cover.js';
 import type { ActiveEffect } from './effect.js';
@@ -26,6 +27,8 @@ export interface AttackRun {
   charge?: { time: number; seconds: number; auto: boolean; full: boolean; guard: boolean } | undefined;
   /** How full the bar was, 0 to 1, and what it does to the damage. */
   level: number; power: number;
+  /** The attack is an ability; `lent`: it locked its target only for this. */
+  ability?: { definition: AbilityDefinition; lent: boolean };
 }
 /** Decides what a combatant without a player does. */
 export interface Brain { think(world: CombatWorld, self: Combatant, dt: number): void }
@@ -44,6 +47,10 @@ export interface CombatantOptions {
   grenades?: number; grenade?: string;
   spells?: readonly string[];
   brain?: Brain | null;
+  /** One of a group that fights together: falls instead of dying, and can be lifted by the others. */
+  party?: boolean;
+  /** Speciality (see `roles`), and the ability its button uses. */
+  role?: string; ability?: AbilityDefinition | null;
   /** Enemy definition or anything the game wants to remember. */
   kind?: string;
   /** Makes it something to ride. Use `spawnMount`. */
@@ -113,6 +120,11 @@ export class Combatant {
   readonly effects: ActiveEffect[] = [];
   /** How much a brain has noticed each combatant, by id: 0 to 1. Players notice everyone. */
   readonly awareness = new Map<number, number>();
+  /** What each one did to deserve the attention of this brain, by id. Fades little by little. */
+  readonly threat = new Map<number, number>();
+  party: boolean; role: string; ability: AbilityDefinition | null;
+  /** Who it is lifting from the ground, and for how long already. */
+  helping: { target: Combatant; time: number } | null = null;
   /** Forces brains to attack this one (decoys, panic). */
   taunt: Combatant | null = null;
 
@@ -133,6 +145,7 @@ export class Combatant {
     this.weapon = this.loadout[0]!.weapon; this.offhand = this.loadout[0]!.offhand ?? null;
     this.ride = options.ride ? newRide(options.ride) : null;
     this.grenades = options.grenades ?? 0; this.grenade = options.grenade || this.grenades > 0 ? grenades.get(options.grenade ?? 'frag') : null;
+    this.party = options.party ?? false; this.role = options.role ?? ''; this.ability = options.ability ?? null;
     this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
   }
@@ -145,6 +158,8 @@ export class Combatant {
   get gun(): GunState | null { return this.weapon?.gun ? this.gunOf(this.weapon) : null; }
   /** The same for any firearm it carries: the magazine stays as it was when the weapon is put away. */
   gunOf(w: WeaponDefinition): GunState { let g = this.guns.get(w.id); if (!g) this.guns.set(w.id, g = newGun(w.gun!)); return g; }
+  /** On the ground, waiting for someone of its group. */
+  get fallen(): boolean { return this.party && this.state === 'dead'; }
   get alive(): boolean { return this.state !== 'dead'; }
   /** A shield in either hand. */
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }

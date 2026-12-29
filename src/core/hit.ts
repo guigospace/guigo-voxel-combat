@@ -1,6 +1,7 @@
 import type { AttackDefinition } from './attack.js';
 import type { Combatant } from './combatant.js';
 import { paceOf, RIDE_RULES, rearUp } from './mount.js';
+import { BASE_STATS } from './stats.js';
 import { STUN_LEVEL, angleDelta, clamp, forward, type Stun, type Vec3 } from './types.js';
 import type { CombatWorld } from './world.js';
 
@@ -8,6 +9,8 @@ import type { CombatWorld } from './world.js';
 export interface HitSpec {
   /** Multiplies the power of the attacker. */
   damage: number;
+  /** Used instead of the power of the weapon in the hands. The strength of who hits still counts. */
+  power?: number;
   /** Damage to the guard bar, absolute. */
   guard?: number;
   stun?: Stun;
@@ -72,6 +75,10 @@ export const RULES = {
   perfectDodge: 0.2, counterTime: 1.6, counterDamage: 1.35, crouchDamage: 1.5,
   /** After the locked enemy dies, the lock goes to another; if none is in sight, seconds it keeps looking for one. */
   relock: 2.5,
+  /** Threat: per point of damage to the guard, per point of healing, and the part that fades each second. */
+  threatGuard: 0.2, threatHeal: 0.6, threatFade: 0.06,
+  /** Lifting a fallen companion: seconds beside it, metres, and the health it gets up with. */
+  reviveTime: 2.5, reviveRange: 2, reviveHealth: 0.4,
   staminaDelay: 0.6, exhaustedDamage: 0.6,
   mana: { hit: 3, dodge: 10, parry: 15 },
   /** Interruptions in a row before the victim resists for a while. */
@@ -99,7 +106,7 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   const parried = raised && (spec.parryable ?? true) && target.guardTime <= target.parryWindow, blocked = !parried && raised && (spec.blockable ?? true);
   const plain = Boolean(options.echo || options.flat), unseen = !target.notices(attacker) && !plain, stealth = unseen ? 'unseen' : attacker.crouching && !plain && spec.kind !== 'magic' ? 'crouch' : 'none';
 
-  let damage = (options.flat ? 1 : attacker.stat('power')) * spec.damage * (options.power ?? 1) * target.stat('damageTaken'), guardDamage = (spec.guard ?? 8) * (options.power ?? 1), stun = spec.stun ?? 'flinch', strength = 0;
+  let damage = (options.flat ? 1 : spec.power === undefined ? attacker.stat('power') : (spec.power * attacker.stat('power')) / (attacker.weapon?.stats.power ?? BASE_STATS.power)) * spec.damage * (options.power ?? 1) * target.stat('damageTaken'), guardDamage = (spec.guard ?? 8) * (options.power ?? 1), stun = spec.stun ?? 'flinch', strength = 0;
   const counter = attacker.counter > 0 && !plain;
   if (counter) { damage *= RULES.counterDamage; attacker.counter = 0; }
   if (attacker.mount && !options.from && !options.echo) damage *= 1 + RIDE_RULES.momentum * paceOf(attacker.mount);
@@ -132,7 +139,7 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   target.health = Math.max(0, target.health - damage);
   const point = { x: target.position.x - Math.sin(yaw) * target.radius, y: clamp((options.from?.y ?? from.y + attacker.height * 0.6), target.position.y + 0.2, target.position.y + target.height), z: target.position.z - Math.cos(yaw) * target.radius };
   const result: HitResult = { attacker, target, spec, attack: options.attack ?? null, outcome: parried ? 'parry' : blocked ? 'block' : 'hit', damage, guardDamage, stun, stealth, counter, head: options.head ?? false, parryStrength: strength, killed: target.health <= 0, yaw, point };
-  target.awareness.set(attacker.id, 1);
+  target.awareness.set(attacker.id, 1); world.addThreat(target, attacker, damage + guardDamage * RULES.threatGuard);
   if (guardDamage > 0) { world.damageGuard(target, guardDamage, attacker); }
   if (!parried && !result.killed) { if (target.state !== 'broken' || STUN_LEVEL[stun] >= 3) world.stagger(target, stun, yaw, push); else { const [x, z] = forward(yaw); target.velocity.x += x * push * 0.4; target.velocity.z += z * push * 0.4; } }
   if (!options.echo) {

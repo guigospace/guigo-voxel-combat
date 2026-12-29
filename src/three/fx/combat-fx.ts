@@ -49,7 +49,8 @@ export class CombatFx {
       events.on('dodge', (e) => { const c = e.combatant; this.ghost(c, e.perfect ? C.parryPerfect : C.dodge, e.perfect ? 0.5 : 0.3); if (e.perfect) this.ring(c.position.x, c.position.y + 0.9, c.position.z, 0.3, 1.8, 0.35, C.dodge, 0.07); else this.puff(c, 5, 1.6); }),
       events.on('hoof', ({ mount, strength, leg }) => { if (strength > 0.3 && (leg & 1) === 0) this.puff(mount, Math.round(1 + strength * 3), 0.8 + strength); }), events.on('mount', (e) => { if (e.phase === 'rear' || e.phase === 'thrown') this.puff(e.mount, 12, 2); }),
       events.on('jump', ({ combatant: c }) => this.puff(c, 6, 1.4)), events.on('land', ({ combatant: c, speed }) => { if (speed > 3.5) this.puff(c, Math.min(22, speed * 1.4), Math.min(4, speed * 0.28)); }),
-      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
+      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && !attacker.party && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
+      events.on('revive', ({ combatant: c }) => { this.burst(c.center, 30, 2.4, C.heal, 0xffffff, 0.09, 0.9, -1); }),
       events.on('death', ({ combatant: c }) => { this.lags.delete(c.id); this.burst(c.center, 26, 2.6, C.hurt, 0x5a4a48, 0.09, 0.9, 6); }),
       events.on('remove', ({ combatant: c }) => { this.lags.delete(c.id); this.hidden.delete(c.id); this.burst(c.position, 14, 1.4, 0x5a4a48, 0x2b2430, 0.08, 0.8, -1); }),
       events.on('heal', ({ combatant: c, amount }) => { if (amount >= 1) this.rise(c, 8, C.heal, 0xffffff); }),
@@ -193,7 +194,7 @@ export class CombatFx {
     const size = left < 0.22 ? 0.05 : 0.018; this.glow.oriented(m.x + x * l / 2, m.y + y * l / 2, m.z + z * l / 2, size, size, l, color, Q.setFromUnitVectors(ALONG, V.set(x, y, z)));
   }
   private drawTelegraph(c: Combatant): void {
-    const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || a.contacted) return;
+    const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || c.party || a.contacted) return;
     const left = timeToContact(a), u = clamp(1 - left / Math.max(a.definition.windup, (a.definition.charge?.seconds ?? 0) + 0.4), 0, 1), now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];
     const size = (0.028 + 0.02 * u) * (now && !this.options.reducedMotion ? 1.45 : 1) * Math.max(1, Math.sqrt(c.height / 1.6)), x = c.position.x, y = c.position.y + c.height + 0.45, z = c.position.z;
     this.glyph(rows, x, y, z, size, now ? 0xffffff : color, color);

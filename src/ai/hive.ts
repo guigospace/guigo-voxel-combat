@@ -20,15 +20,15 @@ export class Hive {
     this.tokens = this.tokens.filter((t) => t.until > this.world.time && t.holder.alive && t.target.alive);
     const own = this.tokens.find((t) => t.holder === holder);
     if (own && own.target === target && own.kind === kind) { own.until = this.world.time + 0.25; return true; }
-    if (this.count(target, kind) >= (kind === 'melee' ? BRAIN_RULES.meleeTokens : kind === 'gun' ? BRAIN_RULES.gunTokens : BRAIN_RULES.rangedTokens)) return false;
+    if (this.count(target, kind) >= (holder.party ? BRAIN_RULES.partyTokens : kind === 'melee' ? BRAIN_RULES.meleeTokens : kind === 'gun' ? BRAIN_RULES.gunTokens : BRAIN_RULES.rangedTokens)) return false;
     this.release(holder); this.tokens.push({ holder, target, kind, until: this.world.time + 0.25 });
     return true;
   }
   private readonly next = new Map<number, number>();
   /** True when nobody else has just started an attack on it. Taking the turn starts the next gap. */
-  turn(target: Combatant): boolean {
+  turn(target: Combatant, by?: Combatant): boolean {
     if ((this.next.get(target.id) ?? 0) > this.world.time) return false;
-    this.next.set(target.id, this.world.time + BRAIN_RULES.attackGap); return true;
+    this.next.set(target.id, this.world.time + (by?.party ? BRAIN_RULES.partyGap : BRAIN_RULES.attackGap)); return true;
   }
   /** How many are fighting the same target as this one, itself included. */
   crowd(self: Combatant, target: Combatant): number { return this.world.combatants.filter((c) => c.alive && c.brain && c.team === self.team && (c === self || c.lock === target)).length; }

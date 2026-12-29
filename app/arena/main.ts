@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createCollisionWorld, createTerrain, resolveScene } from 'guigo-voxel-world-creator';
 import { createAtmosphere, createWorldView, createWorldViewAsync } from 'guigo-voxel-world-creator/render';
-import { CombatWorld, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, mounts, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout } from '../../src/index.js';
+import { abilities, abilitiesOf, CombatWorld, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, leaderOptions, mounts, Party, postures, roles, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout } from '../../src/index.js';
 import { ControlsPanel, createPlayerInput, keyName, loadBindings } from '../../src/input/index.js';
 import { createSceneryArena } from '../../src/scenery/index.js';
 import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, FollowCamera, loadCameraOptions, type Actor } from '../../src/three/index.js';
@@ -46,13 +46,17 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = createPlayerInput({ element: renderer.domElement, touch: 'auto' }); input.enabled = false;
 const KEYS_KEY = 'gvc-arena-keys'; Object.assign(input.bindings, loadBindings(KEYS_KEY)); input.rebind(); const keys = new ControlsPanel(input, { container: document.body, storage: KEYS_KEY });
 
-interface Choice { weapon: string; second: string; shield: boolean; spells: string[]; mount: string; encounter: string; mute: boolean }
-let choice: Choice = { weapon: 'rifle', second: 'sword1H', shield: true, spells: SPELLS.slice(0, 4), mount: 'horse', encounter: 'open_field', mute: false };
+interface Choice { weapon: string; second: string; shield: boolean; spells: string[]; mount: string; encounter: string; mute: boolean; role: string; ability: string; allies: Ally[] }
+/** A companion; without `role`, the place is empty. */
+interface Ally { role: string; ability: string; posture: string }
+const ally = (role: string, ability: string, posture = 'balanced'): Ally => ({ role, ability, posture });
+let choice: Choice = { role: 'duelist', ability: 'duelist_flash', allies: [ally('guardian', 'guardian_rush'), ally('assassin', 'assassin_ambush'), ally('healer', 'healer_mend', 'support')], weapon: 'sword1H', second: 'rifle', shield: true, spells: SPELLS.slice(0, 4), mount: 'horse', encounter: 'great_battle', mute: false };
 
-interface Fight { world: CombatWorld; player: Combatant; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
+interface Fight { world: CombatWorld; player: Combatant; party: Party; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
 let fight: Fight | null = null;
 const CAMERA_KEY = 'gvc-arena-camera'; let tuner: CameraTuner | null = null;
 const makeTuner = (follow: FollowCamera): CameraTuner => new CameraTuner(follow, { container: document.body, storage: CAMERA_KEY, onOpen(open) { document.body.classList.toggle('tuning', open); if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (fight && menu.hidden && !PHONE) input.capture(); } });
+input.onOrder = (n) => { if (fight && !fight.over) fight.party.order(n); };
 input.onView = (action) => { if (!fight || !tuner) return; if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else { fight.follow.options.side *= -1; tuner.refresh(); } };
 
 const carried = (): Loadout[] => [choice.weapon, ...(choice.second && choice.second !== choice.weapon ? [choice.second] : [])].map((id) => { const weapon = weapons.get(id); return { weapon, offhand: choice.shield && weapon.hands === 'one' ? weapons.get('shield') : null }; });
@@ -68,19 +72,20 @@ function begin(): void {
   end();
   ({ view, arena } = placeFor(placeOf(choice.encounter))); for (const p of places.values()) p.view.group.visible = p.view === view;
   const world = new CombatWorld({ arena, seed: Date.now() }), actors = new Map<Combatant, Actor>(), gone: Fight['gone'] = [], lookup = (c: Combatant): Actor | undefined => actors.get(c);
-  const bodyOf = (c: Combatant): BodySpec => { const owner = decoyOwner(c); return owner ? bodyOf(owner) : c.ride ? c.ride.definition.body : c.kind && enemies.has(c.kind) ? enemies.get(c.kind).body : HERO; };
+  const bodyOf = (c: Combatant): BodySpec => { const owner = decoyOwner(c); return owner ? bodyOf(owner) : c.role && c.brain && roles.has(c.role) ? roles.get(c.role).body : c.ride ? c.ride.definition.body : c.kind && enemies.has(c.kind) ? enemies.get(c.kind).body : HERO; };
   world.events.on('spawn', ({ combatant }) => { const a = createActor(combatant, bodyOf(combatant)); actors.set(combatant, a); scene.add(a.group); });
   world.events.on('remove', ({ combatant }) => { const a = actors.get(combatant); if (a) { actors.delete(combatant); scene.remove(a.group); a.dispose(); } });
   world.use(createMagicSystem()); world.summoner = createSummoner(world);
-  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: carried(), spells: choice.spells, grenades: 4 });
+  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: carried(), spells: choice.spells, grenades: 4, ...leaderOptions(choice.role), ability: abilities.get(choice.ability) });
+  const party = new Party(world, player); for (const a of choice.allies) if (a.role) party.add(a.role, { ability: a.ability, posture: a.posture });
   if (choice.mount) spawnMount(world, choice.mount, { x: 2, y: 5, z: -8.6 }, { owner: player });
   spawnEncounter(world, choice.encounter, { x: 0, y: 5, z: 4 });
-  world.events.on('death', ({ combatant }) => { if (combatant !== player) world.after(4, () => world.remove(combatant)); });
+  world.events.on('death', ({ combatant }) => { if (combatant !== player && !combatant.party) world.after(4, () => world.remove(combatant)); });
   const follow = new FollowCamera(camera, arena, { ...loadCameraOptions(CAMERA_KEY), reducedMotion }); tuner ? tuner.attach(follow) : tuner = makeTuner(follow); follow.snap(player); follow.listen(world, player);
   const fx = new CombatFx(world, scene, lookup, { camera, player, reducedMotion });
-  const hud = new CombatHud({ world, player, camera, actors: lookup, container: game, input, accessibility: { reducedMotion } });
+  const hud = new CombatHud({ world, player, camera, actors: lookup, container: game, input, party, accessibility: { reducedMotion } });
   const sound = new CombatSound(world, () => ({ position: player.position, yaw: follow.yaw, combatant: player }), { muted: choice.mute });
-  fight = { world, player, follow, fx, hud, sound, actors, gone, over: 0 };
+  fight = { world, player, party, follow, fx, hud, sound, actors, gone, over: 0 };
   if (player.gun) follow.pitch = -0.08;
   menu.hidden = true; input.reset(); input.enabled = true;
 }
@@ -95,12 +100,15 @@ function end(): void {
 function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false): void {
   if (tuner) tuner.open = false; arsenal.open = false; input.enabled = false; if (document.pointerLockElement) document.exitPointerLock();
   const pick = (type: string, name: string, items: readonly { id: string; name: string }[], on: (id: string) => boolean): string => `<div class="picks">${items.map((i) => `<label><input type="${type}" name="${name}" value="${i.id}"${on(i.id) ? ' checked' : ''}><span>${i.name}</span></label>`).join('')}</div>`;
+  const options = (items: readonly { id: string; name: string }[], on: string): string => items.map((i) => `<option value="${i.id}"${i.id === on ? ' selected' : ''}>${i.name}</option>`).join('');
+  const member = (label: string, role: string, ability: string, posture?: string, fixed = false): string => `<div class="member"><b>${label}</b><select name="role" aria-label="Papel: ${label}"${fixed ? ' disabled' : ''}>${options([...(posture === undefined ? [] : [{ id: '', name: 'Ninguém' }]), ...roles.list().map((r) => ({ id: r.id, name: posture === undefined ? r.name : `${r.name} (${r.companion})` }))], role)}</select><select name="ability" aria-label="Habilidade: ${label}">${options(abilitiesOf(role), ability)}</select>${posture === undefined ? '' : `<select name="posture" aria-label="Postura: ${label}">${options(postures.list(), posture)}</select>`}<small></small></div>`;
   menu.innerHTML = `<form><h1>${title}</h1><p class="lead">${lead}</p>
     <fieldset><legend>Arma</legend>${pick('radio', 'weapon', weapons.list(), (id) => id === choice.weapon)}</fieldset>
     <fieldset><legend>Segunda arma</legend>${pick('radio', 'second', [{ id: '', name: 'Nenhuma' }, ...weapons.list()], (id) => id === choice.second)}</fieldset>
     <fieldset><legend>Outra mão</legend>${pick('checkbox', 'shield', [{ id: 'yes', name: 'Escudo' }], () => choice.shield)}</fieldset>
     <fieldset><legend>Magias (até 4)</legend>${pick('checkbox', 'spell', SPELLS.map((id) => spells.get(id)), (id) => choice.spells.includes(id))}</fieldset>
     <fieldset><legend>Montaria</legend>${pick('radio', 'mount', [{ id: '', name: 'Nenhuma' }, ...mounts.list()], (id) => id === choice.mount)}</fieldset>
+    <fieldset class="team"><legend>Você e o grupo</legend>${member('Você', choice.role, choice.ability)}${choice.allies.map((a, i) => member(`Aliado ${i + 1}`, a.role, a.ability, a.posture, paused)).join('')}</fieldset>
     <fieldset><legend>Adversários</legend>${pick('radio', 'encounter', encounters.list(), (id) => id === choice.encounter)}</fieldset>
     <div class="row">${paused ? '<button type="button" class="resume">Continuar</button>' : ''}<button type="submit">${paused ? 'Nova luta' : 'Lutar'}</button><button type="button" class="keys">Configurar botões</button><button type="button" class="camera">Ajustar câmera</button><label><input type="checkbox" name="mute"${choice.mute ? ' checked' : ''}> Sem som</label></div></form>`;
   menu.hidden = false;
@@ -109,6 +117,9 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
   // the mouse is free here: the camera panel opens over the game, that goes on
   form.querySelector('.camera')!.addEventListener('click', () => { if (paused) { apply(); menu.hidden = true; input.enabled = true; tuner!.open = true; } else void play().then((on) => { if (on) tuner!.open = true; }); });
   form.querySelector('.keys')!.addEventListener('click', () => { keys.open = true; });
+  const members = [...form.querySelectorAll<HTMLElement>('.member')].map((el) => { const at = (name: string): HTMLSelectElement | null => el.querySelector(`[name=${name}]`); return { role: at('role')!, ability: at('ability')!, posture: at('posture'), note: el.querySelector('small')! }; });
+  const describe = (m: typeof members[number]): void => { const on = m.role.value !== ''; m.ability.hidden = !on; if (m.posture) m.posture.hidden = !on; m.note.textContent = on ? [roles.get(m.role.value).description, `${abilities.get(m.ability.value).name}: ${abilities.get(m.ability.value).description} Recarga: ${abilities.get(m.ability.value).cooldown} s.`, ...(m.posture ? [`${postures.get(m.posture.value).name}: ${postures.get(m.posture.value).description}`] : [])].join(' ') : ''; };
+  for (const m of members) { describe(m); m.role.addEventListener('change', () => { m.ability.innerHTML = m.role.value ? options(abilitiesOf(m.role.value), '') : ''; describe(m); }); for (const s of [m.ability, m.posture]) s?.addEventListener('change', () => describe(m)); }
   const refresh = (): void => {
     const data = new FormData(form), picked = data.getAll('spell') as string[], shield = form.querySelector<HTMLInputElement>('[name=shield]')!;
     shield.disabled = ![data.get('weapon'), data.get('second')].some((id) => id && weapons.get(id as string).hands === 'one');
@@ -117,11 +128,13 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
   form.addEventListener('change', refresh); refresh();
   const choose = (): void => {
     const data = new FormData(form);
-    choice = { weapon: data.get('weapon') as string, second: (data.get('second') as string | null) ?? '', shield: form.querySelector<HTMLInputElement>('[name=shield]')!.checked, spells: data.getAll('spell') as string[], mount: (data.get('mount') as string | null) ?? '', encounter: data.get('encounter') as string, mute: data.has('mute') };
+    const [own, ...others] = members.map((m) => ({ role: m.role.value, ability: m.ability.value, posture: m.posture?.value || 'balanced' }));
+    choice = { role: own!.role, ability: own!.ability, allies: others, weapon: data.get('weapon') as string, second: (data.get('second') as string | null) ?? '', shield: form.querySelector<HTMLInputElement>('[name=shield]')!.checked, spells: data.getAll('spell') as string[], mount: (data.get('mount') as string | null) ?? '', encounter: data.get('encounter') as string, mute: data.has('mute') };
   };
-  // weapons and spells change in the same fight; the mount and the opponents, only in a new one
+  // weapons, spells, abilities and postures change in the same fight; the mount, who the companions are and the opponents, only in a new one
   const apply = (): void => {
     if (!fight) return; const { mount, encounter } = choice, before = JSON.stringify([choice.weapon, choice.second, choice.shield]); choose(); Object.assign(choice, { mount, encounter }); fight.player.spells = [...choice.spells]; fight.sound.muted = choice.mute;
+    const { party } = fight; fight.player.role = choice.role; fight.player.base.threat = leaderOptions(choice.role).stats?.threat ?? 1; fight.player.ability = abilities.get(choice.ability); let n = 0; for (const a of choice.allies) if (a.role) { party.setAbility(party.companions[n]!, a.ability); party.setPosture(n++, a.posture); }
     if (JSON.stringify([choice.weapon, choice.second, choice.shield]) === before) return; const { world, player } = fight, sets = carried(); wanted.clear();
     single = sets.length < player.loadout.length;
     for (const [slot, set] of sets.entries()) if (!world.equip(player, set, slot)) wanted.set(slot, set);
@@ -139,25 +152,25 @@ let seconds = 0;
 function frame(dt: number): void {
   seconds += dt;
   if (fight) {
-    const { world, player, follow, fx, hud, sound, actors } = fight;
+    const { world, player, party, follow, fx, hud, sound, actors } = fight;
     input.update(dt); follow.rotate(input.look.yaw, input.look.pitch); input.apply(player, follow.yaw, follow.pitch, follow.aim(player));
     for (const [slot, set] of wanted) if (!player.alive || world.equip(player, set, slot)) wanted.delete(slot);
     if (single && !wanted.size) { if (player.slot > 0) player.press({ type: 'swap', slot: 0 }); else { player.loadout.length = 1; single = false; } }
     if ((menu.hidden || fight.over) && !tuner?.frozen && !arsenal.open) world.update(dt);
     for (const a of actors.values()) a.update(dt);
-    follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; fx.update(dt); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
+    follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; for (const c of party.companions) { const a = actors.get(c); if (a) a.group.visible = !follow.blocks(c, player); } fx.update(dt); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
     const won = choice.encounter !== FREE && !world.combatants.some((c) => c.alive && c.team === 'enemies') && !world.combatants.some((c) => c.kind === 'dummy');
-    if ((won || !player.alive) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
+    if ((won || party.defeated) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : party.companions.length ? 'O grupo caiu' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
   } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 13.5, 10.5, Math.cos(a) * 13.5); camera.lookAt(0, 6, 0); }
   const centre = fight?.player.position ?? { x: 0, y: 5, z: 0 };
   air.update(dt, camera, centre); view.setWind(air.wind); view.update(camera, seconds); renderer.render(scene, camera);
 }
 // leaving pointer lock pauses
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fight && !fight.over && menu.hidden && !tuner?.open && !arsenal.open) showMenu('Pausa', 'Troque armas e magias e continue. Montaria e adversários mudam em uma nova luta.', true); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fight && !fight.over && menu.hidden && !tuner?.open && !arsenal.open) showMenu('Pausa', 'Troque armas, magias, habilidades e posturas e continue. Montaria, aliados e adversários mudam em uma nova luta.', true); });
 // touch has no Esc
 const pause = document.createElement('button'); pause.id = 'pause'; pause.type = 'button'; pause.setAttribute('aria-label', 'Pausar'); pause.textContent = 'II'; document.body.append(pause);
 const arms = document.createElement('button'); arms.id = 'arms'; arms.type = 'button'; arms.textContent = 'Armas'; document.body.append(arms); arms.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) arsenal.open = true; });
-pause.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) showMenu('Pausa', 'Troque armas e magias e continue. Montaria e adversários mudam em uma nova luta.', true); });
+pause.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) showMenu('Pausa', 'Troque armas, magias, habilidades e posturas e continue. Montaria, aliados e adversários mudam em uma nova luta.', true); });
 const tune = document.createElement('button'); tune.id = 'tune'; tune.type = 'button'; const nameTune = (): void => { const k = keyName(input.bindings.keyboard.camera?.[0] ?? ''); tune.textContent = PHONE || !k ? 'Câmera' : `Câmera (${k})`; const a = keyName(input.bindings.keyboard.arsenal?.[0] ?? ''); arms.textContent = PHONE || !a ? 'Armas' : `Armas (${a})`; }; document.body.append(tune); tune.addEventListener('click', () => { if (fight && menu.hidden && tuner) tuner.open = !tuner.open; });
 nameTune(); keys.onSave = nameTune;
 let last = performance.now();

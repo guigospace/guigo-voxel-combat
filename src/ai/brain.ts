@@ -54,7 +54,7 @@ export class FighterBrain implements Brain {
   mode: BrainMode = 'idle';
   target: Combatant | null = null;
   phase = 0;
-  private home: Vec3 | null = null; private homeYaw = 0;
+  protected home: Vec3 | null = null; private homeYaw = 0;
   protected plan: Plan | null = null;
   protected wait = 0.4; protected side = 1; protected searching = 0; private retreat = 0; private sideTime = 0; private rest = 2; private goal: Vec3 | null = null; private leg = 0;
   private seen: object | null = null; private reaction: Reaction | null = null; private wasAttacking = false; private ambushing: boolean; private phasePending = false;
@@ -75,6 +75,7 @@ export class FighterBrain implements Brain {
     if (this.wasAttacking) this.afterAttack(world, self);
     if (self.state !== 'free') { this.reaction = null; return; }
     if (self.gun && self.gun.ammo <= 0 && self.gun.reload < 0) self.press({ type: 'reload' });
+    if (this.duty(world, self, dt)) { this.dropPlan(world, self); this.reaction = null; return; }
     if (this.target) { this.mode = 'fight'; this.searching = R.searchTime; this.fight(world, self, this.target, dt); return; }
     this.dropPlan(world, self); this.reaction = null;
     if (this.mode === 'fight') this.mode = 'search';
@@ -82,14 +83,19 @@ export class FighterBrain implements Brain {
     if (this.mode === 'search') this.search(world, self, dt); else this.idle(world, self, dt);
   }
 
+  /** Something more important than fighting, for brains that have it. True when it is taking care of it. */
+  protected duty(_world: CombatWorld, _self: Combatant, _dt: number): boolean { return false; }
+  /** In a group: is this a good place to strike from? By default, one where the target can see it. */
+  protected badPlace(world: CombatWorld, self: Combatant, target: Combatant, yaw: number): boolean { return !R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hiveOf(world).crowd(self, target) > 1; }
+
   // ---- decisions ---------------------------------------------------------------------------------------------------
-  private chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
+  protected chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
     if (self.taunt?.alive && self.taunt.team !== self.team && self.stat('sight') > 0) return self.taunt;
     if (this.home && flatDistance(self.position, this.home) > R.leash) { for (const id of self.awareness.keys()) self.awareness.set(id, 0); this.mode = 'return'; return null; }
-    let best: Combatant | null = null, score = Infinity;
+    let best: Combatant | null = null, score = Infinity, most = 10; for (const v of self.threat.values()) most = Math.max(most, v);
     for (const o of world.enemiesOf(self)) {
       if (!self.notices(o) || o.stat('visibility') <= 0 || self.stat('sight') <= 0) continue;
-      const s = flatDistance(self.position, o.position) - (o === this.target ? 2 : 0); if (s < score) { score = s; best = o; }
+      const s = flatDistance(self.position, o.position) - (o === this.target ? 2 : 0) - (R.threatMetres * (self.threat.get(o.id) ?? 0)) / most; if (s < score) { score = s; best = o; }
     }
     return best;
   }
@@ -98,7 +104,7 @@ export class FighterBrain implements Brain {
     const next = this.style.phases[this.phase];
     if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; }
   }
-  protected pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
+  protected pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target && !self.party ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
   protected dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
   protected afterAttack(world: CombatWorld, self: Combatant): void {
     this.wasAttacking = false; this.dropPlan(world, self);
@@ -119,8 +125,8 @@ export class FighterBrain implements Brain {
       if (world.time > this.plan.giveUp || !hive.acquire(self, target, tokenOf(attack))) { this.dropPlan(world, self); this.wait = 0.3; }
       else if (d > range.max || (ranged && !isSupport(attack) && !world.arena.clear(self.center, target.center))) { self.intent.sprint = s.sprint && d > range.max + 1.5; steer(world, self, yaw, 1, this.side); return; }
       else if (d < range.min) { this.dropPlan(world, self); this.wait = 0.15; }
-      else if (!R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hive.crowd(self, target) > 1) { steer(world, self, yaw + (angleDelta(target.yaw, yaw + Math.PI) > 0 ? 1 : -1) * (Math.PI / 2), 1, this.side); return; }
-      else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { if (!hive.turn(target)) { this.hold(world, self, target, d, yaw); return; } this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
+      else if (this.badPlace(world, self, target, yaw)) { steer(world, self, yaw + (angleDelta(target.yaw, yaw + Math.PI) > 0 ? 1 : -1) * (Math.PI / 2), 1, this.side); return; }
+      else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { if (!hive.turn(target, self)) { this.hold(world, self, target, d, yaw); return; } this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
       else return;
     }
     this.hold(world, self, target, d, yaw);
@@ -183,7 +189,7 @@ export class FighterBrain implements Brain {
   }
   /** Turns slowly on the spot. */
   private look(self: Combatant, dt: number): void { self.yaw += this.side * dt * 1.6; }
-  private idle(world: CombatWorld, self: Combatant, dt: number): void {
+  protected idle(world: CombatWorld, self: Combatant, dt: number): void {
     const home = this.home!, s = this.style; self.intent.crouch = this.ambushing;
     if (this.mode === 'return') { if (goTo(world, self, home, 0.7, 0.8)) { this.mode = 'idle'; this.ambushing = s.ambush > 0; this.rest = 1; } return; }
     if (this.ambushing) return;

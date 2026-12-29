@@ -158,6 +158,50 @@ Os números ficam em `COVER_RULES` e em `BRAIN_RULES` (`gunTokens`, `gunMemory`,
 
 Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá mais com `addGrenades`.
 
+### Aliados
+
+- **Ameaça:** cada inimigo guarda o que cada personagem fez a ele. Dano, quebra de guarda e cura aumentam; o tempo diminui. A ameaça vale como distância: quem mais incomodou parece até 8 m mais
+  perto. O nome do alvo aparece sob o nome do inimigo. O Guardião conta o triplo; o Assassino, metade.
+- **Posturas:** Agressivo, Equilibrado, Defensivo, Apoio (só enfrenta quem ataca o grupo) e Só me siga.
+- **Queda:** quem cai fica no chão até alguém passar 2,5 s ao lado, e volta com 40% da vida. Os aliados fazem isso sozinhos, com o Curandeiro primeiro. Só há derrota com todos no chão.
+- **Habilidades:** o aliado se aproxima se precisar e usa no seu alvo, ou no dele. Ele nunca gasta a habilidade por conta própria. A recarga é uma só por personagem: trocar a habilidade ativa não a zera.
+  Se for interrompida antes de acontecer, volta em 3 s. Não há dano entre aliados.
+
+| Papel | Habilidade | O que faz | Recarga |
+|---|---|---|---|
+| **Guardião** ⛨ | Investida de escudo | Avança com o escudo e derruba quem estiver no caminho. | 14 s |
+|  | Provocar | Todos os inimigos próximos passam a atacar só você, que sofre menos dano. | 18 s |
+|  | Muralha | O grupo por perto sofre metade do dano e recupera a guarda. | 24 s |
+|  | Impacto | Bate no chão, lança quem está perto e faz a terra tremer. | 18 s |
+|  | Guarda-costas | Por alguns segundos, recebe no lugar dos aliados quase todo o dano deles. | 26 s |
+| **Duelista** ⚔ | Redemoinho de aço | Gira a lâmina e acerta todos em volta, quatro vezes. | 14 s |
+|  | Quebra-guarda | Um golpe que nenhuma defesa segura e que destrói a guarda. | 16 s |
+|  | Corte relâmpago | Atravessa a linha inimiga cortando todos no caminho. | 13 s |
+|  | Fúria | Bate mais forte e mais rápido, gastando menos fôlego. | 24 s |
+|  | Execução | Salta sobre o alvo. Causa o dobro do dano em quem está com a guarda quebrada ou pouca vida. | 18 s |
+| **Assassino** † | Emboscada | Some e reaparece nas costas do alvo com uma estocada. | 14 s |
+|  | Sumir | Fica invisível e os inimigos se esquecem de você. O próximo golpe pega de surpresa. | 22 s |
+|  | Lâmina envenenada | Cada golpe envenena, por dez segundos. | 20 s |
+|  | Leque de facas | Sete facas em leque, que fazem sangrar. | 12 s |
+|  | Bomba de fumaça | Os inimigos em volta deixam de enxergar por alguns segundos. | 22 s |
+| **Atirador** ➶ | Tiro perfurante | Atravessa todos os inimigos em linha. | 12 s |
+|  | Chuva de flechas | Cobre de flechas o lugar onde o alvo está. | 18 s |
+|  | Marcar alvo | O alvo sofre 35% mais dano de todos. | 18 s |
+|  | Tiro de rede | Prende no lugar o alvo e quem estiver colado nele. | 16 s |
+|  | Tiro explosivo | Explode onde acerta e derruba quem está perto. | 17 s |
+| **Curandeiro** ✚ | Cura | Cura 35% da vida de todo o grupo. | 22 s |
+|  | Chamado à vida | Levanta de longe todos os aliados caídos. Sem ninguém no chão, cura metade da vida de quem mais precisa. | 45 s |
+|  | Escudo de luz | Cada um do grupo ganha um escudo que absorve 45 pontos de dano. | 24 s |
+|  | Purificar | Tira venenos e outros males do grupo, devolve fôlego e mana e regenera aos poucos. | 20 s |
+|  | Aura de cura | Quem fica perto recupera vida a cada segundo, por oito segundos. | 26 s |
+| **Mago** ✦ | Meteoro | Um meteoro cai sobre o alvo depois de um instante. | 18 s |
+|  | Nova de gelo | Congela o chão em volta: os inimigos ficam presos e depois lentos. | 16 s |
+|  | Corrente elétrica | Um raio salta do alvo para até quatro inimigos próximos. | 14 s |
+|  | Vórtice | Puxa os inimigos para junto do alvo e estoura. | 20 s |
+|  | Acelerar | O grupo se move, ataca e conjura mais rápido. | 26 s |
+
+Próximas etapas: trocar de personagem com câmera lenta; roda de táticas; regras "se… então…"; ataque combinado.
+
 ### Câmera
 
 `FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado, deitado e na cobertura. O `CameraTuner` mostra todos em controles
@@ -175,6 +219,8 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Agachar / deitar | Ctrl ou C: tocar / segurar (Z deita) | analógico esquerdo: tocar / segurar | botão: tocar / segurar |
 | Travar / trocar alvo | botão do meio (ou Q) / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
+| Sua habilidade / as dos três aliados | 5 / 6, 7 e 8 | RB + direcional ↑ / ←, ↓ e → | 4 botões verdes |
+| Levantar um aliado caído | E, ao lado dele | LB | botão da cobertura, que acende |
 | Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
 | Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
 | Montar, desmontar, chamar o cavalo | T (ou E, ao lado dele) | Select | botão ♞ |

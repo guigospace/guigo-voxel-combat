@@ -1,3 +1,4 @@
+export * from './ability.js';
 export * from './attack.js';
 export * from './combatant.js';
 export * from './cover.js';

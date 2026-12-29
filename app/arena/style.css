@@ -17,6 +17,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 .picks input:checked + span { background: #e6b65c; border-color: #e6b65c; color: #1b1a12; font-weight: 700; }
 .picks input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .picks input:disabled + span { opacity: .4; }
+#menu .member { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+#menu .member b { width: 74px; }
+#menu .member small { flex-basis: 100%; color: #cfc6b0; font-size: 14px; }
+#menu select { font: inherit; padding: 8px 10px; color: #f2ead8; background: #2a3327; border: 2px solid #3d4a38; max-width: 100%; color-scheme: dark; }
+#menu select[hidden] { display: none; } #menu select:disabled { opacity: .6; } #menu select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu button { font: inherit; font-weight: 700; font-size: 19px; padding: 12px 30px; border: 0; background: #c4472f; color: #fff; cursor: pointer; }
 #menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu :is(.keys, .camera) { background: #2c3340; font-size: 17px; padding: 13px 18px; } #menu :is(.keys, .camera):hover { background: #3d4759; }

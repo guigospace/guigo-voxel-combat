@@ -1,0 +1,45 @@
+import { ABILITY, RULES, type AbilityDefinition, type Combatant } from '../../core/index.js';
+import type { Action } from '../../input/bindings.js';
+import type { Party } from '../../party/party.js';
+import { roles } from '../../party/roles.js';
+
+/** What the panel borrows from the interface around it. */
+export interface PartyHost {
+  el(className: string, parent?: HTMLElement): HTMLElement;
+  /** Name of the button of an action, in the device in use. */
+  keyOf(action: Action): string;
+  touchButton(action: Action): HTMLElement | null;
+  place(el: HTMLElement, x: number, y: number, z: number): boolean;
+}
+export const PARTY_TEXT = { fallen: 'Caído', lifting: 'Sendo levantado', busy: 'Indo usar a habilidade', helping: 'Levantando', down: 'Você caiu', wait: 'Um aliado precisa chegar até você', coming: 'está levantando você', lift: 'Levantar', you: 'você' };
+export const iconOf = (role: string): string => (roles.has(role) ? roles.get(role).icon : '✦');
+const text = (el: HTMLElement, v: string): void => { if (el.textContent !== v) el.textContent = v; }, flag = (el: HTMLElement, name: string, on: boolean): void => { if (el.classList.contains(name) !== on) el.classList.toggle(name, on); }, value = (el: HTMLElement, name: string, v: number): void => { const s = v.toFixed(2); if (el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s); };
+/** Part of the pause still to go. */
+export const waitOf = (c: Combatant, a: AbilityDefinition): number => Math.min(1, (c.cooldowns.get(ABILITY) ?? 0) / a.cooldown);
+
+interface Row { root: HTMLElement; card: HTMLElement; key: HTMLElement; icon: HTMLElement; name: HTMLElement; ability: HTMLElement; health: HTMLElement; over: HTMLElement; tag: HTMLElement; bar: HTMLElement }
+/** Companions: health, what they are doing and the button of the ability of each one. Also the marks above them. */
+export class PartyPanel {
+  private readonly rows = new Map<Combatant, Row>(); private readonly root: HTMLElement; private readonly down: HTMLElement; private readonly downText: HTMLElement; private readonly downBar: HTMLElement;
+  constructor(private readonly host: PartyHost, parent: HTMLElement, private readonly over: HTMLElement, private readonly party: Party) {
+    this.root = host.el('gvh-party', parent); this.down = host.el('gvh-down', over); this.down.hidden = true; const title = host.el('title', this.down); title.textContent = PARTY_TEXT.down; this.downText = host.el('what', this.down); this.downBar = host.el('gvh-charge', this.down); this.downBar.append(parent.ownerDocument.createElement('i'));
+  }
+  private row(c: Combatant, n: number): Row {
+    let r = this.rows.get(c); if (r) return r; const h = this.host, root = h.el('ally', this.root), card = h.el('card', root), body = h.el('body', root), top = h.el('top', body), name = h.el('who', top), ability = h.el('ability', top), bar = h.el('gvh-bar', body), health = root.ownerDocument.createElement('i'), over = h.el('gvh-at', this.over), box = h.el('gvh-ally', over), tag = h.el('name', box), small = h.el('gvh-bar', box), fill = root.ownerDocument.createElement('i');
+    bar.append(health); small.append(fill); this.rows.set(c, r = { root, card, icon: h.el('icon', card), key: h.el('key', card), name, ability, health, over, tag, bar: fill });
+    const b = h.touchButton(`ability${n + 2}` as Action); if (b) b.hidden = false; return r;
+  }
+  update(): void {
+    const { party, host } = this, { leader } = party, helper = (c: Combatant): Combatant | undefined => party.all.find((o) => o.helping?.target === c);
+    for (const [n, c] of party.companions.entries()) {
+      const r = this.row(c, n), a = c.ability, share = c.health / c.stat('maxHealth'), busy = party.brainOf(c).order !== null || Boolean(c.attack?.ability), wait = a ? waitOf(c, a) : 1, action = `ability${n + 2}` as Action, icon = iconOf(c.role), by = c.fallen ? helper(c) : undefined;
+      text(r.name, c.name); text(r.icon, icon); text(r.key, host.keyOf(action)); text(r.ability, c.fallen ? (by ? PARTY_TEXT.lifting : PARTY_TEXT.fallen) : c.helping ? PARTY_TEXT.helping : a?.name ?? '');
+      value(r.health, '--v', share); value(r.bar, '--v', share); value(r.card, '--cd', wait); flag(r.root, 'fallen', c.fallen); flag(r.root, 'weak', c.alive && share < 0.35); flag(r.card, 'busy', busy && c.alive); flag(r.card, 'ready', wait <= 0 && c.alive && !busy);
+      const b = host.touchButton(action); if (b) { text(b, icon); value(b, '--cd', wait); flag(b, 'poor', !c.alive); if (a) { const label = `${c.name}: ${a.name}`; if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label); } }
+      const d = Math.hypot(c.position.x - leader.position.x, c.position.z - leader.position.z); r.over.hidden = !(c.fallen || share < 0.35 || d < 12) || !host.place(r.over, c.position.x, c.position.y + (c.fallen ? 0.9 : c.height + 0.45), c.position.z); if (r.over.hidden) continue;
+      text(r.tag, c.fallen ? `✚ ${c.name}` : `${icon} ${c.name}`); flag(r.over, 'fallen', c.fallen); flag(r.over, 'whole', share > 0.99);
+    }
+    const off = !leader.fallen; if (this.down.hidden !== off) this.down.hidden = off; if (off) return;
+    const by = helper(leader); text(this.downText, by ? `${by.name} ${PARTY_TEXT.coming}` : PARTY_TEXT.wait); value(this.downBar.firstChild as HTMLElement, '--v', by ? by.helping!.time / RULES.reviveTime : 0);
+  }
+}

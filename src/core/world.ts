@@ -1,3 +1,4 @@
+import { ABILITY } from './ability.js';
 import { attacks, stepHandler, type AttackDefinition, type ProjectileDefinition, type StepContext, type ZoneDefinition } from './attack.js';
 import { Combatant, type CombatantOptions, type CombatState, type Loadout } from './combatant.js';
 import { coverPoint, enterCover, leaveCover, stepCover } from './cover.js';
@@ -26,6 +27,8 @@ export interface CombatEvents {
   jump: { combatant: Combatant }; land: { combatant: Combatant; speed: number };
   guardBreak: { combatant: Combatant; by: Combatant | null }; guardRaise: { combatant: Combatant };
   death: { combatant: Combatant; by: Combatant | null }; heal: { combatant: Combatant; amount: number };
+  /** Got up with the help of a companion, or of an ability. */
+  revive: { combatant: Combatant; by: Combatant | null };
   effectStart: { owner: Combatant; effect: ActiveEffect }; effectEnd: { owner: Combatant; effect: ActiveEffect };
   castStart: { caster: Combatant; spell: SpellDefinition; self: boolean }; castEnd: { caster: Combatant; spell: SpellDefinition; self: boolean; target: Combatant | null; interrupted: boolean };
   resonance: { target: Combatant; by: Combatant; id: string; name: string };
@@ -37,7 +40,7 @@ export interface CombatEvents {
   alert: { combatant: Combatant; target: Combatant; noticed: boolean };
   lock: { combatant: Combatant; target: Combatant | null };
   /** The action was refused: the interface should say why. */
-  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' | 'ammo' | 'cover' | 'grenade' | 'hold' | 'mount' };
+  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' | 'ammo' | 'cover' | 'grenade' | 'hold' | 'mount' | 'ability' };
   /** The bar of a held attack is full. */
   charged: { combatant: Combatant; attack: AttackDefinition };
   /** A firearm shot: degrees the view climbs and turns. */
@@ -138,10 +141,31 @@ export class CombatWorld {
     if (c.stamina <= 0) c.exhausted = true;
   }
   addMana(c: Combatant, amount: number): void { c.mana = Math.min(c.stat('maxMana'), c.mana + amount); }
-  heal(c: Combatant, amount: number): void {
+  heal(c: Combatant, amount: number, by: Combatant | null = null): void {
     if (!c.alive) return;
     const before = c.health; c.health = Math.min(c.stat('maxHealth'), c.health + amount);
+    if (c.health > before && by) for (const o of this.enemiesOf(c)) if (o.brain && (o.notices(c) || o.notices(by))) this.addThreat(o, by, (c.health - before) * RULES.threatHeal);
     if (c.health > before) this.events.emit('heal', { combatant: c, amount: c.health - before });
+  }
+  /** `brain` will care more about `by`. */
+  addThreat(brain: Combatant, by: Combatant, amount: number): void { if (brain.brain && by.team !== brain.team && amount > 0) brain.threat.set(by.id, (brain.threat.get(by.id) ?? 0) + amount * by.stat('threat')); }
+  /** Puts a fallen one of a group back on its feet, with this part of its health. */
+  revive(c: Combatant, share = RULES.reviveHealth, by: Combatant | null = null): boolean {
+    if (!c.fallen) return false;
+    c.health = Math.max(1, c.stat('maxHealth') * share); c.guard = c.stat('maxGuard'); c.stamina = c.stat('maxStamina'); c.exhausted = false; c.stun = 'none'; c.stunChain = 0; c.resilience = 2; c.buffered = null; c.offBalance = 0;
+    this.setState(c, 'free'); this.events.emit('revive', { combatant: c, by }); return true;
+  }
+  /** The fallen companion within reach, if any. */
+  fallenNear(c: Combatant): Combatant | null { let best: Combatant | null = null, near = RULES.reviveRange; if (c.party) for (const o of this.combatants) { const d = flatDistance(c.position, o.position); if (o !== c && o.fallen && o.team === c.team && d <= near && Math.abs(o.position.y - c.position.y) < 1.5) { best = o; near = d; } } return best; }
+  /** Where the ability would go now: the lock, or the most likely one ahead. Null when it is out of range. */
+  abilityTarget(c: Combatant): Combatant | null { const a = c.ability; if (!a || a.aim !== 'enemy') return null; const t = this.targetOf(c, a.range); return t && flatDistance(c.position, t.position) - t.radius <= a.range ? t : null; }
+  private startAbility(c: Combatant): void {
+    const a = c.ability, deny = (reason: CombatEvents['denied']['reason']): void => this.events.emit('denied', { combatant: c, reason });
+    if (!a || c.mount) return deny('ability'); if (c.cooldowns.has(ABILITY)) return deny('cooldown');
+    const target = this.abilityTarget(c); if (a.aim === 'enemy' && !target) return deny('target');
+    const lent = target !== null && c.lock !== target, bow = c.weapon?.ranged && !c.gun, d = a.attack.motion === 'shoot' && !bow ? { ...a.attack, motion: 'cast' } : a.attack;
+    if (lent) this.setLock(c, target); if (target) c.yaw = yawTo(c.position, target.position);
+    c.cooldowns.set(ABILITY, a.cooldown); this.startAttack(c, d); if (c.attack) c.attack.ability = { definition: a, lent };
   }
   damageGuard(c: Combatant, amount: number, by: Combatant | null): void {
     if (!c.alive || c.ride || c.state === 'broken') return;
@@ -156,13 +180,13 @@ export class CombatWorld {
   /** Damage without a blow: poison, shared or repeated damage. */
   damage(target: Combatant, amount: number, by: Combatant | null): void {
     if (!target.alive || amount <= 0) return;
-    target.health = Math.max(0, target.health - amount);
+    target.health = Math.max(0, target.health - amount); if (by) this.addThreat(target, by, amount);
     if (by) this.events.emit('hit', { attacker: by, target, spec: { damage: 0, kind: 'magic', stop: 0 }, attack: null, outcome: 'hit', damage: amount, guardDamage: 0, stun: 'none', stealth: 'none', counter: false, head: false, parryStrength: 0, killed: target.health <= 0, yaw: yawTo(by.position, target.position), point: target.center });
     if (target.health <= 0) this.kill(target, by);
   }
   kill(c: Combatant, by: Combatant | null): void {
     if (!c.alive) return;
-    this.interrupt(c); c.health = 0; for (const e of [...c.effects]) this.removeEffect(c, e);
+    this.interrupt(c); c.helping = null; c.health = 0; for (const e of [...c.effects]) this.removeEffect(c, e);
     this.setState(c, 'dead', Infinity); c.guarding = false; c.buffered = null;
     if (c.mount) leaveMount(this, c, true); if (c.rider) throwRider(this, c.rider, by);
     for (const o of this.combatants) if (o.lock === c) this.passLock(o, c);
@@ -375,6 +399,7 @@ export class CombatWorld {
     if (c.state === 'stun' && c.stateTime >= c.stateDuration && c.grounded) { c.stun = 'none'; this.setState(c, 'free'); }
     if (c.state === 'broken' && c.stateTime >= c.stateDuration) { c.guard = c.stat('maxGuard'); this.setState(c, 'free'); }
     if (c.state === 'dodge') { c.invulnerable = c.stateTime < DODGE_TIME * 0.72 ? 1 : 0; if (c.stateTime >= DODGE_TIME) { c.invulnerable = 0; c.sinceDodge = 0; this.setState(c, 'free'); } }
+    this.stepHelp(c, dt);
     if (c.alive) this.stepPosture(c, dt);
     stepCover(this, c, dt);
     if (c.lockCommands.length) { for (const command of c.lockCommands) this.tryCommand(c, command); c.lockCommands.length = 0; }
@@ -390,6 +415,13 @@ export class CombatWorld {
       if (e.remaining <= 0) this.removeEffect(c, e);
     }
   }
+  /** Kneeling beside a fallen one: stops with any step, guard or blow. */
+  private stepHelp(c: Combatant, dt: number): void {
+    const h = c.helping; if (!h) return;
+    if (c.state !== 'free' || !h.target.fallen || Math.hypot(c.intent.x, c.intent.z) > 0.2 || c.intent.guard || flatDistance(c.position, h.target.position) > RULES.reviveRange + 0.4) { c.helping = null; return; }
+    c.yaw += angleDelta(c.yaw, yawTo(c.position, h.target.position)) * Math.min(1, dt * 10);
+    if ((h.time += dt) >= RULES.reviveTime) { c.helping = null; this.revive(h.target, RULES.reviveHealth, c); }
+  }
   private stepTimers(c: Combatant, dt: number): void {
     c.sinceDodge += dt; c.sinceGuard += dt; c.counter = Math.max(0, c.counter - dt); c.resilience = Math.max(0, c.resilience - dt);
     if ((c.stunChainTime -= dt) <= 0) c.stunChain = 0;
@@ -397,6 +429,7 @@ export class CombatWorld {
     if (c.state === 'free' && (c.comboTime -= dt) <= 0) c.combo = 0;
     for (const [k, v] of c.cooldowns) if (v <= dt) c.cooldowns.delete(k); else c.cooldowns.set(k, v - dt);
     if (!c.alive) return;
+    for (const [id, v] of c.threat) if (v < 0.5) c.threat.delete(id); else c.threat.set(id, v * (1 - RULES.threatFade * dt));
     if ((c.staminaDelay -= dt) <= 0) { c.stamina = Math.min(c.stat('maxStamina'), c.stamina + c.stat('staminaRegen') * (c.guarding && !c.aiming ? 0.35 : 1) * dt); if (c.stamina > c.stat('maxStamina') * 0.3) c.exhausted = false; }
     if ((c.guardDelay -= dt) <= 0 && c.state !== 'broken') c.guard = Math.min(c.stat('maxGuard'), c.guard + c.stat('guardRegen') * dt);
     c.mana = Math.min(c.stat('maxMana'), c.mana + c.stat('manaRegen') * dt);
@@ -414,7 +447,7 @@ export class CombatWorld {
       c.guarding = true; c.guardTime = 0; c.parryWindow = c.sinceGuard < RULES.parryHurry ? RULES.parryWindowHurried : RULES.parryWindow; c.sinceGuard = 0;
       this.events.emit('guardRaise', { combatant: c });
     } else if (!wants) c.guarding = false; else { c.guardTime += dt; c.sinceGuard = 0; }
-    if (free) c.crouching = c.intent.crouch && !c.mount && c.grounded && !c.intent.sprint && !c.prone;
+    if (free) c.crouching = c.helping ? true : c.intent.crouch && !c.mount && c.grounded && !c.intent.sprint && !c.prone;
     const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
     c.sprinting = free && !c.mount && !c.throwing && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted && !c.prone && c.postureTime <= 0 && !(c.gun && (c.gun.reload >= 0 || c.gun.hot > 0.4 || c.intent.trigger));
     if (c.sprinting) { this.spendStamina(c, 11 * c.stat('staminaCost') * dt); if (Math.floor(c.stateTime * 3) !== Math.floor((c.stateTime - dt) * 3)) this.events.emit('noise', { position: c.position, radius: 7 * c.stat('visibility'), by: c }); }
@@ -452,10 +485,16 @@ export class CombatWorld {
     const type = command.type;
     if (type === 'throw') { releaseGrenade(this, c); return true; }
     // the hands are busy
-    if (c.throwing && (type === 'light' || type === 'heavy' || type === 'charge' || type === 'attack' || type === 'cast' || type === 'reload')) return true;
+    if (c.throwing && (type === 'light' || type === 'heavy' || type === 'charge' || type === 'attack' || type === 'cast' || type === 'ability' || type === 'reload')) return true;
     if (type === 'reload') { if (c.gun && c.swapTime > 0) return false; startReload(this, c); return true; }
     if (type === 'sight') { const g = c.gun, d = c.weapon?.gun; if (g && d && d.sights.length > 1) { g.sight = (g.sight + 1) % d.sights.length; g.aimed = 0; this.events.emit('sight', { combatant: c, sight: d.sights[g.sight]! }); } return true; }
     if (type === 'mount') { if (!c.mount && (c.prone || c.postureTime > 0 || !c.grounded)) return false; if (c.swapTime > 0 || c.throwing || !this.ready(c, 'escape')) return false; if (c.attack) this.endAttack(c, true); if (c.state !== 'free') this.setState(c, 'free'); toggleMount(this, c); return true; }
+    if (type === 'revive' || (type === 'cover' && !c.mount && !c.cover)) {
+      // lifting someone comes before climbing or hiding
+      const down = c.helping ? null : this.fallenNear(c);
+      if (down) { if (c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; c.helping = { target: down, time: 0 }; return true; }
+      if (c.helping || type === 'revive') return true;
+    }
     if (type === 'cover') {
       // the same button climbs on what is beside, and gets off
       const near = c.mount || c.cover ? null : mountNear(this, c); if (c.mount || near) { if (c.swapTime > 0 || c.state !== 'free' || !c.grounded || c.prone || c.postureTime > 0) return false; if (near) enterMount(this, c, near); else leaveMount(this, c); return true; }
@@ -502,6 +541,7 @@ export class CombatWorld {
         return true;
       }
       case 'cast': return this.ready(c, 'cast') ? (this.startCast(c, command.slot, command.self), true) : false;
+      case 'ability': if (!this.ready(c, 'cast')) return false; this.startAbility(c); return true;
       default: return true;
     }
   }
@@ -547,6 +587,8 @@ export class CombatWorld {
   private endAttack(c: Combatant, interrupted: boolean): void {
     const a = c.attack; if (!a) return;
     c.attack = null; c.comboTime = 0.55; c.aimedShot = false;
+    // stopped before it did anything: it comes back soon
+    if (a.ability) { if (interrupted && !a.contacted) c.cooldowns.set(ABILITY, Math.min(3, a.ability.definition.cooldown)); if (a.ability.lent && !c.brain) this.setLock(c, null); }
     for (const ctx of a.running.values()) stepHandler(ctx.step.do).end?.(ctx);
     this.events.emit('attackEnd', { attacker: c, attack: a.definition, interrupted });
     if (!interrupted && c.state === 'attack') this.setState(c, 'free');

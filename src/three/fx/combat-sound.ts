@@ -75,7 +75,7 @@ export class CombatSound {
     const { events } = world, at = (c: Combatant): Vec3 => c.position, mine = (c: Combatant): boolean => this.listener()?.combatant === c;
     this.off = [
       events.on('attackContact', ({ attacker, attack }) => { if (attack.steps.some((s) => s.do === 'strike')) this.play(attack.windup > 0.28 ? 'whooshHeavy' : 'whooshLight', at(attacker), 1, attacker.height); }),
-      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && attack.telegraph) this.play(attack.telegraph === 'dodge' ? 'telegraphDodge' : 'telegraphParry', at(attacker), 0.9); }),
+      events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && !attacker.party && attack.telegraph) this.play(attack.telegraph === 'dodge' ? 'telegraphDodge' : 'telegraphParry', at(attacker), 0.9); }),
       events.on('hit', (h) => { if (h.spec.damage === 0) this.play('tick', at(h.target)); else if (mine(h.target)) this.play('hurt', at(h.target), 0.7 + h.damage / 60); else this.play(h.stealth === 'unseen' ? 'hitStealth' : h.spec.damage >= 1.7 ? 'hitHeavy' : 'hitLight', at(h.target), Math.min(1.3, 0.7 + h.spec.damage * 0.2), h.target.height); }),
       events.on('block', (h) => this.play('block', at(h.target))), events.on('parry', (h) => this.play(h.parryStrength >= 0.45 ? 'parry' : 'parryWeak', at(h.target), 0.6 + 0.5 * h.parryStrength)),
       events.on('charged', (e) => this.play('charged', at(e.combatant), e.combatant.brain ? 0.7 : 1)), events.on('offBalance', (e) => this.play('offBalance', at(e.combatant))),

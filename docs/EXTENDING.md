@@ -157,6 +157,30 @@ claude --plugin-dir caminho\para\guigo-voxel-combat
 
 O conteúdo criado fica em `combat-content.json`, na pasta do jogo. Depois de mudar o código do pacote, gere tudo de novo com `npm run build:bundle`.
 
+## Aliados
+
+Três registros: `roles` (quem são), `postures` (como lutam) e `abilities`. Uma habilidade é um ataque comum, com os mesmos passos, mais recarga e alcance:
+
+```ts
+import { abilities, hitOf, Party, roles } from 'guigo-voxel-combat';
+
+abilities.register({
+  id: 'mage_spark', role: 'mage', name: 'Centelha', description: 'Explode em volta do alvo.', cooldown: 10, aim: 'enemy', range: 14,
+  attack: { id: 'mage_spark', name: 'Centelha', motion: 'cast', windup: 0.3, active: 0.1, recovery: 0.4, stamina: 0, steps: [
+    { do: 'zone', time: 0, place: 'target', zone: { radius: 2, duration: 0.1, look: 'lightning', hit: { ...hitOf({ damage: 2, kind: 'magic' }), power: 10 } } },
+  ] },
+});
+const party = new Party(world, player);
+party.add('mage', { ability: 'mage_spark', posture: 'aggressive' });
+party.order(0);                       // o primeiro aliado usa a habilidade
+party.setPosture(0, 'defensive');
+```
+
+- `power: 10` no golpe faz o dano não depender da arma na mão: `damage: 1` vale 10 pontos.
+- `aim: 'self'` com `near: 2` faz o aliado chegar a 2 m de um inimigo antes de usar.
+- Passos novos, úteis em qualquer ataque: `mend`, `taunt`, `gather`, `chain`, `execute` e `forgotten`.
+- O que cada papel prefere atacar fica em `taste`; o peso da ameaça, em `BRAIN_RULES.threatMetres` e no atributo `threat`; o ritmo do grupo, em `partyTokens` e `partyGap`.
+
 ## Montarias
 
 `mounts` é o registro. Parta de uma que existe e mude o que quiser:
