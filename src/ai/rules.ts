@@ -1,0 +1,28 @@
+/** Numbers of the enemies' senses and behaviour. Change them directly: `BRAIN_RULES.meleeTokens = 1`. */
+export const BRAIN_RULES = {
+  /** Metres and half angle (radians) of the vision cone. */
+  viewRange: 15, viewAngle: 1.1,
+  /** Crouching multiplies how visible you are. */
+  crouchVisibility: 0.5,
+  /** Felt without looking, unless crouched. */
+  touchRange: 1.4,
+  /** Awareness per second, far and near. */
+  noticeFar: 0.8, noticeNear: 4,
+  /** Lost per second without seeing anything. */
+  forget: 0.14,
+  /** Seconds it still knows where someone is after losing sight. */
+  memory: 3.5,
+  /** Seconds a hit keeps a blind or fooled enemy aware. */
+  hurtMemory: 0.8,
+  searchTime: 6,
+  /** Who notices someone warns allies this near, after a moment. */
+  alertRange: 8, alertDelay: 0.5,
+  /** Gives up when this far from its post. */
+  leash: 32,
+  /** Simultaneous attackers on the same target. */
+  meleeTokens: 2, rangedTokens: 1,
+  /** Seconds between attacks of the same enemy, [min, max]. */
+  pause: [0.7, 1.6] as [number, number],
+  /** Multiplies every pause: above 1 is an easier game. */
+  pauseScale: 1,
+};

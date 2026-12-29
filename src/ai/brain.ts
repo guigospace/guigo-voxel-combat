@@ -1,0 +1,192 @@
+import type { AttackDefinition } from '../core/attack.js';
+import type { Brain, Combatant } from '../core/combatant.js';
+import { angleDelta, flatDistance, yawTo, type Vec3 } from '../core/types.js';
+import { spells } from '../core/spell.js';
+import type { CombatWorld } from '../core/world.js';
+import { hiveOf } from './hive.js';
+import { Senses } from './perception.js';
+import { AttackPicker, isSupport, rangeOf, tokenOf } from './picker.js';
+import { BRAIN_RULES as R } from './rules.js';
+import { goTo, steer } from './steering.js';
+
+/** Personality. Behaviours are presets of these; `brainOptions` of an enemy changes any of them. */
+export interface BrainStyle {
+  /** Distance it likes to keep while it waits for its turn. */
+  distance: [number, number];
+  /** How much it walks around the target while waiting, 0 to 1. */
+  circle: number;
+  /** Multiplies the pause between attacks. */
+  pause: number;
+  /** Chances of reacting to an attack aimed at it. */
+  parry: number; block: number; dodge: number;
+  /** Walks backwards when closer than `distance`. */
+  retreat: boolean;
+  /** Seconds it moves away after attacking. */
+  hitAndRun: number;
+  /** Chance of linking another attack right away. */
+  chain: number;
+  /** Runs while approaching. */
+  sprint: boolean;
+  /** Waits hidden until someone is this near, metres; 0 does not hide. */
+  ambush: number;
+  /** Chance per opportunity of casting a spell instead of attacking. */
+  spells: number;
+  /** Health ratios that start a phase, and the attack that announces it. */
+  phases: number[]; phaseAttack: string;
+  /** Pause multiplier per phase already started. */
+  phaseHaste: number;
+  /** Points to walk between, relative to where it was born. Without them, wanders this many metres. */
+  patrol: { x: number; z: number }[]; wander: number;
+}
+export const DEFAULT_STYLE: BrainStyle = {
+  distance: [2.6, 4], circle: 0.6, pause: 1, parry: 0, block: 0, dodge: 0, retreat: false, hitAndRun: 0, chain: 0, sprint: false, ambush: 0, spells: 0,
+  phases: [], phaseAttack: '', phaseHaste: 0.8, patrol: [], wander: 2.5,
+};
+export type BrainMode = 'idle' | 'search' | 'fight' | 'return';
+interface Plan { attack: AttackDefinition; giveUp: number }
+interface Reaction { type: 'parry' | 'block' | 'dodge'; to: Combatant; run: object }
+
+export class FighterBrain implements Brain {
+  readonly senses = new Senses();
+  readonly picker: AttackPicker;
+  mode: BrainMode = 'idle';
+  target: Combatant | null = null;
+  phase = 0;
+  private home: Vec3 | null = null; private homeYaw = 0;
+  private plan: Plan | null = null;
+  private wait = 0.4; private retreat = 0; private side = 1; private sideTime = 0; private searching = 0; private rest = 2; private goal: Vec3 | null = null; private leg = 0;
+  private seen: object | null = null; private reaction: Reaction | null = null; private wasAttacking = false; private ambushing: boolean; private phasePending = false;
+
+  constructor(attackIds: readonly string[], readonly style: BrainStyle) { this.picker = new AttackPicker(attackIds); this.ambushing = style.ambush > 0; }
+
+  think(world: CombatWorld, self: Combatant, dt: number): void {
+    this.home ??= { ...self.position }; if (world.time <= dt * 2) this.homeYaw = self.yaw;
+    const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.crouch = false; i.aimYaw = self.yaw;
+    if (self.freeze > 0) return;
+    this.senses.update(world, self, dt);
+    this.wait -= dt; this.retreat -= dt;
+    if ((this.sideTime -= dt) <= 0) { this.sideTime = 1.5 + world.random() * 2; this.side = world.random() < 0.5 ? -1 : 1; }
+    this.checkPhase(self);
+    this.target = this.chooseTarget(world, self);
+    if (self.lock !== this.target) world.setLock(self, this.target);
+    if (self.state === 'attack' || self.state === 'cast') { this.wasAttacking = true; if (this.target && this.plan) hiveOf(world).acquire(self, this.target, tokenOf(this.plan.attack)); return; }
+    if (this.wasAttacking) this.afterAttack(world, self);
+    if (self.state !== 'free') { this.reaction = null; return; }
+    if (this.target) { this.mode = 'fight'; this.searching = R.searchTime; this.fight(world, self, this.target, dt); return; }
+    this.dropPlan(world, self); this.reaction = null;
+    if (this.mode === 'fight') this.mode = 'search';
+    if (this.suspicious(world, self)) { if (this.mode !== 'search') this.searching = R.searchTime; this.mode = 'search'; }
+    if (this.mode === 'search') this.search(world, self, dt); else this.idle(world, self, dt);
+  }
+
+  // ---- decisions ---------------------------------------------------------------------------------------------------
+  private chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
+    if (self.taunt?.alive && self.taunt.team !== self.team && self.stat('sight') > 0) return self.taunt;
+    if (this.home && flatDistance(self.position, this.home) > R.leash) { for (const id of self.awareness.keys()) self.awareness.set(id, 0); this.mode = 'return'; return null; }
+    let best: Combatant | null = null, score = Infinity;
+    for (const o of world.enemiesOf(self)) {
+      if (!self.notices(o) || o.stat('visibility') <= 0 || self.stat('sight') <= 0) continue;
+      const s = flatDistance(self.position, o.position) - (o === this.target ? 2 : 0); if (s < score) { score = s; best = o; }
+    }
+    return best;
+  }
+  private suspicious(world: CombatWorld, self: Combatant): boolean { return this.senses.lastKnown !== null && this.mode !== 'return' && world.enemiesOf(self).some((o) => (self.awareness.get(o.id) ?? 0) > 0.45); }
+  private checkPhase(self: Combatant): void {
+    const next = this.style.phases[this.phase];
+    if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; }
+  }
+  private pause(world: CombatWorld): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * this.style.pause * this.style.phaseHaste ** this.phase; }
+  private dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
+  private afterAttack(world: CombatWorld, self: Combatant): void {
+    this.wasAttacking = false; this.dropPlan(world, self);
+    this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world); this.retreat = this.style.hitAndRun;
+  }
+
+  // ---- fight -------------------------------------------------------------------------------------------------------
+  private fight(world: CombatWorld, self: Combatant, target: Combatant, _dt: number): void {
+    const s = this.style, d = flatDistance(self.position, target.position), yaw = yawTo(self.position, target.position), hive = hiveOf(world);
+    if (this.ambushing) { if (d > s.ambush && !this.hurt(self)) { self.intent.crouch = true; return; } this.ambushing = false; this.wait = 0; }
+    if (this.react(world, self, target, d)) return;
+    if (this.phasePending && !self.exhausted) { this.phasePending = false; self.press({ type: 'attack', attack: s.phaseAttack }); return; }
+    if (!this.plan && this.wait <= 0) this.makePlan(world, self, target);
+    if (this.plan) {
+      const { attack } = this.plan, range = rangeOf(self, target, attack), ranged = tokenOf(attack) === 'ranged';
+      if (world.time > this.plan.giveUp || !hive.acquire(self, target, tokenOf(attack))) { this.dropPlan(world, self); this.wait = 0.3; }
+      else if (d > range.max || (ranged && !isSupport(attack) && !world.arena.clear(self.center, target.center))) { self.intent.sprint = s.sprint && d > range.max + 1.5; steer(world, self, yaw, 1, this.side); return; }
+      else if (d < range.min) { this.dropPlan(world, self); this.wait = 0.15; }
+      else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
+      else return;
+    }
+    this.hold(world, self, target, d, yaw);
+  }
+  private hurt(self: Combatant): boolean { return self.health < self.stat('maxHealth'); }
+  private makePlan(world: CombatWorld, self: Combatant, target: Combatant): void {
+    if (self.spells.length && world.random() < this.style.spells && this.cast(world, self, target)) { this.wait = this.pause(world); return; }
+    const attack = this.picker.pick(world, self, target);
+    if (!attack || !hiveOf(world).acquire(self, target, tokenOf(attack))) { this.wait = 0.25; return; }
+    this.plan = { attack, giveUp: world.time + 3.5 };
+  }
+  private cast(world: CombatWorld, self: Combatant, target: Combatant): boolean {
+    const options = self.spells.flatMap((id, slot) => {
+      if (!spells.has(id) || self.cooldowns.has(id)) return [];
+      const spell = spells.get(id); if (self.mana < spell.mana * self.stat('manaCost')) return [];
+      const near = flatDistance(self.position, target.position) <= spell.range && world.arena.clear(self.center, target.center);
+      return [...(spell.onTarget && near && !(spell.onTarget.effect && target.effect(spell.onTarget.effect)) ? [{ slot, self: false }] : []), ...(spell.onSelf && !(spell.onSelf.effect && self.effect(spell.onSelf.effect)) ? [{ slot, self: true }] : [])];
+    }), pick = options[Math.floor(world.random() * options.length)];
+    if (!pick) return false;
+    self.press({ type: 'cast', ...pick }); return true;
+  }
+  /** Waiting for its turn: keeps the distance and circles. */
+  private hold(world: CombatWorld, self: Combatant, target: Combatant, d: number, yaw: number): void {
+    const s = this.style, extra = self.radius + target.radius - 0.7, near = s.distance[0] + Math.max(0, extra), far = s.distance[1] + Math.max(0, extra);
+    if (this.retreat > 0 && d < far + 2) { steer(world, self, yaw + Math.PI + this.side * 0.5, 1, this.side); return; }
+    if (d > far || !world.arena.clear(self.center, target.center)) { self.intent.sprint = s.sprint && d > far + 3; steer(world, self, yaw, d > far + 1.5 ? 1 : 0.6, this.side); return; }
+    if (d < near) { steer(world, self, yaw + Math.PI + this.side * 0.4, s.retreat ? 1 : 0.6, this.side); return; }
+    if (s.circle > 0) steer(world, self, yaw + (this.side * Math.PI) / 2, s.circle * 0.7, this.side);
+  }
+  /** Sees an attack coming and maybe defends itself. Decides once per attack. */
+  private react(world: CombatWorld, self: Combatant, target: Combatant, d: number): boolean {
+    const s = this.style, run = target.attack;
+    if (run && run !== this.seen && run.time < -0.03 && d < 3.6 + self.radius && Math.abs(angleDelta(target.yaw, yawTo(target.position, self.position))) < 1) {
+      this.seen = run; const roll = world.random();
+      this.reaction = roll < s.parry ? { type: 'parry', to: target, run } : roll < s.parry + s.dodge && !self.exhausted ? { type: 'dodge', to: target, run } : roll < s.parry + s.dodge + s.block ? { type: 'block', to: target, run } : null;
+      if (this.reaction) this.dropPlan(world, self);
+    }
+    const r = this.reaction; if (!r) return false;
+    if (r.to.attack !== r.run || !r.to.attack) { this.reaction = null; return false; }
+    const { time } = r.to.attack, { active } = r.to.attack.definition;
+    if (time > active + 0.1) { this.reaction = null; return false; }
+    if (r.type === 'dodge') {
+      if (time < -0.1) return true;
+      const away = yawTo(r.to.position, self.position) + this.side * 0.7; self.intent.x = Math.sin(away); self.intent.z = Math.cos(away);
+      self.press({ type: 'dodge' }); this.reaction = null; return true;
+    }
+    if (r.type === 'block' || time > -0.1) self.intent.guard = true;
+    return true;
+  }
+
+  // ---- out of the fight ----------------------------------------------------------------------------------------------
+  private search(world: CombatWorld, self: Combatant, dt: number): void {
+    const at = this.senses.lastKnown;
+    if (!at || (this.searching -= dt) <= 0) { this.mode = 'return'; this.senses.lastKnown = null; for (const [id, v] of self.awareness) self.awareness.set(id, Math.min(v, 0.3)); return; }
+    const arrived = goTo(world, self, at, 0.75, 1.4);
+    if (self.stat('sight') <= 0) {
+      // blind: hits where it believes the other one is
+      if (this.wait <= 0 && flatDistance(self.position, at) < 3) { const melee = this.picker.available(world, self).filter((a) => tokenOf(a) === 'melee' && !isSupport(a)); const a = melee[Math.floor(world.random() * melee.length)]; if (a) { self.press({ type: 'attack', attack: a.id }); this.wait = 1; } }
+    } else if (arrived) { this.look(self, dt); }
+  }
+  /** Turns slowly on the spot. */
+  private look(self: Combatant, dt: number): void { self.yaw += this.side * dt * 1.6; }
+  private idle(world: CombatWorld, self: Combatant, dt: number): void {
+    const home = this.home!, s = this.style; self.intent.crouch = this.ambushing;
+    if (this.mode === 'return') { if (goTo(world, self, home, 0.7, 0.8)) { this.mode = 'idle'; this.ambushing = s.ambush > 0; this.rest = 1; } return; }
+    if (this.ambushing) return;
+    if (this.goal) { if (goTo(world, self, this.goal, 0.4) || (this.rest -= dt) < -6) { this.goal = null; this.rest = 1.5 + world.random() * 3; } return; }
+    if ((this.rest -= dt) > 0) return;
+    const p = s.patrol[this.leg % Math.max(1, s.patrol.length)];
+    if (p) { this.leg++; this.goal = { x: home.x + p.x, y: home.y, z: home.z + p.z }; }
+    else if (s.wander > 0) { const a = world.random() * Math.PI * 2, r = world.random() * s.wander; this.goal = { x: home.x + Math.sin(a) * r, y: home.y, z: home.z + Math.cos(a) * r }; }
+    else self.yaw += angleDelta(self.yaw, this.homeYaw) * Math.min(1, dt * 4);
+    this.rest = 0;
+  }
+}

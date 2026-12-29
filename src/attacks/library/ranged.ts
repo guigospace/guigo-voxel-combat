@@ -1,0 +1,29 @@
+/** Projectiles, areas and breaths. */
+import type { AttackDefinition } from '../../core/attack.js';
+import { barrage, breath, ground, quake, shot, slam } from '../patterns.js';
+
+const parry = 'parry' as const, dodge = 'dodge' as const;
+
+export const PROJECTILES: AttackDefinition[] = [
+  shot('arrow_shot', { name: 'Flecha', motion: 'shoot', windup: 0.9, recovery: 0.6, damage: 1, projectile: { speed: 20, radius: 0.12, life: 3, gravity: 3, look: 'arrow' }, extra: { telegraph: parry, noise: 3, ai: { min: 3, max: 15, cooldown: 1.8, weight: 3 } } }),
+  shot('arrow_fan', { name: 'Leque de flechas', motion: 'shoot', windup: 1.1, recovery: 0.8, damage: 0.8, count: 3, spread: 12, projectile: { speed: 17, radius: 0.12, life: 2, gravity: 3, look: 'arrow' }, extra: { telegraph: parry, noise: 3, ai: { min: 2.5, max: 10, cooldown: 7, weight: 1.2 } } }),
+  shot('arrow_volley', { name: 'Tiros seguidos', motion: 'shoot', windup: 0.8, recovery: 0.9, damage: 0.6, volley: { times: 3, every: 0.3 }, projectile: { speed: 19, radius: 0.12, life: 2.5, gravity: 3, look: 'arrow' }, extra: { telegraph: parry, noise: 3, trackingActive: 200, ai: { min: 3, max: 12, cooldown: 6, weight: 1.2 } } }),
+  shot('knife_throw', { name: 'Faca arremessada', motion: 'throw', windup: 0.5, recovery: 0.5, damage: 0.7, projectile: { speed: 16, radius: 0.1, life: 1.5, gravity: 2, look: 'knife' }, effects: [{ effect: 'bleed', chance: 0.5 }], extra: { telegraph: parry, noise: 2, ai: { min: 2.5, max: 8, cooldown: 4, weight: 1.5 } } }),
+  shot('spit_venom', { name: 'Cuspe de veneno', motion: 'breath', windup: 0.7, recovery: 0.7, damage: 0.7, effects: [{ effect: 'poison' }], projectile: { speed: 12, radius: 0.2, life: 2.5, gravity: 5, look: 'venom', zone: { radius: 1.1, duration: 3, interval: 0.9, height: 0.6, look: 'venom', hit: { damage: 0.2, guard: 0, stun: 'none', push: 0, stop: 0, kind: 'magic', blockable: false, parryable: false, effects: [{ effect: 'poison', seconds: 3 }] } } }, extra: { telegraph: parry, ai: { min: 2.5, max: 9, cooldown: 4, weight: 2 } } }),
+  shot('spit_ink', { name: 'Jato de tinta', motion: 'breath', windup: 0.65, recovery: 0.7, damage: 0.5, count: 3, spread: 14, effects: [{ effect: 'inked' }], projectile: { speed: 11, radius: 0.22, life: 1.5, gravity: 3, look: 'ink' }, extra: { telegraph: parry, ai: { min: 2, max: 8, cooldown: 7, weight: 1.5 } } }),
+  shot('fireball', { name: 'Bola de fogo', motion: 'breath', windup: 0.8, recovery: 0.7, damage: 1.1, stun: 'stagger', effects: [{ effect: 'burn' }], projectile: { speed: 13, radius: 0.28, life: 2.5, look: 'fire', zone: { radius: 1.3, duration: 0.2, look: 'fireburst', hit: { damage: 0.4, stun: 'flinch', push: 3, kind: 'magic', parryable: false } } }, extra: { telegraph: parry, ai: { min: 3, max: 12, cooldown: 3.5, weight: 2 } } }),
+  shot('hex_bolts', { name: 'Fagulhas perseguidoras', motion: 'cast', windup: 0.8, recovery: 0.8, damage: 0.6, count: 3, spread: 35, projectile: { speed: 8, radius: 0.18, life: 3.5, homing: 1.8, look: 'hex' }, extra: { telegraph: parry, ai: { min: 3, max: 13, cooldown: 3, weight: 2.5 } } }),
+  shot('feather_fan', { name: 'Leque de penas', motion: 'lash', windup: 0.6, recovery: 0.7, damage: 0.5, count: 5, spread: 9, projectile: { speed: 15, radius: 0.1, life: 1.2, look: 'feather' }, extra: { telegraph: parry, ai: { min: 2, max: 8, cooldown: 6, weight: 1.5 } } }),
+];
+export const AREAS: AttackDefinition[] = [
+  quake('slam_quake', { name: 'Tremor', motion: 'stomp', windup: 1, recovery: 1.1, damage: 1.2, radius: 6, speed: 6, extra: { telegraph: dodge, armor: 2, ai: { min: 0, max: 5, cooldown: 9, weight: 1.5 } } }),
+  slam('stomp', { name: 'Pisão', motion: 'stomp', windup: 0.7, recovery: 0.8, radius: 1.5, damage: 1.1, parryable: false, extra: { telegraph: dodge, armor: 1, ai: { min: 0, max: 1.6, cooldown: 4, weight: 1.5 } } }),
+  barrage('rain_rocks', { name: 'Chuva de pedras', motion: 'castHeavy', windup: 0.9, recovery: 0.9, count: 5, scatter: 2, warning: 0.8, every: 0.35, damage: 0.9, zone: { radius: 1.2, duration: 0.15, look: 'rock' }, extra: { telegraph: dodge, ai: { min: 2.5, max: 13, cooldown: 9, weight: 1.5 } } }),
+  ground('thorn_snare', { name: 'Raízes', motion: 'castHeavy', windup: 0.7, recovery: 0.7, damage: 0.6, stun: 'none', effects: [{ effect: 'webbed' }], zone: { radius: 1.5, delay: 0.7, duration: 0.3, height: 0.8, look: 'thorns' }, extra: { telegraph: dodge, ai: { min: 2, max: 12, cooldown: 8, weight: 1.5 } } }),
+  ground('frost_field', { name: 'Campo gelado', motion: 'castHeavy', windup: 0.8, recovery: 0.8, damage: 0.35, guard: 0, stun: 'none', push: 0, stop: 0, effects: [{ effect: 'chill' }], zone: { radius: 2.4, delay: 0.7, duration: 5, interval: 1, height: 0.6, look: 'frost' }, extra: { telegraph: dodge, ai: { min: 2, max: 12, cooldown: 12, weight: 1 } } }),
+  ground('dark_nova', { name: 'Explosão sombria', motion: 'castHeavy', windup: 0.6, recovery: 1, damage: 1.5, stun: 'knockdown', push: 7, place: 'self', zone: { radius: 4, delay: 0.7, duration: 0.2, look: 'nova' }, extra: { telegraph: dodge, armor: 2, ai: { min: 0, max: 3.8, cooldown: 11, weight: 1.5 } } }),
+];
+export const BREATHS: AttackDefinition[] = [
+  breath('breath_fire', { name: 'Sopro de fogo', windup: 0.9, recovery: 1.1, range: 4.2, angle: 50, seconds: 1.5, interval: 0.3, damage: 0.35, guard: 6, stun: 'none', push: 0.6, effects: [{ effect: 'burn' }], extra: { telegraph: dodge, armor: 1, trackingActive: 35, ai: { min: 1, max: 5.5, cooldown: 8, weight: 2 } } }),
+  breath('breath_frost', { name: 'Sopro de gelo', windup: 0.9, recovery: 1.1, range: 4, angle: 60, seconds: 1.5, interval: 0.3, damage: 0.3, guard: 6, stun: 'none', push: 0.4, effects: [{ effect: 'chill' }], extra: { telegraph: dodge, armor: 1, trackingActive: 35, ai: { min: 1, max: 5.5, cooldown: 8, weight: 2 } } }),
+];

@@ -1,0 +1,36 @@
+import type { Combatant, CombatantOptions } from '../core/combatant.js';
+import { spawnEnemy } from '../core/enemy.js';
+import { Registry } from '../core/registry.js';
+import { flatDistance, type Vec3 } from '../core/types.js';
+import type { CombatWorld } from '../core/world.js';
+
+export interface EncounterDefinition { id: string; name: string; enemies: readonly { enemy: string; offset: { x: number; z: number }; yaw?: number }[] }
+/** Ready groups. */
+export const encounters = new Registry<EncounterDefinition>('encounter');
+
+const at = (enemy: string, x: number, z: number): EncounterDefinition['enemies'][number] => ({ enemy, offset: { x, z } });
+for (const e of [
+  { id: 'duel', name: 'Duelo', enemies: [at('bandit', 0, 0)] },
+  { id: 'bandit_camp', name: 'Acampamento de bandidos', enemies: [at('bandit', -2, 0), at('shield_guard', 2, 0), at('spearman', 0, 2), at('bandit_archer', 0, 5), at('rogue', 4, 4)] },
+  { id: 'wolf_pack', name: 'Alcateia', enemies: [at('wolf', -2, 0), at('wolf', 0, 1.5), at('wolf', 2, 0), at('boar', 0, 4)] },
+  { id: 'snake_nest', name: 'Ninho de serpentes', enemies: [at('viper', -2.5, 0), at('viper', 2.5, 0), at('giant_snake', 0, 3.5)] },
+  { id: 'orc_warband', name: 'Bando de guerra', enemies: [at('brute', 0, 0), at('spearman', -2.5, 1), at('shaman', 0, 5), at('crow', 2.5, 2)] },
+  { id: 'storm_flock', name: 'Revoada', enemies: [at('eagle', 0, 0), at('crow', -2.5, 1), at('crow', 2.5, 1)] },
+  { id: 'deep_shore', name: 'Costa funda', enemies: [at('kraken', 0, 0), at('warlock', 3, 5)] },
+  { id: 'drake_lair', name: 'Covil dos dragões', enemies: [at('fire_drake', -3, 0), at('frost_wyvern', 3, 2)] },
+  { id: 'knight_boss', name: 'O cavaleiro caído', enemies: [at('fallen_knight', 0, 0)] },
+  { id: 'dragon_boss', name: 'O dragão das sombras', enemies: [at('shadow_dragon', 0, 0)] },
+]) encounters.replace(e);
+
+/** Creates the group around a point, looking at `look` (default: towards -Z). */
+export function spawnEncounter(world: CombatWorld, id: string, position: Partial<Vec3>, options: Partial<CombatantOptions> = {}): Combatant[] {
+  const { x = 0, y = 0, z = 0 } = position;
+  return encounters.get(id).enemies.map(({ enemy, offset, yaw }) => spawnEnemy(world, enemy, { x: x + offset.x, y, z: z + offset.z }, { yaw: yaw ?? Math.PI, ...options }));
+}
+/** Lets `summon` steps work: `world.summoner = createSummoner(world)`. Reinforcements arrive knowing who the summoner fights. */
+export function createSummoner(world: CombatWorld): NonNullable<CombatWorld['summoner']> {
+  return (enemy, position, by) => {
+    const [x, z] = world.arena.pushOut(position.x, position.z, 0.5, position.y + 0.4, position.y + 1.5), c = spawnEnemy(world, enemy, { x, y: position.y, z }, { team: by.team, yaw: by.yaw });
+    for (const o of world.enemiesOf(c)) if (by.notices(o) && flatDistance(o.position, c.position) < 30) c.awareness.set(o.id, 1);
+  };
+}

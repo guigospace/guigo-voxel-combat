@@ -198,6 +198,7 @@ export class CombatWorld {
   setLock(c: Combatant, target: Combatant | null): void { if (c.lock === target) return; c.lock = target; c.unseenLock = 0; this.events.emit('lock', { combatant: c, target }); }
   /** Best target near a direction. */
   pickTarget(c: Combatant, yaw: number, range = LOCK_RANGE, maxAngle = Math.PI): Combatant | null {
+    if (c.brain && c.stat('sight') <= 0) return null;   // a blind enemy aims at nobody
     let best: Combatant | null = null, score = Infinity;
     for (const o of this.enemiesOf(c)) {
       const d = flatDistance(c.position, o.position), a = Math.abs(angleDelta(yaw, yawTo(c.position, o.position)));
