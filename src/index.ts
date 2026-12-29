@@ -1,2 +1,6 @@
-export * from './attacks/patterns.js';
 export * from './core/index.js';
+export * from './attacks/patterns.js';
+export * from './weapons/index.js';
+export * from './magic/index.js';
+export * from './ai/index.js';
+export * from './enemies/index.js';
