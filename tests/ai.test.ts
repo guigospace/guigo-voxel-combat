@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attacks, CombatWorld, flatArena, flatDistance, spawnEnemy, type Combatant } from '../src/core/index.js';
+import { angleDelta, attacks, CombatWorld, flatArena, flatDistance, spawnEnemy, yawTo, type Combatant } from '../src/core/index.js';
 import { BRAIN_RULES, hiveOf, isSupport, spawnEncounter, tokenOf } from '../src/enemies/index.js';
 import '../src/weapons/index.js';
 import { effects } from '../src/core/effect.js';
@@ -78,5 +78,16 @@ describe('fighting', () => {
   it('is deterministic', () => {
     const play = (): string => { const world = make(9); player(world, -5); spawnEncounter(world, 'bandit_camp', { z: 3 }); run(world, 15); return JSON.stringify(world.combatants.map((c) => [c.position, c.health])); };
     expect(play()).toBe(play());
+  });
+});
+
+describe('groups', () => {
+  it('spaces the attacks on the same target, and nobody starts one from behind', () => {
+    const world = new CombatWorld({ arena: flatArena() }), me = world.spawn({ team: 'player', stats: { maxHealth: 1e5 } }), starts: number[] = []; let behind = 0;
+    for (const [x, z] of [[0, 3], [2, -2], [-2, -2], [3, 0]] as const) { const e = spawnEnemy(world, 'bandit', { x, z }); e.awareness.set(me.id, 1); }
+    world.events.on('attackStart', ({ attacker }) => { starts.push(world.time); if (Math.abs(angleDelta(me.yaw, yawTo(me.position, attacker.position))) > 1.6) behind++; });
+    for (let i = 0; i < 60 * 30; i++) { me.yaw = 0; world.step(); }
+    expect(starts.length).toBeGreaterThan(8); expect(behind).toBe(0);
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThan(0.95);
   });
 });

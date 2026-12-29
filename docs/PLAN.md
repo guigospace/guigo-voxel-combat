@@ -98,7 +98,8 @@ A guarda mantida com escudo evita 65% de um golpe leve e 45% de um pesado; com a
 ### Vários inimigos
 
 `BRAIN_RULES` decide quantos atacam ao mesmo tempo (`meleeTokens`, `rangedTokens`), o intervalo mínimo entre dois ataques no mesmo alvo (`attackGap`), a pausa
-extra em grupo (`crowdPause`) e se quem está pelas costas pode começar um ataque (`fromBehind`). Os três últimos vêm desligados.
+extra em grupo (`crowdPause`) e se quem está pelas costas pode começar um ataque (`fromBehind`). O padrão espaça os ataques em 1 s, aumenta a pausa em 40% por
+aliado e faz quem está atrás aparecer antes de atacar. Para o ritmo antigo: `0`, `0` e `true`.
 
 ### Quebra de guarda
 
