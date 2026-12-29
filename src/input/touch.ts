@@ -12,8 +12,10 @@ export const TOUCH_LAYOUT: readonly ButtonSpec[] = [
   { action: 'crouch', label: 'Agachar (segure: deitar)', icon: '⤓', right: 63, bottom: 4, size: 11 },
   { action: 'lock', label: 'Travar mira (deslize: trocar)', icon: '◎', right: 5, bottom: 47, size: 12 },
   { action: 'reload', label: 'Recarregar', icon: '↻', right: 5, bottom: 62, size: 12 },
+  { action: 'cover', label: 'Usar ou deixar a cobertura', icon: '▟', right: 77, bottom: 4, size: 11 },
   { action: 'swap', label: 'Trocar de arma', icon: '⇄', right: 20, bottom: 60, size: 12 },
   { action: 'sight', label: 'Trocar de mira', icon: '⊕', right: 34, bottom: 47, size: 10 },
+  { action: 'grenade', label: 'Granada (segure e arraste para mirar, solte para lançar)', icon: '✹', right: 34, bottom: 60, size: 12 },
   { action: 'spell1', label: 'Magia 1', icon: '1', right: 58, bottom: 21, size: 12.5 },
   { action: 'spell2', label: 'Magia 2', icon: '2', right: 43, bottom: 24, size: 12.5 },
   { action: 'spell3', label: 'Magia 3', icon: '3', right: 30, bottom: 32, size: 12.5 },
@@ -26,6 +28,7 @@ const CSS = `
 .gvt button.on{background:rgba(244,239,226,.32);transform:scale(.94)}
 .gvt button::after{content:'';position:absolute;inset:auto 0 0 0;height:calc(var(--cd,0)*100%);background:rgba(8,10,14,.72)}
 .gvt button.poor{opacity:.5}
+.gvt button.hint{border-color:#ffd24a;color:#ffd24a}
 .gvt-stick{position:absolute;width:calc(var(--u)*30);height:calc(var(--u)*30);margin:calc(var(--u)*-15);border:2px solid rgba(244,239,226,.3);border-radius:30%;background:rgba(18,21,28,.28)}
 .gvt-stick.idle{opacity:.45}
 .gvt-knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21%;border-radius:30%;background:rgba(244,239,226,.6)}`;
@@ -67,7 +70,7 @@ export class TouchControls {
   set visible(v: boolean) { this.root.hidden = !v; }
 
   /** Buttons that only some weapons use. */
-  show(gun: boolean, swap: boolean): void { if (!gun && this.aiming) this.aim(false); for (const [a, on] of [['reload', gun], ['sight', gun], ['swap', swap]] as const) { const b = this.buttons.get(a); if (b && b.hidden === on) b.hidden = !on; } }
+  show(gun: boolean, swap: boolean, grenade: boolean): void { if (!gun && this.aiming) this.aim(false); for (const [a, on] of [['reload', gun], ['sight', gun], ['cover', gun], ['swap', swap], ['grenade', grenade]] as const) { const b = this.buttons.get(a); if (b && b.hidden === on) b.hidden = !on; } }
   /** With firearms the aim button stays on, so that the same thumb can shoot. */
   private aiming = false;
   private aim(on: boolean): void { this.aiming = on; this.buttons.get('guard')?.classList.toggle('on', on); if (on) this.actions.down('guard', 'touch'); else this.actions.up('guard', 'touch'); }
@@ -82,8 +85,8 @@ export class TouchControls {
     let start = 0, swiped = false, x = 0, y = 0;
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.used(); b.setPointerCapture?.(e.pointerId); b.classList.add('on'); start = x = e.clientX; y = e.clientY; swiped = false; if (s.action === 'guard' && this.actions.gun) { this.aim(!this.aiming); return; } if (s.action !== 'lock') this.actions.down(s.action, 'touch'); });
     b.addEventListener('pointermove', (e) => {
-      // the thumb that shoots also aims
-      if (s.action === 'light' && this.actions.gun && b.classList.contains('on')) { this.lookX += e.clientX - x; this.lookY += e.clientY - y; x = e.clientX; y = e.clientY; return; }
+      // the thumb that shoots or holds a grenade also aims
+      if ((s.action === 'grenade' || (s.action === 'light' && this.actions.gun)) && b.classList.contains('on')) { this.lookX += e.clientX - x; this.lookY += e.clientY - y; x = e.clientX; y = e.clientY; return; }
       const d = e.clientX - start; if (s.action !== 'lock' || swiped || !b.classList.contains('on') || Math.abs(d) < 22) return;
       const a = d > 0 ? 'next' : 'previous'; swiped = true; this.actions.down(a, 'touch'); this.actions.up(a, 'touch');
     });

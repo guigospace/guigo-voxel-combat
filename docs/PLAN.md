@@ -115,7 +115,8 @@ Zerada: guarda aberta por 2,5 s, com mais dano recebido e um golpe finalizador d
 ### Mira
 
 Sem trava, o golpe corrige um pouco a direção para o alvo mais provável. Com trava, a câmera enquadra os dois e o movimento passa a ser em volta do alvo. A
-troca de alvo é por direção. Paredes e distância soltam a trava.
+troca de alvo é por direção. Paredes e distância soltam a trava. Quando o alvo morre, ela passa para o inimigo mais perto dali; se nenhum estiver à vista,
+procura por 2,5 s (`RULES.relock`; `0` desliga).
 
 ### Armas de fogo
 
@@ -125,13 +126,41 @@ troca de alvo é por direção. Paredes e distância soltam a trava.
 - **Munição:** pente e reserva. Cada inimigo derrotado devolve meio pente; o jogo pode dar mais com `addAmmo`.
 - **Deitar:** leva 0,6 s, deixa o corpo abaixo dos tiros na altura do peito, melhora a precisão e reduz a chance de ser visto. Rastejar é lento. Só armas de fogo
   atacam deitadas; as outras levantam antes.
-- **Inimigos** atiram com ataques comuns: aviso, tiro mais lento e intervalo entre atacantes. O atirador de elite mostra uma linha vermelha antes do disparo.
+- **Inimigos** atiram com ataques comuns: aviso, tiro mais lento e intervalo entre atacantes. As balas saem do pente da arma, e eles recarregam. O atirador de elite mostra uma linha vermelha antes do disparo.
 
 Os números gerais ficam em `GUN_RULES`; os de cada arma, em `src/weapons/firearms.ts`.
 
+### Cobertura
+
+- **Entrar e sair:** um botão encosta na parede mais próxima (até 1,3 m). Andar para longe, correr, pular, esquivar ou apertar de novo sai.
+- **Parede baixa:** o corpo se abaixa o quanto ela pedir e levanta para mirar ou atirar. **Parede alta:** dá um passo para o lado que tiver ângulo, e a câmera vai junto.
+- **Depois do último tiro** o corpo se abaixa em cerca de 0,1 s (`COVER_RULES.linger` e `hide`).
+- **Recarregar** sempre volta para trás da cobertura. Quem está para fora mostra a cabeça e pode ser atingido.
+- Nada precisa ser marcado no cenário: as coberturas são medidas a partir das paredes que já existem.
+
+O comportamento `gunner` usa as mesmas regras:
+
+- escolhe um lugar escondido do alvo, com ângulo de tiro, na distância da arma dele e longe dos aliados, de preferência em outro lado do alvo;
+- sai, atira e volta; recarrega escondido; muda de lugar quando é flanqueado, ferido, fica sem ângulo ou passa tempo demais no mesmo ponto;
+- só um por vez troca de posição por vontade própria, enquanto os outros atiram;
+- sabe onde você está enquanto alguém do grupo vê você ou ouve seus tiros, e por mais `gunMemory` segundos;
+- foge de quem chega perto e, sem nenhuma cobertura, mantém distância.
+
+Os números ficam em `COVER_RULES` e em `BRAIN_RULES` (`gunTokens`, `gunMemory`, `gunReload`); por inimigo, em `brainOptions` (`distance`, `stay`, `flank`, `suppress`).
+
+### Granada
+
+- Segurar mira; soltar lança. Um toque rápido não gasta nada, e defender ou mirar com a arma cancela. Pausar ou sair da janela também.
+- A granada vai para o ponto do chão sob a cruz, de 2,5 a 20 m, ou para o alvo travado. O arco é calculado para a distância e passa por cima das coberturas.
+- O desenho usa a mesma conta do lançamento, então a queda é a que foi mostrada. Vermelho quer dizer que alguém seria atingido.
+- Explode ao tocar em algo, com 3,6 m de alcance e o mesmo dano com qualquer arma na mão. A explosão passa por paredes, como a do lança-míssil.
+- Atrás de parede baixa lança abaixado; atrás de parede alta, dá um passo para o lado.
+
+Os tipos ficam no registro `grenades`; os tempos, em `THROW_RULES`. O jogo dá mais com `addGrenades`.
+
 ### Câmera
 
-`FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado e deitado. O `CameraTuner` mostra todos em controles
+`FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado, deitado e na cobertura. O `CameraTuner` mostra todos em controles
 deslizantes, com prévia de cada situação, pontos de partida e botão para copiar o resultado para o código.
 
 ### Controles
@@ -144,9 +173,11 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Esquiva / pulo | Alt / Espaço | B / A | botões |
 | Correr | Shift | segurar B | segurar a esquiva |
 | Agachar / deitar | Ctrl ou C: tocar / segurar (Z deita) | analógico esquerdo: tocar / segurar | botão: tocar / segurar |
-| Travar / trocar alvo | botão do meio / roda | analógico direito | botão / deslizar nele |
+| Travar / trocar alvo | Q / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
-| Atirar / mirar | clique / botão direito | RT / LT ou LB | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
+| Atirar / mirar | clique / botão direito | RT / LT | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
+| Proteger-se / sair | E | LB (com arma de fogo) | botão, que acende perto de uma cobertura |
+| Granada: segurar mira, soltar lança | botão do meio (ou G) | RB + RT | botão (arraste para mirar) |
 | Recarregar | R | X | botão |
 | Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |
 | Coronhada | F | Y | não tem |

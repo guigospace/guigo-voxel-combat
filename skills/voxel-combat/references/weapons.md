@@ -18,7 +18,7 @@ moves!: { light!: [id], heavy!: [id], airLight!: id, airHeavy!: id, sneak!: id, 
 - `block`: part stopped by holding the guard. `ranged`: the guard button aims.
 - `moves`: attack ids. The `heavy` ones should have `charge`. `light` is the combo in order; `airHeavy` normally uses `air: "plunge"`; `finisher` is used on who has the guard broken.
 - `gun`: makes it a firearm; the light button becomes a trigger and `heavy` moves are blows with the stock. Damage in `projectile.hit` is per projectile; damage per second = damage × power × pellets × rate. `projectile.head` multiplies hits on the head; `falloff: [from, to, least]` in metres and part of the damage left. `spread` in degrees (half angle), `reloadEach` for one round at a time. `sights`: iron, dot, scope, longScope, or others added with `sights.register`.
-- Models of firearms: pistol, smg, rifle, shotgun, sniper, rocketLauncher, minigun. Enemies do not use `gun`: give them the weapon and attacks such as gun_burst, gun_spray, gun_buckshot, heavy_snipe, heavy_blast.
+- Models of firearms: pistol, smg, rifle, shotgun, sniper, rocketLauncher, minigun. Enemies do not pull the trigger: give them the weapon and attacks such as gun_burst, gun_spray, gun_buckshot, heavy_snipe, heavy_blast; each shot takes a round from the magazine, and they reload.
 
 Balance: tier and damage up, speed down. Compare `secondsToWin` between weapons with `simulate`, same enemies and seed; 25% apart is personality, 60% is a problem.
 

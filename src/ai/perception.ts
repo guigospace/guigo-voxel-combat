@@ -12,6 +12,8 @@ export class Senses {
   lastKnown: Vec3 | null = null;
   private readonly tracks = new Map<number, Track>();
   private heard = 0;
+  /** Those it does not forget now, because its group still knows where they are. */
+  readonly held = new Set<number>();
 
   sees(world: CombatWorld, self: Combatant, other: Combatant): number {
     const sight = self.stat('sight') * other.stat('visibility'), d = flatDistance(self.position, other.position) - other.radius - self.radius;
@@ -33,7 +35,7 @@ export class Senses {
       if (before >= 1 && !t.aware) { t.hurt = R.hurtMemory; t.sinceSeen = 0; this.lastKnown = { ...other.position }; }
       t.hurt -= dt; t.sinceSeen = seen > 0 ? 0 : t.sinceSeen + dt;
       if (seen > 0) { now = Math.min(1, now + (R.noticeFar + (R.noticeNear - R.noticeFar) * seen ** 1.5) * (other.crouching || other.prone ? 0.6 : 1) * dt); if (now > 0.4) this.lastKnown = { ...other.position }; }
-      else if (t.aware || now >= 1) { if (hidden ? t.hurt <= 0 : t.sinceSeen > R.memory) now = 0.55; else if (!hidden && t.sinceSeen < 1) this.lastKnown = { ...other.position }; }
+      else if (t.aware || now >= 1) { if (hidden ? t.hurt <= 0 : t.sinceSeen > R.memory && !this.held.has(other.id)) now = 0.55; else if (!hidden && t.sinceSeen < 1) this.lastKnown = { ...other.position }; }
       else now = Math.max(0, now - R.forget * dt);
       self.awareness.set(other.id, now);
       if (now >= 1 !== t.aware) { t.aware = now >= 1; world.events.emit('alert', { combatant: self, target: other, noticed: t.aware }); if (t.aware) this.warn(world, self, other); }

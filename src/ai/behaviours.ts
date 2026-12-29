@@ -1,5 +1,6 @@
 import { registerBrain, type EnemyDefinition } from '../core/enemy.js';
 import { DEFAULT_STYLE, FighterBrain, type BrainStyle } from './brain.js';
+import { GunnerBrain } from './gunner.js';
 
 /** Ready personalities. An enemy names one in `brain` and adjusts it with `brainOptions`. */
 export const BEHAVIOURS: Readonly<Record<string, Partial<BrainStyle>>> = {
@@ -9,6 +10,8 @@ export const BEHAVIOURS: Readonly<Record<string, Partial<BrainStyle>>> = {
   skirmisher: { distance: [3.2, 5], circle: 1, hitAndRun: 0.9, dodge: 0.2, pause: 0.85, sprint: true },
   /** Keeps away and looks for a clear line. */
   ranged: { distance: [6.5, 10], circle: 0.5, retreat: true, dodge: 0.12, pause: 1.1 },
+  /** Firearms: hides behind what there is, comes out to shoot, reloads out of sight and moves around the target with the others. */
+  gunner: { distance: [8, 13], circle: 0.6, retreat: true, sprint: true, dodge: 0.1 },
   /** Slow and insistent. */
   brute: { distance: [2.2, 3.4], circle: 0.2, pause: 1.25, chain: 0.15 },
   /** Circles above and dives. */
@@ -25,6 +28,6 @@ registerBrain('dummy', () => { let last = 0, calm = 0; return { think(_world, se
 /** A brain without registering anything: `world.spawn({ brain: createBrain('melee', ['bite']) })`. */
 export function createBrain(behaviour: string, attackIds: readonly string[], options: Partial<BrainStyle> = {}): FighterBrain {
   const preset = BEHAVIOURS[behaviour]; if (!preset) throw new Error(`behaviour "${behaviour}" not found. Available: ${Object.keys(BEHAVIOURS).join(', ')}`);
-  return new FighterBrain(attackIds, { ...DEFAULT_STYLE, ...preset, ...options });
+  return new (behaviour === 'gunner' ? GunnerBrain : FighterBrain)(attackIds, { ...DEFAULT_STYLE, ...preset, ...options });
 }
 for (const id of Object.keys(BEHAVIOURS)) registerBrain(id, (d: EnemyDefinition) => createBrain(id, d.attacks, d.brainOptions as Partial<BrainStyle> | undefined));

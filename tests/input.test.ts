@@ -82,4 +82,9 @@ describe('firearms and lying down', () => {
     const p = newPad(); player.weapon = weapons.get('rifle'); frame(); p.buttons[2]!.pressed = true; frame(); p.buttons[2]!.pressed = false; frame(); expect(commands).toEqual([{ type: 'reload' }]);
     p.buttons[7]!.pressed = true; frame(); expect(player.intent.trigger).toBe(true);
   });
+  it('a grenade is held to aim and leaves when the button goes up, but not when the window loses focus', () => {
+    fire(element, 'mousedown', { button: 1 }); frame(0.5); expect(player.intent.throw).toBe(true); expect(commands).toEqual([]); fire(win, 'mouseup', { button: 1 }); frame(); expect(player.intent.throw).toBe(false); expect(commands).toEqual([{ type: 'throw' }]);
+    press('KeyG'); frame(0.5); fire(win, 'blur'); frame(); expect(player.intent.throw).toBe(false); expect(commands).toHaveLength(1);
+    const p = newPad(); player.weapon = weapons.get('rifle'); frame(); p.buttons[5]!.pressed = true; frame(); p.buttons[7]!.pressed = true; frame(); expect(player.intent.throw).toBe(true); expect(player.intent.trigger).toBe(false); p.buttons[5]!.pressed = p.buttons[7]!.pressed = false; frame(); expect(commands[1]).toEqual({ type: 'throw' });
+  });
 });

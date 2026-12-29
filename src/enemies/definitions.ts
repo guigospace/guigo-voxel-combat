@@ -40,12 +40,12 @@ export const ENEMIES: readonly EnemyDefinition[] = [
   { id: 'frost_wyvern', name: 'Serpe de gelo', description: 'Congela o chão e a presa.', body: BODIES.iceDragon, height: 1.74, radius: 0.8, stats: { maxHealth: 170, maxGuard: 150, power: 10.5, reach: 1.45, moveSpeed: 3.2, poise: 1, weight: 2.6 },
     attacks: ['bite', 'tail_sweep', 'breath_frost', 'frost_field', 'talon_dive', 'heavy_maul'], brain: 'brute', brainOptions: { distance: [3, 4.8], pause: 0.95 } },
   // ---- firearms
-  { id: 'raider', name: 'Saqueadora', description: 'Submetralhadora em rajadas curtas; quando varre, saia da linha ou use uma cobertura.', body: BODIES.raider, height: 1.74, radius: 0.35, stats: { maxHealth: 60, maxGuard: 60, power: 9, moveSpeed: 3.1 }, weapon: 'smg',
-    attacks: ['gun_burst', 'gun_spray', 'kick_away', 'heavy_blast'], brain: 'ranged' },
-  { id: 'breacher', name: 'Arrombador', description: 'Escopeta: avança até chegar perto. De longe, erra tudo.', body: BODIES.breacher, height: 1.74, radius: 0.4, stats: { maxHealth: 95, maxGuard: 100, power: 9, moveSpeed: 3.3, weight: 1.4 }, weapon: 'shotgun',
-    attacks: ['gun_buckshot', 'charge_shoulder', 'heavy_blast'], brain: 'brute', brainOptions: { distance: [3, 4.5], pause: 1 } },
+  { id: 'raider', name: 'Saqueadora', description: 'Submetralhadora em rajadas curtas, de cobertura em cobertura, tentando chegar ao seu lado. Quando recarrega, avance.', body: BODIES.raider, height: 1.74, radius: 0.35, stats: { maxHealth: 60, maxGuard: 60, power: 9, moveSpeed: 3.1 }, weapon: 'smg',
+    attacks: ['gun_burst', 'gun_spray', 'kick_away', 'heavy_blast'], brain: 'gunner', brainOptions: { distance: [7.5, 12], flank: 1, suppress: 0.5, stay: 6 } },
+  { id: 'breacher', name: 'Arrombador', description: 'Escopeta: aproxima-se protegido e atira a média distância. Mais longe que isso, não alcança.', body: BODIES.breacher, height: 1.74, radius: 0.4, stats: { maxHealth: 95, maxGuard: 100, power: 9, moveSpeed: 3.3, weight: 1.4 }, weapon: 'shotgun',
+    attacks: ['gun_buckshot', 'kick_away', 'heavy_blast'], brain: 'gunner', brainOptions: { distance: [6, 9], stay: 5, suppress: 0.1 } },
   { id: 'marksman', name: 'Atirador de elite', description: 'Mira por muito tempo e acerta de longe: esquive no brilho, ou suma atrás de uma parede.', body: BODIES.marksman, height: 1.74, radius: 0.35, stats: { maxHealth: 50, maxGuard: 50, power: 10, moveSpeed: 2.9, sight: 1.8 }, weapon: 'sniper',
-    attacks: ['heavy_snipe', 'kick_away'], brain: 'ranged', brainOptions: { distance: [10, 15], pause: 1.3 } },
+    attacks: ['heavy_snipe', 'kick_away'], brain: 'gunner', brainOptions: { distance: [13, 19], pause: 1.3, stay: 12, flank: 0.4, suppress: 0 } },
   // ---- bosses
   { id: 'fallen_knight', name: 'Cavaleiro caído', description: 'Duelista de três fases: espada longa, tremor e sombras.', body: BODIES.knight, height: 2.15, radius: 0.5, boss: true, stats: { maxHealth: 520, maxGuard: 220, maxStamina: 200, power: 9.5, reach: 1.25, moveSpeed: 3.3, poise: 1, weight: 3 }, weapon: 'sword2H',
     attacks: ['blade_cut', 'blade_backhand', 'blade_combo', 'blade_overhead', 'pike_dash', 'leap_crush', 'blade_whirl', 'shadow_step', 'dark_nova', 'heavy_cleave'], brain: 'boss', brainOptions: { parry: 0.15, dodge: 0.08, block: 0.1, phaseAttack: 'dread_roar' } },

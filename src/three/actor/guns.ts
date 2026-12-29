@@ -29,6 +29,8 @@ export function holdPose([hand, yaw, up = 0, lean = 0]: Hold): PoseSpec {
   const s = Math.sin(yaw * D2R), c = Math.cos(yaw * D2R), u = up * D2R;
   return { chest: [lean, yaw, 0], R: [hand[0] * c + hand[2] * s, hand[1], -hand[0] * s + hand[2] * c], tipR: [0, Math.sin(u), Math.cos(u)], edgeR: [0, Math.cos(u), -Math.sin(u)], grip: 1, hip: [0, -0.8, 0], hipRot: [0, yaw * 0.32, 0], footR: [-1.5, 0, -3], footL: [1.5, 0, 3] };
 }
+/** Hidden: the gun upright against the chest. */
+export function coverPose(g: GunPose): PoseSpec { const [hand, yaw] = g.hold; return { ...holdPose([[hand[0] * 0.6, hand[1] + 0.02, hand[2] * 0.82], yaw * 0.6, 58]), grip: 1 }; }
 export const PRONE_TILT = 86;
 /** Seen from the ground (left, up, ahead) → frame of a body that lies face down. */
 const lying = ([x, up, ahead]: V3): V3 => { const s = Math.sin(PRONE_TILT * D2R), c = Math.cos(PRONE_TILT * D2R); return [x, up * c + ahead * s, -up * s + ahead * c]; };

@@ -21,6 +21,12 @@ export const BRAIN_RULES = {
   leash: 32,
   /** Simultaneous attackers on the same target. */
   meleeTokens: 2, rangedTokens: 1,
+  /** The same for those who fight with firearms from behind cover. */
+  gunTokens: 3,
+  /** Seconds a group of gunners keeps shooting positions around someone nobody sees any more, before going to look. */
+  gunMemory: 11,
+  /** Reloads when hidden with less than this part of the magazine. */
+  gunReload: 0.35,
   /** Seconds between the starts of two attacks on the same target, whoever makes them; 0 lets them overlap. */
   attackGap: 1,
   /** Longer pauses in a crowd: 0.4 adds 40% for each ally fighting the same target. */

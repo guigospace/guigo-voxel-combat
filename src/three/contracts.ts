@@ -12,6 +12,8 @@ export interface Actor {
   strikeSegment(base: Vector3, tip: Vector3): boolean;
   /** Where projectiles and spells come out, in world coordinates. */
   muzzle(out: Vector3): Vector3;
+  /** World position of the left hand, where a grenade is held. */
+  offHand?(out: Vector3): Vector3;
   /** Tints the body for a moment. */
   flash(color: number, seconds: number): void;
   /** 1 is solid; lower is see-through (hidden allies, dissolving corpses). */

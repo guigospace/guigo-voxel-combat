@@ -67,6 +67,8 @@ export const RULES = {
   guardAngle: 1.2,
   brokenTime: 2.5, brokenDamage: 1.5, guardDelay: 3,
   perfectDodge: 0.2, counterTime: 1.6, counterDamage: 1.35, crouchDamage: 1.5,
+  /** After the locked enemy dies, the lock goes to another; if none is in sight, seconds it keeps looking for one. */
+  relock: 2.5,
   staminaDelay: 0.6, exhaustedDamage: 0.6,
   mana: { hit: 3, dodge: 10, parry: 15 },
   /** Interruptions in a row before the victim resists for a while. */

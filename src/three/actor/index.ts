@@ -8,7 +8,7 @@ import { CreatureBody } from './creature.js';
 import { Humanoid } from './humanoid.js';
 import { Tint } from './tint.js';
 
-interface Moving { drawWeapon?(): void; update(dt: number): void; strikeSegment(base: Vector3, tip: Vector3): boolean; muzzle(out: Vector3): Vector3; prepare(motions: Iterable<string>): void; dispose?(): void }
+interface Moving { drawWeapon?(): void; update(dt: number): void; strikeSegment(base: Vector3, tip: Vector3): boolean; muzzle(out: Vector3): Vector3; offHand?(out: Vector3): Vector3; prepare(motions: Iterable<string>): void; dispose?(): void }
 
 /** Motions the combatant can use, to build them before the fight. */
 function motionsOf(c: Combatant): string[] {
@@ -27,7 +27,7 @@ export function createActor(combatant: Combatant, body: BodySpec): Actor {
   combatant.weapon = start.weapon; combatant.offhand = start.offhand; show(key(start.weapon, start.offhand), false);
   const now = (): Single => { const id = key(combatant.weapon, combatant.offhand); return id === shown ? bodies.get(id)! : show(id, true); };
   return {
-    combatant, group, update: (s) => now().update(s), strikeSegment: (b, t) => now().strikeSegment(b, t), muzzle: (o) => now().muzzle(o), flash: (c, s) => now().flash(c, s),
+    combatant, group, update: (s) => now().update(s), strikeSegment: (b, t) => now().strikeSegment(b, t), muzzle: (o) => now().muzzle(o), offHand: (o) => now().offHand?.(o) ?? now().muzzle(o), flash: (c, s) => now().flash(c, s),
     setOpacity(v) { opacity = v; now().setOpacity(v); }, dispose() { group.removeFromParent(); for (const b of bodies.values()) b.dispose(); },
   };
 }
@@ -53,7 +53,7 @@ function single(combatant: Combatant, body: BodySpec): Single {
       const turn = combatant.yaw - group.rotation.y; group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-seconds * 40));
       moving.update(seconds); tint.update(seconds); group.updateMatrixWorld(true);
     },
-    strikeSegment: (base, tip) => moving.strikeSegment(base, tip), muzzle: (out) => moving.muzzle(out),
+    strikeSegment: (base, tip) => moving.strikeSegment(base, tip), muzzle: (out) => moving.muzzle(out), offHand: (out) => moving.offHand?.(out) ?? moving.muzzle(out),
     flash: (color, seconds) => tint.flash(color, seconds), setOpacity: (v) => { tint.setOpacity(v); group.visible = v > 0.01; },
     dispose() { group.removeFromParent(); moving.dispose?.(); tint.dispose(); dispose(); },
   };

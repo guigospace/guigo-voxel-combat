@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createCollisionWorld, createTerrain, resolveScene } from 'guigo-voxel-world-creator';
 import { createAtmosphere, createWorldView } from 'guigo-voxel-world-creator/render';
-import { CombatWorld, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, spawnEncounter, spells, weapons, type BodySpec, type Combatant, type Loadout } from '../../src/index.js';
+import { CombatWorld, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, spawnEncounter, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout } from '../../src/index.js';
 import { createPlayerInput } from '../../src/input/index.js';
 import { createSceneryArena } from '../../src/scenery/index.js';
 import { CameraTuner, CombatFx, CombatHud, CombatSound, createActor, FollowCamera, loadCameraOptions, type Actor } from '../../src/three/index.js';
@@ -21,10 +21,17 @@ const resize = (): void => { renderer.setSize(innerWidth, innerHeight); camera.a
 addEventListener('resize', resize); resize();
 await new Promise((r) => setTimeout(r, 30));   // lets the loading text appear
 
-const doc = createPlace(), resolved = resolveScene(doc), terrain = createTerrain(resolved.terrain!.spec), solids = createCollisionWorld(resolved.models);
-const view = createWorldView(doc, { instanceFrom: 1, wind: 0.01, ...(PHONE ? { backdrop: false } : {}) }); scene.add(view.group);
+/** The open court, and the one with things to hide behind for gunfights. Each is made the first time it is needed. */
+const places = new Map<boolean, { view: ReturnType<typeof createWorldView>; arena: Arena }>();
+function placeFor(barricaded: boolean): { view: ReturnType<typeof createWorldView>; arena: Arena } {
+  let p = places.get(barricaded); if (p) return p;
+  const made = createPlace(barricaded), resolved = resolveScene(made), terrain = createTerrain(resolved.terrain!.spec), solids = createCollisionWorld(resolved.models);
+  places.set(barricaded, p = { view: createWorldView(made, { instanceFrom: 1, wind: 0.01, ...(PHONE ? { backdrop: false } : {}) }), arena: createSceneryArena({ terrain, solids, bounds: { x: 0, z: 0, radius: 26 } }) });
+  scene.add(p.view.group); if (barricaded) coverMapOf(p).near({ x: 0, y: 5, z: 0 }, 18, Infinity); return p;
+}
+const gunfight = (encounter: string): boolean => encounters.get(encounter).enemies.some(({ enemy }) => ['gunner', 'dummy'].includes(enemies.get(enemy).brain));
+const doc = createPlace(); let { view, arena } = placeFor(true);
 const air = createAtmosphere(scene, { ...doc.weather, renderer, shadowReach: 26, shadowMapSize: PHONE ? 1024 : 2048, lamps: () => view.lights() });
-const arena = createSceneryArena({ terrain, solids, bounds: { x: 0, z: 0, radius: 26 } });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = createPlayerInput({ element: renderer.domElement, touch: 'auto' }); input.enabled = false;
 
@@ -39,13 +46,14 @@ input.onView = (action) => { if (!fight || !tuner) return; if (action === 'camer
 
 function begin(): void {
   end();
+  ({ view, arena } = placeFor(gunfight(choice.encounter))); for (const p of places.values()) p.view.group.visible = p.view === view;
   const world = new CombatWorld({ arena, seed: Date.now() }), actors = new Map<Combatant, Actor>(), gone: Fight['gone'] = [], lookup = (c: Combatant): Actor | undefined => actors.get(c);
   const bodyOf = (c: Combatant): BodySpec => { const owner = decoyOwner(c); return owner ? bodyOf(owner) : c.kind && enemies.has(c.kind) ? enemies.get(c.kind).body : HERO; };
   world.events.on('spawn', ({ combatant }) => { const a = createActor(combatant, bodyOf(combatant)); actors.set(combatant, a); scene.add(a.group); });
   world.events.on('remove', ({ combatant }) => { const a = actors.get(combatant); if (a) { actors.delete(combatant); scene.remove(a.group); a.dispose(); } });
   world.use(createMagicSystem()); world.summoner = createSummoner(world);
   const shield = weapons.get('shield'), set = (id: string): Loadout => { const weapon = weapons.get(id); return { weapon, offhand: choice.shield && weapon.hands === 'one' ? shield : null }; };
-  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: [set(choice.weapon), ...(choice.second && choice.second !== choice.weapon ? [set(choice.second)] : [])], spells: choice.spells });
+  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: [set(choice.weapon), ...(choice.second && choice.second !== choice.weapon ? [set(choice.second)] : [])], spells: choice.spells, grenades: 4 });
   spawnEncounter(world, choice.encounter, { x: 0, y: 5, z: 4 });
   world.events.on('death', ({ combatant }) => { if (combatant !== player) world.after(4, () => world.remove(combatant)); });
   const follow = new FollowCamera(camera, arena, { ...loadCameraOptions(CAMERA_KEY), reducedMotion }); tuner ? tuner.attach(follow) : tuner = makeTuner(follow); follow.snap(player); follow.listen(world, player);

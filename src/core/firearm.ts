@@ -1,5 +1,6 @@
 /** Firearms: magazine, rate of fire, spread, recoil, sights and reload. They shoot without leaving the `free` state, so walking, aiming and shooting mix. */
 import type { ProjectileDefinition } from './attack.js';
+import { COVER_RULES, HOT } from './cover.js';
 import type { Combatant } from './combatant.js';
 import { Registry } from './registry.js';
 import { clamp, flatDistance, forward, yawTo, type Vec3 } from './types.js';
@@ -102,7 +103,7 @@ export function muzzleOf(c: Combatant, yaw = c.yaw): Vec3 {
 
 export function startReload(world: CombatWorld, c: Combatant): boolean {
   const d = c.weapon?.gun, g = c.gun; if (!d || !g || g.reload >= 0 || g.ammo >= d.magazine || c.state !== 'free' || c.swapTime > 0) return false;
-  if (g.reserve <= 0) { world.events.emit('denied', { combatant: c, reason: 'ammo' }); return false; }
+  if (g.reserve <= 0 && !c.brain) { world.events.emit('denied', { combatant: c, reason: 'ammo' }); return false; }
   g.reload = 0; g.wanted = 0; g.reloadTotal = d.reload * (g.ammo === 0 && !d.reloadEach ? GUN_RULES.emptyReload : 1);
   world.events.emit('reload', { combatant: c, phase: 'start', seconds: g.reloadTotal }); return true;
 }
@@ -117,7 +118,7 @@ export function stepGun(world: CombatWorld, c: Combatant, dt: number): void {
   const d = c.weapon?.gun, g = c.gun; if (!d || !g) return;
   g.cooldown -= dt; g.hot = Math.max(0, g.hot - dt); g.wanted = Math.max(0, g.wanted - dt);
   if (g.cooldown < 0) g.bloom = Math.max(0, g.bloom - d.spread.recover * dt);
-  const able = c.state === 'free' && c.swapTime <= 0 && c.postureTime <= 0, trigger = c.intent.trigger, aim = c.aiming && g.reload < 0 ? 1 : 0, reach = dt / Math.max(0.05, sightOf(c)!.time);
+  const able = c.state === 'free' && !c.throwing && c.swapTime <= 0 && c.postureTime <= 0, trigger = c.intent.trigger, aim = c.aiming && g.reload < 0 ? 1 : 0, reach = dt / Math.max(0.05, sightOf(c)!.time);
   g.aimed = clamp(g.aimed + (aim ? reach : -reach * 1.4), 0, 1);
   if (trigger && !g.pulled) g.wanted = Math.max(g.wanted, 0.18);
   g.pulled = trigger;
@@ -127,14 +128,16 @@ export function stepGun(world: CombatWorld, c: Combatant, dt: number): void {
     if (d.reloadEach && wants && g.ammo > 0) { g.reload = -1; world.events.emit('reload', { combatant: c, phase: 'end', seconds: 0 }); }
     else {
       if ((g.reload += dt) < g.reloadTotal) return;
-      const n = Math.min(d.reloadEach ? 1 : d.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n;
-      if (d.reloadEach && g.ammo < d.magazine && g.reserve > 0) { g.reload = 0; world.events.emit('reload', { combatant: c, phase: 'round', seconds: g.reloadTotal }); }
+      const n = Math.min(d.reloadEach ? 1 : d.magazine - g.ammo, c.brain ? Infinity : g.reserve); g.ammo += n; if (!c.brain) g.reserve -= n;   // enemies always carry more
+      if (d.reloadEach && g.ammo < d.magazine && (g.reserve > 0 || c.brain)) { g.reload = 0; world.events.emit('reload', { combatant: c, phase: 'round', seconds: g.reloadTotal }); }
       else { g.reload = -1; world.events.emit('reload', { combatant: c, phase: 'end', seconds: 0 }); }
       return;
     }
   }
   if (d.spinUp) { g.spin = clamp(g.spin + (wants && g.ammo > 0 ? dt / d.spinUp : -dt * 1.5), 0, 1); if (wants) g.hot = Math.max(g.hot, 0.4); if (g.spin < 1 && g.ammo > 0) return; }
   if (!wants || g.cooldown > 0) return;
+  // behind something: first comes out
+  if (c.cover && c.cover.out < COVER_RULES.ready) { g.wanted = Math.max(g.wanted, 0.1); return; }
   if (g.ammo <= 0) {
     g.wanted = 0; g.cooldown = 0.3;
     if (!(GUN_RULES.autoReload && startReload(world, c))) world.events.emit('dryFire', { combatant: c });
@@ -144,10 +147,10 @@ export function stepGun(world: CombatWorld, c: Combatant, dt: number): void {
 }
 function fire(world: CombatWorld, c: Combatant, d: GunDefinition, g: GunState): void {
   // the rest of the last step counts, or the rate would depend on the length of the step
-  g.cooldown = Math.max(g.cooldown, -1 / 60) + 1 / d.rate; g.wanted = 0; g.hot = 0.7; g.ammo--; g.shots++;
+  g.cooldown = Math.max(g.cooldown, -1 / 60) + 1 / d.rate; g.wanted = 0; g.hot = HOT; g.ammo--; g.shots++;
   // with the sight at the eye shots go to the crosshair; from the hip, to who is locked
   const target = !c.aiming && c.lock?.alive ? c.lock : null; let yaw = c.intent.aimYaw, pitch = c.intent.aimPitch;
-  if (target) { const from = muzzleOf(c, yawTo(c.position, target.position)), at = target.center; yaw = yawTo(c.position, target.position); pitch = Math.atan2(at.y - from.y, Math.max(0.1, flatDistance(from, at))); }
+  if (target) { const from = muzzleOf(c, yawTo(c.position, target.position)), at = world.exposed(from, target) ?? target.center; yaw = yawTo(c.position, target.position); pitch = Math.atan2(at.y - from.y, Math.max(0.1, flatDistance(from, at))); }
   let from = muzzleOf(c, yaw); if (!world.arena.clear(c.center, from)) from = { ...c.position, y: from.y };
   const cone = (spreadOf(c) * Math.PI) / 180;
   for (let i = 0; i < (d.pellets ?? 1); i++) { const a = world.random() * Math.PI * 2, r = cone * Math.sqrt(world.random()); world.shoot(c, d.projectile, from, yaw + (Math.cos(a) * r) / Math.max(0.2, Math.cos(pitch)), clamp(pitch + Math.sin(a) * r, -1.5, 1.5)); }

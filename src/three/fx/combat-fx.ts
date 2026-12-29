@@ -1,5 +1,5 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { clamp, effects, muzzleOf, timeToContact, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { clamp, effects, muzzleOf, timeToContact, throwPath, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
@@ -63,6 +63,7 @@ export class CombatFx {
       events.on('shot', ({ combatant: c, weapon }) => this.onShot(c, weapon.id)),
       events.on('projectile', ({ projectile: p }) => {
         // the rules shoot from in front of the body; the eye expects the tip of the barrel
+        if (p.definition.look === 'grenade') { const t = p.owner.throwing && throwPath(this.world, p.owner); if (t) this.landings.set(p, { ...t.end, radius: t.radius }); return; }
         if (!p.owner.weapon?.gun || !this.actors(p.owner)?.muzzle(TIP)) return;
         const d = { x: TIP.x - p.position.x, y: TIP.y - p.position.y, z: TIP.z - p.position.z }; if (Math.hypot(d.x, d.y, d.z) < 1.6) this.fromBarrel.set(p, d);
         if (p.attack) this.onShot(p.owner, p.owner.weapon.id);
@@ -82,7 +83,8 @@ export class CombatFx {
     for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); this.drawCharge(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
     for (const t of this.trails) { const o = t.owner as Combatant | null; if (o && (!o.alive || !o.attack || !striking(o))) t.owner = null; t.update(o?.freeze ? dt * 0.15 : dt, this.trailColor.get(t) ?? C.playerTrail); }
     for (const z of world.zones) this.drawZone(z);
-    for (const p of world.projectiles) this.drawProjectile(p, dt);
+    for (const p of world.projectiles) { this.drawProjectile(p, dt); const l = this.landings.get(p); if (l) this.blastArea(l, l.radius, C.telegraphDodge); }
+    if (this.options.player?.throwing) this.drawThrow(this.options.player);
     for (const g of this.ghosts) if (g.age < g.life) { g.age += dt; this.silhouette(g.x, g.y, g.z, g.yaw, g.height, g.radius, g.color, Math.max(0, 1 - g.age / g.life)); }
     for (const r of this.rings) if (r.age < r.life) { r.age += dt; const u = Math.min(1, r.age / r.life), e = 1 - (1 - u) ** 2; this.circle(this.glow, r.x, r.y + r.lift * u, r.z, r.from + (r.to - r.from) * e, r.size * (1 - u * 0.8), r.size * (1 - u * 0.8), r.color, 26, 0); }
     for (let i = this.beams.length - 1; i >= 0; i--) { const b = this.beams[i]!; b.age += dt; if (b.age >= b.life) { this.beams.splice(i, 1); continue; } this.line(b.a, b.b, b.color, 0.07 * (1 - b.age / b.life), Math.min(1, b.age / b.life * 2.5)); }
@@ -228,6 +230,29 @@ export class CombatFx {
   private tiles(x: number, y: number, z: number, radius: number, color: number, height: number, k: number): void {
     const step = Math.max(0.34, radius / 7), n = Math.floor(radius / step);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (((i + j) & 1) === 0 && (i * i + j * j) * step * step <= radius * radius) this.glow.box(x + i * step, y, z + j * step, step * 0.92 * k, height, step * 0.92 * k, color);
+  }
+  /** Where each grenade in the air will explode. */
+  private readonly landings = new WeakMap<Projectile, { x: number; y: number; z: number; radius: number }>();
+  /** The arc of the grenade in the hand, where it lands and all that it reaches. Seen through walls, because it goes over them. */
+  private drawThrow(c: Combatant): void {
+    if (c.throwing!.gone) return; const path = throwPath(this.world, c); if (!path) return;
+    const color = path.caught.length ? C.telegraphDodge : C.chargeFull, look = lookOf(c.grenade!.look), h = this.actors(c)?.offHand?.(TIP) ?? path.points[0]!;
+    for (const q of look.parts) this.solid.box(h.x + q[0], h.y + q[1], h.z + q[2], q[3], q[4], q[5], q[6], 0);
+    // dots that run along it, evenly spaced
+    let left = 0.7 + ((this.options.reducedMotion ? 0 : this.time * 2) % 0.5), dots = 0;
+    for (let i = 1; i < path.points.length; i++) {
+      const a = path.points[i - 1]!, b = path.points[i]!, l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      for (; left <= l && dots < 70; left += 0.5, dots++) { const u = left / l; this.over.box(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u, 0.07, 0.07, 0.07, color, c.yaw); } left -= l;
+    }
+    this.blastArea(path.end, path.radius, color);
+    for (const t of path.caught) this.circle(this.over, t.position.x, t.position.y + 0.06, t.position.z, t.radius + 0.2, 0.1, 0.05, color, 10, this.time * 2);
+  }
+  /** Edge and centre of an explosion that is coming, lying on the ground whatever its shape. */
+  private blastArea(at: { x: number; y: number; z: number }, radius: number, color: number): void {
+    const { arena } = this.world, n = Math.ceil(radius * 11);
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU, x = at.x + Math.sin(a) * radius, z = at.z + Math.cos(a) * radius, y = arena.floor(x, z, at.y + 0.9); this.over.box(x, (Math.abs(y - at.y) < 2 ? y : at.y) + 0.05, z, 0.3, 0.05, 0.1, color, a); }
+    this.tiles(at.x, at.y + 0.04, at.z, radius, color, 0.03, 0.55);
+    for (const a of [0, Math.PI / 2]) this.over.box(at.x, at.y + 0.06, at.z, 0.6, 0.05, 0.1, color, a);
   }
   private drawProjectile(p: Projectile, dt: number): void {
     const look: Look = lookOf(p.definition.look), v = p.velocity, l = Math.hypot(v.x, v.y, v.z) || 1, d = this.fromBarrel.get(p), near = d ? Math.max(0, 1 - (p.age * l) / 9) : 0, at = d ? AT.set(p.position.x + d.x * near, p.position.y + d.y * near, p.position.z + d.z * near) : p.position; Q.setFromUnitVectors(ALONG, V.set(v.x / l, v.y / l, v.z / l)); if (look.roll) Q.multiply(Q2.setFromEuler(E.set(p.age * look.roll, 0, p.age * look.roll * 0.7)));

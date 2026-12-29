@@ -1,7 +1,8 @@
 /** Headless fights between a scripted player and enemies, to balance numbers without playing. Free of Node imports. */
 import {
-  attacks, clamp, CombatWorld, enemies, flatArena, flatDistance, forward, idleIntent, timeToContact, shapeHits, spawnEnemy, spells as spellRegistry, weapons, yawTo, type AttackDefinition, type Combatant, type HitResult,
+  attacks, boxArena, clamp, CombatWorld, enemies, flatArena, hiddenAt, muzzleOf, type CoverSpot, type Box, flatDistance, forward, idleIntent, timeToContact, shapeHits, spawnEnemy, spells as spellRegistry, weapons, yawTo, type AttackDefinition, type Combatant, type HitResult,
 } from '../core/index.js';
+import { coverMapOf, eyeOf, judgeCover } from '../ai/cover-map.js';
 import { prepareWorld } from './setup.js';
 
 export const POLICIES = {
@@ -34,14 +35,41 @@ export interface SimulationReport {
 }
 
 const WARN_LATE = 0.12;
+/** Where gunfights are simulated: low walls and some tall ones, about as many as a game would have. */
+const low = (x: number, z: number, w = 3, d = 0.6): Box => ({ x, z, w, d, h: 1.05 }), tall = (x: number, z: number, w = 3, d = 0.5): Box => ({ x, z, w, d, h: 2.4 });
+const FIELD: readonly Box[] = [low(0, -9), low(-6, -7), low(6, -6), low(-3, -2), low(4, -1), low(-7, 3), low(7, 4), low(0, 4), low(-3, 9), low(4, 9), low(-11, -2, 0.6, 3), low(11, -1, 0.6, 3), tall(-10, 7), tall(10, 9), tall(-8, -13), tall(8, -12), tall(0, 13), tall(0, -14)];
 interface Threat { from: Combatant; attack: AttackDefinition; eta: number }
 
 /** Presses buttons like a person: it sees attacks late, and sometimes reads them wrong. */
 class Player {
   private seen = new Map<unknown, { plan: 'parry' | 'dodge' | 'none'; at: number }>();
   private pressed: unknown = null; private next = 0; private guardUntil = -1; private acted = 0; private hold = 0; private holdUntil = 0; private side: 1 | -1 = 1;
-  constructor(private readonly world: CombatWorld, private readonly me: Combatant, private readonly policy: Policy, private readonly skill: number, private readonly random: () => number) {}
+  constructor(private readonly gunfight: boolean, private readonly world: CombatWorld, private readonly me: Combatant, private readonly policy: Policy, private readonly skill: number, private readonly random: () => number) {}
 
+  private spot: CoverSpot | null = null; private search = 0; private trouble = 0; private health = 0;
+  /** Gunfight: goes to a cover, comes out when nobody is about to shoot at it, hides to reload, moves when it is flanked. */
+  private takeCover(foes: readonly Combatant[]): boolean {
+    const { world, me, skill } = this, i = me.intent, gun = me.gun!, map = coverMapOf(world), dt = 1 / 60; world.setLock(me, null);
+    if (me.health < this.health && (me.cover?.out ?? 1) < 0.3) this.trouble += 1; this.health = me.health; this.trouble = Math.max(0, this.trouble - dt * 0.3);
+    const danger = foes[0]!; if ((this.search -= dt) <= 0) {
+      this.search = 0.8; const bad = !this.spot || this.trouble > 1.5 || !hiddenAt(world.arena, me, this.spot, eyeOf(danger.position, danger.height));
+      if (bad) {
+        const list = map.near(me.position, 9, Infinity).filter((s) => flatDistance(s.position, danger.position) > 5 && (this.trouble < 1.5 || !this.spot || flatDistance(s.position, this.spot.position) > 2)).map((s) => ({ s, w: flatDistance(s.position, me.position) - foes.filter((f) => hiddenAt(world.arena, me, s, eyeOf(f.position, f.height))).length * 5 })).sort((a, b) => a.w - b.w);
+        const next = list.slice(0, 12).find(({ s }) => judgeCover(world.arena, me, s, danger.position, danger.height).line !== 'none') ?? list[0]; this.trouble = 0; if (next) { this.spot = next.s; if (me.cover) me.press({ type: 'cover' }); }
+      }
+    }
+    const spot = this.spot; if (!spot) return false;
+    const off = flatDistance(me.position, spot.position);
+    if (!me.cover) { if (off < 0.6 && me.state === 'free') me.press({ type: 'cover' }); else { const way = map.path(me.position, spot.position), to = way?.find((p) => flatDistance(p, me.position) > 0.5) ?? spot.position, a = yawTo(me.position, to); i.x = Math.sin(a); i.z = Math.cos(a); i.sprint = off > 1.5 && me.stamina > 15; } return true; }
+    if (gun.reload >= 0) return true;
+    if (gun.ammo < me.weapon!.gun!.magazine * 0.3) { me.press({ type: 'reload' }); return true; }
+    // sees who raises the gun, and hides if it reacts in time
+    const warned = foes.some((f) => f.attack && (f.attack.charge ? timeToContact(f.attack) : -f.attack.time) < 0.45 && f.attack.time < f.attack.definition.active + 0.1 && this.once(f.attack, 'dodge') === 'dodge'); if (warned) return true;
+    const eye = eyeOf(me.position, me.height), seen = foes.find((f) => world.exposed(eye, f)) ?? (Math.floor(world.time / 1.2) % 3 === 0 ? danger : null); if (!seen) return true;
+    const from = muzzleOf(me), at = world.exposed(me.cover.out > 0.7 ? from : eye, seen), d = flatDistance(me.position, seen.position), yaw = yawTo(me.position, seen.position), shake = (4 - 3.2 * skill) * (Math.PI / 180) * Math.min(1, 6 / d), t = world.time * 2.3, y = (at ?? seen.center).y;
+    i.guard = true; i.aimYaw = yaw + shake * Math.sin(t); i.aimPitch = Math.atan2(y - from.y, d) + shake * 0.6 * Math.cos(t * 1.4);
+    i.trigger = at !== null && gun.aimed > 0.6 && (me.weapon!.gun!.mode === 'auto' || Math.floor(world.time * 12) % 2 === 0); return true;
+  }
   /** Attacks and projectiles that will reach it soon. */
   private threats(): Threat[] {
     const { world, me } = this, list: Threat[] = [];
@@ -76,6 +104,7 @@ class Player {
     if (this.hold) { const level = me.chargeLevel; if (level !== null ? level >= this.hold : !me.buffered || world.time > this.holdUntil) this.hold = 0; else i.charge = true; }
     const go = (ahead: number, aside = 0): void => { i.x = fx * ahead + fz * aside; i.z = fz * ahead - fx * aside; };
 
+    if (this.gunfight && me.gun && d > 3 && this.takeCover(world.enemiesOf(me).sort((a, b) => flatDistance(a.position, me.position) - flatDistance(b.position, me.position)))) return;
     // ground: leave areas, jump rings
     for (const z of world.zones) {
       if (z.owner.team === me.team) continue;
@@ -101,7 +130,7 @@ class Player {
 
     // position
     const reach = ranged ? 9 : this.reach();
-    if (ranged) go(d > 11 ? 1 : d < 5 ? -1 : 0, 0.4 * this.side); else if (gap > reach) { go(1); i.sprint = gap > 4 && me.stamina > 50; } else go(0, 0.35 * this.side);
+    if (ranged) go(d > 11 ? 1 : d < 5 ? -1 : 0, 0.4 * this.side); else if (gap > reach) { go(1); if (this.gunfight && !coverMapOf(world).straight(me.position, target.position)) { const to = coverMapOf(world).path(me.position, target.position)?.find((p) => flatDistance(p, me.position) > 0.6); if (to) { const a = yawTo(me.position, to); i.x = Math.sin(a); i.z = Math.cos(a); } } i.sprint = gap > 4 && me.stamina > 50; } else go(0, 0.35 * this.side);
     if (ranged) i.guard = d > 3; if (me.chargeLevel !== null) return;
     if (world.time < this.next || threat && policy !== 'aggressive' && threat.eta < 0.5) return;
 
@@ -163,17 +192,18 @@ export function simulate(options: SimulationOptions): SimulationReport {
   const weapon = weapons.get(options.weapon), offhand = options.offhand ? weapons.get(options.offhand) : null;
   for (const s of options.spells ?? []) spellRegistry.get(s);
 
+  const gunfight = team.some(([id]) => enemies.get(id).brain === 'gunner'), field = gunfight ? boxArena(FIELD, 18) : flatArena(16);
   const mine: Record<string, AttackReport> = {}, theirs: Record<string, AttackReport> = {}, entry = (of: Record<string, AttackReport>, id: string): AttackReport => of[id] ??= { uses: 0, hits: 0, blocked: 0, parried: 0, damage: 0 };
   let runs = 0, wins = 0, losses = 0, timeouts = 0, seconds = 0, winSeconds = 0, dealt = 0, taken = 0, left = 0, caused = 0, suffered = 0, perfect = 0;
   const started = Date.now();
   for (let r = 0; r < requested; r++) {
     if (r && Date.now() - started > budget) break;
-    const seed = ((options.seed ?? 1) + r * 7919) >>> 0, world = new CombatWorld({ arena: flatArena(16), seed });
+    const seed = ((options.seed ?? 1) + r * 7919) >>> 0, world = new CombatWorld({ arena: field, seed });
     prepareWorld(world);
-    const me = world.spawn({ team: 'player', name: 'player', weapon, offhand, spells: options.spells ?? [], position: { x: 0, z: -4 } });
+    const me = world.spawn({ team: 'player', name: 'player', weapon, offhand, spells: options.spells ?? [], position: { x: 0, z: gunfight ? -10 : -4 } });
     let n = 0;
     for (const [id, amount] of team) for (let k = 0; k < amount; k++, n++) {
-      const a = (n - (count - 1) / 2) * 0.5, e = spawnEnemy(world, id, { x: Math.sin(a) * 7, z: Math.cos(a) * 7 - 4 }, { yaw: Math.PI });
+      const a = (n - (count - 1) / 2) * 0.5, e = spawnEnemy(world, id, gunfight ? { x: (n - (count - 1) / 2) * 3.2, z: 7 } : { x: Math.sin(a) * 7, z: Math.cos(a) * 7 - 4 }, { yaw: Math.PI });
       e.awareness.set(me.id, 1);
     }
     const start = me.health, side = (r: HitResult): AttackReport | null => (r.attack ? entry(r.attacker === me ? mine : theirs, r.attack.id) : null);
@@ -185,7 +215,7 @@ export function simulate(options: SimulationOptions): SimulationReport {
     world.events.on('hit', count_('hits')); world.events.on('block', count_('blocked')); world.events.on('parry', count_('parried'));
     world.events.on('guardBreak', (e) => { if (e.combatant === me) suffered++; else caused++; });
     world.events.on('dodge', (e) => { if (e.perfect && e.combatant === me) perfect++; });
-    const player = new Player(world, me, policy, skill, generator(seed ^ 0x5bd1e995));
+    const player = new Player(gunfight, world, me, policy, skill, generator(seed ^ 0x5bd1e995));
     while (world.time < limit && me.alive && world.enemiesOf(me).length) { player.update(); world.step(); }
     runs++; seconds += world.time;
     if (!me.alive) losses++; else if (world.enemiesOf(me).length) timeouts++; else { wins++; winSeconds += world.time; }

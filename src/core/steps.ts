@@ -43,6 +43,8 @@ registerStep('leap', {
 });
 registerStep('projectile', {
   start({ world, attacker, attack, step }) {
+    // enemies shoot with attacks, but the rounds come out of the same magazine
+    const gun = attacker.gun; if (gun && attack.motion.startsWith('shoot')) { if (gun.ammo <= 0) { world.events.emit('dryFire', { combatant: attacker }); return; } gun.ammo--; }
     const n = step.count ?? 1, target = attacker.lock, draw = attack.charge?.draw, level = attacker.attack?.level ?? 1, power = attacker.attack?.power ?? 1;
     const projectile = attack.charge ? { ...step.projectile, speed: step.projectile.speed * (draw ? draw.speed + (1 - draw.speed) * level : 1), pierce: (step.projectile.pierce ?? 0) + (level >= 1 ? attack.charge.pierce ?? 0 : 0) } : step.projectile, aim = world.aimOf(attacker, projectile, draw ? 0.12 : Infinity);
     for (let i = 0; i < n; i++) {

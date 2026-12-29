@@ -37,13 +37,15 @@ export interface BrainStyle {
   phaseHaste: number;
   /** Points to walk between, relative to where it was born. Without them, wanders this many metres. */
   patrol: { x: number; z: number }[]; wander: number;
+  /** Gunners: seconds at a cover before looking for a better one, how much they try to surround the target, and the chance of shooting at where it hid. */
+  stay: number; flank: number; suppress: number;
 }
 export const DEFAULT_STYLE: BrainStyle = {
   distance: [2.6, 4], circle: 0.6, pause: 1, parry: 0, block: 0, dodge: 0, retreat: false, hitAndRun: 0, chain: 0, sprint: false, ambush: 0, spells: 0,
-  phases: [], phaseAttack: '', phaseHaste: 0.8, patrol: [], wander: 2.5,
+  phases: [], phaseAttack: '', phaseHaste: 0.8, patrol: [], wander: 2.5, stay: 7, flank: 0.7, suppress: 0.3,
 };
 export type BrainMode = 'idle' | 'search' | 'fight' | 'return';
-interface Plan { attack: AttackDefinition; giveUp: number }
+export interface Plan { attack: AttackDefinition; giveUp: number }
 interface Reaction { type: 'parry' | 'block' | 'dodge'; to: Combatant; run: object }
 
 export class FighterBrain implements Brain {
@@ -53,8 +55,8 @@ export class FighterBrain implements Brain {
   target: Combatant | null = null;
   phase = 0;
   private home: Vec3 | null = null; private homeYaw = 0;
-  private plan: Plan | null = null;
-  private wait = 0.4; private retreat = 0; private side = 1; private sideTime = 0; private searching = 0; private rest = 2; private goal: Vec3 | null = null; private leg = 0;
+  protected plan: Plan | null = null;
+  protected wait = 0.4; protected side = 1; protected searching = 0; private retreat = 0; private sideTime = 0; private rest = 2; private goal: Vec3 | null = null; private leg = 0;
   private seen: object | null = null; private reaction: Reaction | null = null; private wasAttacking = false; private ambushing: boolean; private phasePending = false;
 
   constructor(attackIds: readonly string[], readonly style: BrainStyle) { this.picker = new AttackPicker(attackIds); this.ambushing = style.ambush > 0; }
@@ -72,6 +74,7 @@ export class FighterBrain implements Brain {
     if (self.state === 'attack' || self.state === 'cast') { this.wasAttacking = true; if (this.target && this.plan) hiveOf(world).acquire(self, this.target, tokenOf(this.plan.attack)); return; }
     if (this.wasAttacking) this.afterAttack(world, self);
     if (self.state !== 'free') { this.reaction = null; return; }
+    if (self.gun && self.gun.ammo <= 0 && self.gun.reload < 0) self.press({ type: 'reload' });
     if (this.target) { this.mode = 'fight'; this.searching = R.searchTime; this.fight(world, self, this.target, dt); return; }
     this.dropPlan(world, self); this.reaction = null;
     if (this.mode === 'fight') this.mode = 'search';
@@ -95,15 +98,15 @@ export class FighterBrain implements Brain {
     const next = this.style.phases[this.phase];
     if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; }
   }
-  private pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
-  private dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
-  private afterAttack(world: CombatWorld, self: Combatant): void {
+  protected pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
+  protected dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
+  protected afterAttack(world: CombatWorld, self: Combatant): void {
     this.wasAttacking = false; this.dropPlan(world, self);
     this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world, self); this.retreat = this.style.hitAndRun;
   }
 
   // ---- fight -------------------------------------------------------------------------------------------------------
-  private fight(world: CombatWorld, self: Combatant, target: Combatant, _dt: number): void {
+  protected fight(world: CombatWorld, self: Combatant, target: Combatant, _dt: number): void {
     const s = this.style, d = flatDistance(self.position, target.position), yaw = yawTo(self.position, target.position), hive = hiveOf(world);
     if (this.ambushing) { if (d > s.ambush && !this.hurt(self)) { self.intent.crouch = true; return; } this.ambushing = false; this.wait = 0; }
     if (this.react(world, self, target, d)) return;
@@ -148,7 +151,7 @@ export class FighterBrain implements Brain {
     if (s.circle > 0) steer(world, self, yaw + (this.side * Math.PI) / 2, s.circle * 0.7, this.side);
   }
   /** Sees an attack coming and maybe defends itself. Decides once per attack. */
-  private react(world: CombatWorld, self: Combatant, target: Combatant, d: number): boolean {
+  protected react(world: CombatWorld, self: Combatant, target: Combatant, d: number): boolean {
     const s = this.style, run = target.attack;
     if (run && run !== this.seen && !run.charge && run.time < -0.03 && d < 3.6 + self.radius && Math.abs(angleDelta(target.yaw, yawTo(target.position, self.position))) < 1) {
       this.seen = run; const roll = world.random();
@@ -169,7 +172,7 @@ export class FighterBrain implements Brain {
   }
 
   // ---- out of the fight ----------------------------------------------------------------------------------------------
-  private search(world: CombatWorld, self: Combatant, dt: number): void {
+  protected search(world: CombatWorld, self: Combatant, dt: number): void {
     const at = this.senses.lastKnown;
     if (!at || (this.searching -= dt) <= 0) { this.mode = 'return'; this.senses.lastKnown = null; for (const [id, v] of self.awareness) self.awareness.set(id, Math.min(v, 0.3)); return; }
     const arrived = goTo(world, self, at, 0.75, 1.4);

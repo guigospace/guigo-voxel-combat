@@ -2,7 +2,7 @@
 import { Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { clamp, muzzleOf, type Combatant } from '../../core/index.js';
 import { CH, CHANNELS, compileMotion, Inertia, mixPose, sampleMotion, toPose, type Motion, type MotionKey, type Pose, type PoseSpec } from './pose.js';
-import { GUN_POSES, gunShoot, holdPose, pronePose, type GunPose } from './guns.js';
+import { coverPose, GUN_POSES, gunShoot, holdPose, pronePose, type GunPose } from './guns.js';
 import { GUARDS, HUMAN_FALLBACK, MOTIONS_BY_STYLE, SECOND, SHIELD_GUARD, STANCES, styleOf, withShield, type Style } from './motions.js';
 import { Skeleton, VOXEL } from './skeleton.js';
 
@@ -57,8 +57,8 @@ export class Humanoid {
   private guardK = 0; private offK = 0; private crouchK = 0; private moveK = 0; private sprintK = 0; private vx = 0; private vz = 0; private release = 9; private castMotion = 'cast';
   private readonly bounce = new Spring(420, 24); private readonly recoil = new Spring(300, 20); private readonly leanX = new Spring(120, 13); private readonly leanZ = new Spring(120, 13); private readonly cloth = new Spring(60, 7);
   private grounded = true; private wasFrozen = false; private lastCounter = 0; private fallSpeed = 0; private lastYaw = 0; private lastHealth = 1;
-  private readonly gun: GunPose | null; private readonly prone: Pose; private readonly reloading: Pose; private readonly parts: Record<'Ferrolho' | 'Telha' | 'Canos' | 'Missil' | 'Clarao', { node: Object3D; y: number } | null>;
-  private proneK = 0; private reloadK = 0; private pitch = 0; private shots = 0; private sinceShot = 9; private swapped = 9; private readonly kick = new Spring(520, 30);
+  private readonly gun: GunPose | null; private readonly prone: Pose; private readonly reloading: Pose; private readonly hiding: Pose; private readonly parts: Record<'Ferrolho' | 'Telha' | 'Canos' | 'Missil' | 'Clarao', { node: Object3D; y: number } | null>;
+  private coverK = 0; private duckK = 0; private proneK = 0; private reloadK = 0; private pitch = 0; private shots = 0; private sinceShot = 9; private swapped = 9; private readonly kick = new Spring(520, 30);
   private readonly rightMesh: Mesh | null; private readonly leftMesh: Mesh | null;
 
   constructor(private readonly c: Combatant, private readonly root: Object3D, private readonly scale: number) {
@@ -73,6 +73,7 @@ export class Humanoid {
     const shield = l === 'shield' && this.style !== 'shield', spec = this.gun ? holdPose(this.gun.hold) : STANCES[this.style]; let s = shield || this.style === 'shield' ? withShield(spec) : spec;
     if (this.leftStyle === 'dagger') s = { ...s, L: [0.55, -0.42, 0.68], tipL: [-0.35, 0.45, 0.85], edgeL: [-0.3, -1, 0.3] };
     this.stance = toPose(s); this.guard = toPose(this.gun ? holdPose(this.gun.aim) : GUARDS[this.style], this.stance); this.prone = toPose(pronePose(this.gun), this.stance); this.reloading = toPose(this.gun ? { ...holdPose(this.gun.reload), L: this.gun.pouch, grip: 0, head: [22, 10, 0] } : {}, this.stance); if (shield) this.guard = toPose(SHIELD_GUARD, this.stance);
+    this.hiding = toPose(this.gun ? coverPose(this.gun) : {}, this.stance);
     const trail = this.style === 'one' || this.style === 'dagger' || this.style === 'two' || this.style === 'axe';
     this.sprint = toPose(this.gun ? holdPose(this.gun.run) : trail ? SPRINT : {}, this.stance);
     const arms: PoseSpec = this.style === 'bow' || this.style === 'crossbow' || this.gun ? {} : { R: [-1.0, -0.05, 0.4], ...(shield ? {} : { L: [1.0, 0.05, 0.3] }), grip: this.style === 'two' || this.style === 'axe' ? 1 : 0 };
@@ -197,7 +198,7 @@ export class Humanoid {
     p[CH.handR + 1]! += b * 0.05; p[CH.handL + 1]! -= b * 0.16;
   }
 
-  private bowAt = -1; private bowTime = -0.1;
+  private throwK = 0; private throwU = 0; private wallSide = 1; private bowAt = -1; private bowTime = -0.1;
   /** The string follows the bar, and lets go from wherever it was. Null for everything that is not drawn. */
   private drawn(run: NonNullable<Combatant['attack']>): number | null {
     if (this.style !== 'bow' || !run.definition.charge) return null;
@@ -220,11 +221,25 @@ export class Humanoid {
 
   private ground(p: Pose, mode: Mode, dt: number): void {
     const c = this.c, speed = Math.hypot(this.vx, this.vz), near = (now: number, to: number, rate: number): number => now + (to - now) * (1 - Math.exp(-dt * rate));
-    this.guardK = near(this.guardK, this.gun ? ((c.guarding || (c.gun?.hot ?? 0) > 0) && c.postureTime <= 0 ? 1 : 0) : c.guarding ? 1 : 0, 22); this.crouchK = near(this.crouchK, c.crouching ? 1 : 0, 13); this.sprintK = near(this.sprintK, c.sprinting ? 1 : 0, 9);
+    const hidden = Boolean(c.cover && c.crouching); this.guardK = near(this.guardK, this.gun ? ((c.guarding || ((c.gun?.hot ?? 0) > 0 && !hidden)) && c.postureTime <= 0 ? 1 : 0) : c.guarding ? 1 : 0, 22); this.crouchK = near(this.crouchK, c.crouching ? 1 : 0, c.cover ? 24 : 13); this.sprintK = near(this.sprintK, c.sprinting ? 1 : 0, 9);
     mixPose(this.stance, this.sprint, this.sprintK, p); if (this.guardK > 0.001) mixPose(p, this.guard, this.guardK, p);
     // parried: the weapon hangs until it can attack again
     this.offK = near(this.offK, c.offBalance > 0.12 && !c.guarding ? 0.55 : 0, 12); if (this.offK > 0.01) mixPose(p, this.broken, this.offK, p);
+    const v = c.cover; this.coverK = near(this.coverK, v && (v.out < 0.35 || hidden) ? 1 : 0, 22);
+    if (this.coverK > 0.01) {
+      // the shoulder on the wall, the gun up and the eyes on the danger
+      const k = this.coverK * (1 - this.guardK); if (this.gun) mixPose(p, this.hiding, k * (1 - this.moveK * 0.5), p);
+      if (v) this.wallSide = v.side; p[CH.chest + 2]! += 7 * this.wallSide * k; p[CH.hip]! -= 1.2 * this.wallSide * k;
+      if (v) p[CH.head + 1]! += clamp((wrap((c.lock ? Math.atan2(c.lock.position.x - c.position.x, c.lock.position.z - c.position.z) : c.intent.aimYaw) - c.yaw) * 180) / Math.PI, -62, 62) * k;
+    }
     if (this.reloadK > 0.01) this.reload(p);
+    // the left hand holds the grenade high beside the head, and brings it over
+    const t = c.throwing; this.throwK = near(this.throwK, t && !(t.phase === 'throw' && t.time > 0.3) ? 1 : 0, 16); if (t) this.throwU = t.phase === 'aim' ? 0 : smooth(t.time / 0.17);
+    if (this.throwK > 0.01) {
+      const k = this.throwK, u = this.throwU, to = (at: number, v: number): void => { p[at]! += (v - p[at]!) * k; };
+      to(CH.handL, 0.95 - 0.7 * u); to(CH.handL + 1, 0.6 - 0.2 * u); to(CH.handL + 2, -0.05 + 0.95 * u); p[CH.grip]! *= 1 - k;
+      p[CH.chest + 1]! += (24 - 30 * u) * k; p[CH.chest]! += (-7 + 22 * u) * k; p[CH.head + 1]! -= (24 - 30 * u) * k; p[CH.hip + 2]! += (-1 + 2.6 * u) * k;
+    }
     if (this.swapped < 0.4) { const q = 1 - smooth(this.swapped / 0.4); p[CH.handR + 1]! -= 0.7 * q; p[CH.handL + 1]! -= 0.7 * q; p[CH.handR + 2]! -= 0.3 * q; p[CH.chest]! += 14 * q; }
     if (mode === Mode.Cast || mode === Mode.Release) {
       const at = mode === Mode.Cast ? -1 + 0.72 * smooth(c.stateTime / Math.max(0.05, c.stateDuration)) : 1.5 * outCubic(this.release / 0.34);
@@ -232,6 +247,9 @@ export class Humanoid {
     }
     const breath = Math.sin(this.time * 2.1), still = 1 - Math.min(1, speed);
     p[CH.chest]! += breath * 1.3; p[CH.hip + 1]! += (breath * 0.35 - 0.35) * still; p[CH.handR + 1]! += breath * 0.018; p[CH.handL + 1]! += Math.sin(this.time * 2.1 - 0.4) * 0.018; p[CH.hip]! += Math.sin(this.time * 0.9) * 0.5 * still; p[CH.head + 1]! += Math.sin(this.time * 0.6) * 4 * still * (1 - this.guardK);
+    // behind something very low it ducks further
+    this.duckK = near(this.duckK, c.crouching && c.cover?.low ? clamp((0.7 - c.top / c.height) / 0.2, 0, 1) : 0, 24);
+    if (this.duckK > 0.001) { const q = this.duckK; p[CH.hip + 1]! -= 4.5 * q; p[CH.hip + 2]! -= 1.5 * q; p[CH.chest]! += 16 * q; p[CH.head]! -= 10 * q; }
     if (this.crouchK > 0.001) { const q = this.crouchK; p[CH.hip + 1]! -= 8.5 * q; p[CH.hip + 2]! -= 2 * q; p[CH.chest]! += 24 * q; p[CH.hipRot]! += 10 * q; p[CH.footR + 2]! -= 3 * q; p[CH.footL + 2]! += 3 * q; p[CH.footR]! -= q; p[CH.footL]! += q; p[CH.handR + 1]! += 0.05 * q; p[CH.head]! += 4 * q; }
     this.moveK = near(this.moveK, speed > (c.prone ? 0.12 : 0.25) ? 1 : 0, 14); if (this.moveK > 0.01 && this.proneK < 0.9) this.legs(p, this.vz, this.vx, speed, dt, this.moveK * (1 - this.proneK));
     if (this.proneK > 0.001) this.lie(p, speed, dt);
@@ -293,6 +311,7 @@ export class Humanoid {
     const pts = (mesh.userData['points'] ?? {}) as Record<string, Vector3 | undefined>, end = pts['bladeEnd'] ?? pts['tip'] ?? pts['fire'] ?? pts['center']; if (!end) return false;
     const start = pts['bladeStart']; if (start) base.copy(start); else base.copy(end).multiplyScalar(0.45); mesh.localToWorld(base); mesh.localToWorld(tip.copy(end)); return true;
   }
+  offHand(out: Vector3): Vector3 { return this.skeleton.left.fore.localToWorld(out.set(0, -0.3, 0)); }
   muzzle(out: Vector3): Vector3 {
     const mesh = this.style === 'bow' ? this.leftMesh : this.rightMesh, pts = (mesh?.userData['points'] ?? {}) as Record<string, Vector3 | undefined>, at = pts['fire'] ?? pts['effect'];
     if (mesh && at && !(this.c.casting && this.style !== 'staff' && this.style !== 'wand')) return mesh.localToWorld(out.copy(at));

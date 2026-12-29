@@ -33,6 +33,7 @@ export const LOOKS: Record<string, Look> = {
   default: blob(0xe8d8b0, 0xa89468, 0.2), arrow: shaft(0.7, 0x8b5a2b, 0xd0d6dc, 0xf4efe2), bolt: shaft(0.42, 0x5a3a22, 0xaab4c0, 0xc4302b), spear: shaft(1.3, 0x7a5230, 0xc8ced6, 0x7a5230), feather: shaft(0.34, 0xe8e2d0, 0x6b5540, 0x6b5540),
   bullet: { color: 0xffd98a, second: 0xb9a88c, trail: 0, parts: [[0, 0, -0.45, 0.022, 0.022, 0.9, 0xffc860], [0, 0, 0.02, 0.034, 0.034, 0.16, 0xffffff]] },
   rocket: { color: 0xd8d2c4, second: 0x8a8478, trail: 150, roll: 0, parts: [[0, 0, 0, 0.13, 0.13, 0.42, 0x5c6a4a], [0, 0, 0.27, 0.09, 0.09, 0.14, 0xc4302b], [0, 0, -0.2, 0.3, 0.03, 0.12, 0x3a4032], [0, 0, -0.2, 0.03, 0.3, 0.12, 0x3a4032], [0, 0, -0.33, 0.1, 0.1, 0.2, 0xffd24a], [0, 0, -0.46, 0.06, 0.06, 0.14, 0xff8a2b]] },
+  grenade: { color: 0x6f7f4a, second: 0x3a4032, trail: 26, roll: 9, parts: [[0, 0, 0, 0.13, 0.13, 0.17, 0x55663a], [0, 0, 0, 0.145, 0.05, 0.11, 0x3a4032], [0, 0, 0.11, 0.06, 0.06, 0.07, 0xb9b09a], [0.05, 0, 0.07, 0.025, 0.03, 0.13, 0xd0d6dc]] },
   explosion: blob(0xff8a2b, 0xffd24a, 0.3, 70),
   knife: { color: 0xd0d6dc, second: 0x5a3a22, trail: 16, roll: 0, parts: [[0, 0, 0.1, 0.03, 0.08, 0.26, 0xd0d6dc], [0, 0, -0.1, 0.04, 0.05, 0.14, 0x5a3a22]] },
   rock: { ...blob(0x8d8678, 0x6a6458, 0.34, 14), roll: 4 }, bone: blob(0xece4cf, 0xc4b998, 0.18, 12), web: blob(0xeeeeee, 0xc8c8c8, 0.22, 24), ink: blob(0x2b2438, 0x584a78, 0.24), water: blob(0x5aa9f0, 0xbfe4ff, 0.24),

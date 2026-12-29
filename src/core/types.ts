@@ -23,6 +23,10 @@ export type Command =
   | { type: 'attack'; attack: string }
   /** Firearms: fills the magazine; mounts the next sight that fits. */
   | { type: 'reload' | 'sight' }
+  /** Presses the body against the nearest wall, or leaves it. */
+  | { type: 'cover' }
+  /** Lets go of the grenade that `intent.throw` was aiming. */
+  | { type: 'throw' }
   /** Next set of `combatant.loadout`, or a certain one. */
   | { type: 'swap'; slot?: number };
 
@@ -39,10 +43,12 @@ export interface Intent {
   charge: boolean;
   /** Finger on the trigger of a firearm. */
   trigger: boolean;
+  /** Holds a grenade and aims it. It leaves with the `throw` command; without it, it is put away. */
+  throw: boolean;
   /** Where the camera (or the eyes) point: free aim and target choice. */
   aimYaw: number; aimPitch: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, aimYaw: 0, aimPitch: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, aimYaw: 0, aimPitch: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';
@@ -60,5 +66,35 @@ export function flatArena(half = 50): Arena {
     floor: () => 0,
     pushOut: (x, z, r) => [clamp(x, r - half, half - r), clamp(z, r - half, half - r)],
     clear: () => true,
+  };
+}
+/** A solid block standing on the ground: centre, width along X, depth along Z and height. */
+export interface Box { x: number; z: number; w: number; d: number; h: number }
+/** Flat ground with blocks: enough for tests, simulations and prototypes of fights with cover. */
+export function boxArena(boxes: readonly Box[], half = 25): Arena {
+  return {
+    floor: () => 0,
+    pushOut(x, z, r) {
+      for (const b of boxes) {
+        const left = b.x - b.w / 2, right = b.x + b.w / 2, back = b.z - b.d / 2, front = b.z + b.d / 2, nx = clamp(x, left, right), nz = clamp(z, back, front), d = Math.hypot(x - nx, z - nz); if (d >= r) continue;
+        if (d > 1e-6) { x = nx + ((x - nx) / d) * r; z = nz + ((z - nz) / d) * r; continue; }
+        // inside: out by the nearest face
+        const out = [x - left, right - x, z - back, front - z], m = Math.min(...out);
+        if (m === out[0]) x = left - r; else if (m === out[1]) x = right + r; else if (m === out[2]) z = back - r; else z = front + r;
+      }
+      return [clamp(x, r - half, half - r), clamp(z, r - half, half - r)];
+    },
+    clear(a, b) {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      return !boxes.some((o) => {
+        // slabs: the part of the segment inside the block on each axis
+        let from = 0, to = 1;
+        for (const [p, d, low, high] of [[a.x, dx, o.x - o.w / 2, o.x + o.w / 2], [a.z, dz, o.z - o.d / 2, o.z + o.d / 2], [a.y, dy, 0, o.h]] as const) {
+          if (Math.abs(d) < 1e-9) { if (p <= low || p >= high) return false; continue; }
+          const u = (low - p) / d, v = (high - p) / d; from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v)); if (from >= to) return false;
+        }
+        return true;
+      });
+    },
   };
 }

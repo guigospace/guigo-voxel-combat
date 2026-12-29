@@ -52,9 +52,10 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-gun{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 12.6em);text-align:right;text-shadow:0 1px 2px #000,0 0 4px #000}
 .gvh-gun .line{display:flex;justify-content:flex-end;align-items:baseline;gap:.35em;font-variant-numeric:tabular-nums}
 .gvh-gun .ammo{font-size:2.6em;line-height:1;font-weight:800}.gvh-gun .ammo.low{color:#ff8a5a}.gvh-gun .reserve{font-size:1.2em}
-.gvh-gun .sight,.gvh-gun .other{font-size:.85em;opacity:.9}.gvh-gun .posture{color:#ffd24a}
+.gvh-gun .grenades.low{opacity:.5}.gvh-gun .sight,.gvh-gun .other,.gvh-gun .grenades{font-size:.85em;opacity:.9}.gvh-gun .posture{color:#ffd24a}
 .gvh.touch .gvh-gun{right:auto;bottom:auto;text-align:left;left:calc(env(safe-area-inset-left,0px) + 1em);top:calc(env(safe-area-inset-top,0px) + 8.4em)}.gvh.touch .gvh-gun .line{justify-content:flex-start}
 .gvh-warn{position:absolute;left:50%;top:56%;transform:translateX(-50%);color:#ff8a5a;text-shadow:0 1px 2px #000,0 0 4px #000}
+.gvh-prompt{position:absolute;left:50%;top:62%;transform:translateX(-50%);padding:.2em .6em;background:#12151cb0;text-shadow:0 1px 2px #000}.gvh-prompt[hidden]{display:none}.gvh-prompt b{color:#ffd24a;margin-right:.15em}
 .gvh-load{position:absolute;left:50%;top:57%;width:7em;height:.6em;margin-left:-3.5em;background:rgba(18,21,28,.8);clip-path:var(--cut);overflow:hidden}
 .gvh-load i{position:absolute;inset:.12em;transform-origin:0 50%;transform:scaleX(var(--v,0));background:var(--paper)}
 .gvh.scoped .gvh-help{display:none}

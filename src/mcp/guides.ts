@@ -23,7 +23,7 @@ export const GUIDES = {
 Policies of the simulated player:
 ${Object.entries(POLICIES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
 
-Targets for one ordinary enemy at skill 0.7: win rate above 0.9 and 10 to 25 s. For a boss: 60 to 150 s, win rate 0.3 to 0.6 the first time. If one policy wins everything and the others nothing, the enemy has a single answer: vary its attacks. The simulation is a rough player on flat ground: use it to compare numbers, not to judge fun.`,
+Targets for one ordinary enemy at skill 0.7: win rate above 0.9 and 10 to 25 s. For a boss: 60 to 150 s, win rate 0.3 to 0.6 the first time. If one policy wins everything and the others nothing, the enemy has a single answer: vary its attacks. The simulation is a rough player on flat ground (with low and tall walls when there are gunners): use it to compare numbers, not to judge fun.`,
 
   attacks: `# Attacks
 
@@ -79,6 +79,8 @@ ${describeFields(contentFields.enemies)}
 
 Groups: \`BRAIN_RULES.meleeTokens\` and \`rangedTokens\` limit simultaneous attackers, \`attackGap\` spaces the starts, \`crowdPause\` lengthens pauses per ally, \`fromBehind: false\` makes them come into view first. Who is parried cannot attack for \`RULES.offBalance\` seconds.
 
+Firearms: use \`brain: "gunner"\` with a weapon that has \`gun\`. It hides behind the scenery, comes out to shoot, reloads out of sight, spreads around the target with the others and never closes in. \`distance\` is where it wants to be, \`stay\` the seconds at each cover, \`flank\` how much it surrounds, \`suppress\` the chance of shooting at where the target hid. \`gunTokens\` limits how many shoot at once. Give it one close attack (kick_away) for who gets near.
+
 A good enemy asks one question of the player (can you parry? can you close the distance?) and answers with 2 to 4 attacks of different ranges and timings, at least one that can be parried and one to dodge. Prefer attacks that already exist: change \`power\`, \`reach\` and \`attackSpeed\` before writing a new attack.
 
 In code: \`enemies.register({...})\`, \`spawnEnemy(world, 'wolf', { x: 3, z: 5 })\`, \`registerBrain('my_brain', (definition) => ({ think(world, self, dt) { ... } }))\`. A brain only sets \`self.intent\`, \`world.setLock(self, target)\` and \`self.press({ type: 'attack', attack: id })\`: the rules are the same as the player's.`,
@@ -93,7 +95,7 @@ ${describeFields(contentFields.weapons)}
 - \`block\`: part stopped by holding the guard. \`ranged\`: the guard button aims.
 - \`moves\`: attack ids. The \`heavy\` ones should have \`charge\`. \`light\` is the combo in order; \`airHeavy\` normally uses \`air: "plunge"\`; \`finisher\` is used on who has the guard broken.
 - \`gun\`: makes it a firearm; the light button becomes a trigger and \`heavy\` moves are blows with the stock. Damage in \`projectile.hit\` is per projectile; damage per second = damage × power × pellets × rate. \`projectile.head\` multiplies hits on the head; \`falloff: [from, to, least]\` in metres and part of the damage left. \`spread\` in degrees (half angle), \`reloadEach\` for one round at a time. \`sights\`: iron, dot, scope, longScope, or others added with \`sights.register\`.
-- Models of firearms: pistol, smg, rifle, shotgun, sniper, rocketLauncher, minigun. Enemies do not use \`gun\`: give them the weapon and attacks such as gun_burst, gun_spray, gun_buckshot, heavy_snipe, heavy_blast.
+- Models of firearms: pistol, smg, rifle, shotgun, sniper, rocketLauncher, minigun. Enemies do not pull the trigger: give them the weapon and attacks such as gun_burst, gun_spray, gun_buckshot, heavy_snipe, heavy_blast; each shot takes a round from the magazine, and they reload.
 
 Balance: tier and damage up, speed down. Compare \`secondsToWin\` between weapons with \`simulate\`, same enemies and seed; 25% apart is personality, 60% is a problem.
 

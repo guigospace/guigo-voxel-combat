@@ -1,4 +1,4 @@
-export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
+export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'prone' | 'reload' | 'cover' | 'grenade' | 'swap' | 'sight' | 'shoulder' | 'camera' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
 export type Device = 'keyboard' | 'gamepad' | 'touch';
 
 export interface Bindings {
@@ -22,12 +22,12 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   keyboard: {
     forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     light: ['Mouse0'], heavy: ['KeyF'], guard: ['Mouse2'], dodge: ['AltLeft', 'AltRight'], sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], crouch: ['ControlLeft', 'KeyC'], prone: ['KeyZ'],
-    reload: ['KeyR'], swap: ['KeyX'], sight: ['KeyV'], shoulder: ['KeyB'], camera: ['KeyK'],
-    lock: ['Mouse1', 'KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
+    reload: ['KeyR'], cover: ['KeyE'], grenade: ['Mouse1', 'KeyG'], swap: ['KeyX'], sight: ['KeyV'], shoulder: ['KeyB'], camera: ['KeyK'],
+    lock: ['KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
   },
   gamepad: { jump: 0, dodge: 1, light: [2, 7], heavy: 3, guard: [4, 6], crouch: 10, lock: 11, swap: 12, sight: 13, previous: 14, next: 15 },
-  gamepadGun: { reload: 2, light: 7 },
-  gamepadModifier: { button: 5, actions: { spell1: 0, spell2: 1, spell3: 2, spell4: 3 } },
+  gamepadGun: { reload: 2, light: 7, cover: 4 },
+  gamepadModifier: { button: 5, actions: { spell1: 0, spell2: 1, spell3: 2, spell4: 3, grenade: 7 } },
   hold: { heavy: 0.22, self: 0.25, sprint: 0.25, prone: 0.35 },
   mouse: 0.0024, stick: 3.2, touch: 0.0062, invertY: false, deadZone: 0.16, crouchToggle: true,
 };

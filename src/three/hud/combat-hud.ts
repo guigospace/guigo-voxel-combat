@@ -1,5 +1,5 @@
 import { Vector3, type Camera, type PerspectiveCamera } from 'three';
-import { enemies, scoped, sightOf, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
+import { enemies, scoped, sightOf, snapToCover, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
 import type { Action, Device } from '../../input/bindings.js';
 import type { ActorLookup } from '../contracts.js';
 import { COMBAT_COLORS as C, statusOf, THREADS, threadOf } from '../fx/palette.js';
@@ -14,20 +14,20 @@ export interface HudOptions { world: CombatWorld; player: Combatant; camera: Cam
 
 /** Texts, to translate or rename. */
 export const HUD_TEXT = {
-  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição' },
+  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição', cover: 'Nada para se proteger aqui', grenade: 'Sem granadas', hold: 'Segure para mirar a granada' },
   charge: 'Carga', offBalance: 'Desequilibrado', broken: 'Guarda quebrada', counter: 'Contra-ataque', unseen: 'Furtivo', parry: 'Aparado', block: 'Defendido', perfect: 'Esquiva perfeita', spellTip: 'toque: no inimigo · segure: em você',
-  head: 'Cabeça', crouching: 'Agachado', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
+  head: 'Cabeça', crouching: 'Agachado', cover: 'Protegido', takeCover: 'Proteger-se', grenades: 'Granadas', letGo: 'Solte', throws: 'para lançar · defesa ou mira cancela', reloads: 'Recarregando', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
   health: 'Vida', stamina: 'Fôlego', mana: 'Mana', guard: 'Guarda',
 };
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['WASD', 'mover'], ['Clique', 'atacar'], ['Segurar clique', 'encher a barra: golpe pesado ou arco'], ['Botão direito', 'defender, aparar ou mirar'], ['Alt', 'esquivar'], ['Shift', 'correr'], ['Espaço', 'pular'], ['Ctrl ou C', 'agachar'], ['Q ou roda', 'travar ou trocar alvo'], ['1 a 4', 'magias (segure: em você)']],
-  gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)']],
+  keyboard: [['WASD', 'mover'], ['Clique', 'atacar'], ['Segurar clique', 'encher a barra: golpe pesado ou arco'], ['Botão direito', 'defender, aparar ou mirar'], ['Alt', 'esquivar'], ['Shift', 'correr'], ['Espaço', 'pular'], ['Ctrl ou C', 'agachar'], ['Q ou roda', 'travar ou trocar alvo'], ['Segurar botão do meio', 'mirar granada (solte: lançar)'], ['1 a 4', 'magias (segure: em você)']],
+  gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)'], ['RB + segurar RT', 'mirar granada (solte: lançar)']],
   touch: [],
 };
 /** Shown instead while a firearm is in the hands. */
 export const GUN_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['WASD', 'mover'], ['Clique', 'atirar'], ['Botão direito', 'mirar'], ['R', 'recarregar'], ['V', 'trocar de mira'], ['X', 'trocar de arma'], ['F', 'coronhada'], ['Ctrl ou C', 'agachar (segure: deitar)'], ['Z', 'deitar'], ['Alt / Shift', 'esquivar / correr'], ['B', 'trocar de ombro'], ['K', 'ajustar a câmera']],
-  gamepad: [['RT', 'atirar'], ['LT ou LB', 'mirar'], ['X', 'recarregar'], ['Direcional ↑ / ↓', 'trocar de arma / mira'], ['Y', 'coronhada'], ['Analógico esq.', 'agachar (segure: deitar)'], ['B', 'esquivar (segure: correr)']],
+  keyboard: [['WASD', 'mover'], ['Clique', 'atirar'], ['Botão direito', 'mirar'], ['E', 'proteger-se'], ['Segurar botão do meio', 'mirar granada (solte: lançar)'], ['R', 'recarregar'], ['V', 'trocar de mira'], ['X', 'trocar de arma'], ['F', 'coronhada'], ['Ctrl ou C', 'agachar (segure: deitar)'], ['Z', 'deitar'], ['Alt / Shift', 'esquivar / correr'], ['B', 'trocar de ombro'], ['K', 'ajustar a câmera']],
+  gamepad: [['RT', 'atirar'], ['LT', 'mirar'], ['LB', 'proteger-se'], ['RB + segurar RT', 'mirar granada (solte: lançar)'], ['X', 'recarregar'], ['Direcional ↑ / ↓', 'trocar de arma / mira'], ['Y', 'coronhada'], ['Analógico esq.', 'agachar (segure: deitar)'], ['B', 'esquivar (segure: correr)']],
   touch: [],
 };
 interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
@@ -40,9 +40,9 @@ export class CombatHud {
   private readonly bars: Record<'health' | 'stamina' | 'mana' | 'guard', Bar>; private readonly count: HTMLElement; private readonly own: Marks;
   private readonly slots: { root: HTMLElement; spell: string; poor: boolean; cd: number }[] = []; private readonly spellBox: HTMLElement; private spellKey = '';
   private readonly foes = new Map<Combatant, Foe>(); private readonly numbers: Floating[] = []; private nextNumber = 0;
-  private readonly lock: HTMLElement; private readonly cross: HTMLElement; private readonly charge: HTMLElement; private readonly note: HTMLElement; private readonly banner: HTMLElement; private readonly low: HTMLElement; private readonly help: HTMLElement; private readonly tip: HTMLElement;
+  private readonly lock: HTMLElement; private readonly cross: HTMLElement; private readonly charge: HTMLElement; private readonly note: HTMLElement; private readonly banner: HTMLElement; private readonly low: HTMLElement; private readonly help: HTMLElement; private readonly tip: HTMLElement; private readonly prompt: HTMLElement; private readonly promptKey: HTMLElement; private readonly promptWhat: HTMLElement; private looked = 0;
   private readonly boss: { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; marks: Marks }; private bossId = 0;
-  private readonly gun: { root: HTMLElement; name: HTMLElement; ammo: HTMLElement; reserve: HTMLElement; sight: HTMLElement; posture: HTMLElement; other: HTMLElement; warn: HTMLElement; load: HTMLElement }; private readonly aim: HTMLElement; private readonly mark: HTMLElement; private readonly scope: HTMLElement; private markTime = 0; private gap = -1;
+  private readonly gun: { root: HTMLElement; name: HTMLElement; ammo: HTMLElement; reserve: HTMLElement; sight: HTMLElement; posture: HTMLElement; other: HTMLElement; grenades: HTMLElement; warn: HTMLElement; load: HTMLElement }; private readonly aim: HTMLElement; private readonly mark: HTMLElement; private readonly scope: HTMLElement; private markTime = 0; private gap = -1;
   /** Fast guns add up on one number instead of covering the screen. */
   private readonly sums = new Map<Combatant, { n: Floating; total: number; head: boolean; label: string }>(); private hinted: readonly unknown[] | null = null;
   private noteTime = 0; private bannerTime = 0; private device: Device | null = null; private width = 1; private height = 1; private measured = 9;
@@ -54,11 +54,11 @@ export class CombatHud {
     const panel = this.el('gvh-panel', this.root), row = (): HTMLElement => this.el('gvh-row', panel); this.own = new Marks(this, panel, 'gvh-self', 6);
     const h = row(), healthBar = new Bar(this, h, C.health, 'big', true, HUD_TEXT.health); this.count = this.el('gvh-num', h);
     this.bars = { health: healthBar, stamina: new Bar(this, panel, C.stamina, '', false, HUD_TEXT.stamina), mana: new Bar(this, panel, C.mana, '', false, HUD_TEXT.mana), guard: new Bar(this, panel, C.guard, '', false, HUD_TEXT.guard) };
-    this.spellBox = this.el('gvh-spells', this.root); this.tip = this.el('gvh-tip', this.root); this.tip.textContent = HUD_TEXT.spellTip;
+    this.spellBox = this.el('gvh-spells', this.root); this.tip = this.el('gvh-tip', this.root); this.tip.textContent = HUD_TEXT.spellTip; this.prompt = this.el('gvh-prompt', this.root); this.prompt.hidden = true; const what = this.promptWhat = this.doc.createElement('span'); what.textContent = HUD_TEXT.takeCover; this.promptKey = this.doc.createElement('b'); this.prompt.append(this.promptKey, what);
     for (let i = 0; i < 28; i++) { const el = this.el('gvh-at gvh-hit', this.root); el.hidden = true; this.numbers.push({ el, x: 0, y: 0, z: 0, dx: 0, age: 1, life: 0 }); }
     this.lock = this.el('gvh-at', this.root); this.el('gvh-lock', this.lock); this.lock.hidden = true; this.cross = this.el('gvh-cross', this.root); this.cross.hidden = true;
     this.aim = this.el('gvh-aim', this.root); for (let i = 0; i < 5; i++) this.aim.append(this.doc.createElement('i')); this.aim.hidden = true; this.mark = this.el('gvh-mark-hit', this.root); this.mark.style.opacity = '0';
-    const g = this.el('gvh-gun', this.root), line = this.el('line', g); g.hidden = true; this.gun = { root: g, ammo: this.el('ammo', line), reserve: this.el('reserve', line), name: this.el('name', g), sight: this.el('sight', g), posture: this.el('posture', g), other: this.el('other', g), warn: this.el('gvh-warn', this.root), load: this.el('gvh-load', this.root) }; this.gun.load.append(this.doc.createElement('i')); this.gun.load.hidden = this.gun.warn.hidden = true;
+    const g = this.el('gvh-gun', this.root), line = this.el('line', g); g.hidden = true; this.gun = { root: g, ammo: this.el('ammo', line), reserve: this.el('reserve', line), name: this.el('name', g), sight: this.el('sight', g), posture: this.el('posture', g), other: this.el('other', g), grenades: this.el('grenades', g), warn: this.el('gvh-warn', this.root), load: this.el('gvh-load', this.root) }; this.gun.load.append(this.doc.createElement('i')); this.gun.load.hidden = this.gun.warn.hidden = true;
     this.charge = this.el('gvh-charge self', this.root); this.charge.append(this.doc.createElement('i')); this.charge.hidden = true;
     const boss = this.el('gvh-boss', this.root); boss.hidden = true; this.boss = { root: boss, name: this.el('name', boss), health: new Bar(this, boss, C.health, '', true), guard: new Bar(this, boss, C.guard, 'guard'), marks: new Marks(this, boss, 'gvh-marks', 2) };
     this.note = this.el('gvh-note', this.root); this.banner = this.el('gvh-banner', this.root); this.help = this.el('gvh-help', this.root);
@@ -71,6 +71,8 @@ export class CombatHud {
     on('resonance', (e) => { this.banner.textContent = e.name; this.banner.style.opacity = '1'; this.bannerTime = 1.3; });
     on('alert', (e) => { const f = this.foes.get(e.combatant) ?? this.foe(e.combatant); if (e.target === o.player && e.noticed) f.alert = 0.9; });
     on('offBalance', (e) => { if (e.combatant === o.player || e.by === o.player) this.number(e.combatant, HUD_TEXT.offBalance, e.combatant === o.player ? C.hurt : C.parry, 'small', 1.1); });
+    // the best moment to leave a cover
+    on('reload', (e) => { if (e.phase === 'start' && e.combatant.team !== o.player.team) this.number(e.combatant, HUD_TEXT.reloads, C.parry, 'small', 1.4); });
     on('remove', (e) => this.forget(e.combatant));
   }
   /** Short message near the centre. */
@@ -135,18 +137,27 @@ export class CombatHud {
       s.poor = poor; s.cd = cd; for (const e of [s.root, this.o.input?.touchButton?.(`spell${i + 1}` as Action)]) if (e) { e.classList.toggle('poor', poor); e.style.setProperty('--cd', `${cd}`); }
     }
   }
+  /** Says when there is something to hide behind, with the button that does it. */
+  private offerCover(dt: number): void {
+    const p = this.o.player, device = this.o.input?.device ?? 'keyboard';
+    if (p.throwing?.phase === 'aim') { this.looked = 0; this.prompt.hidden = device === 'touch'; text(this.promptKey, HUD_TEXT.letGo); text(this.promptWhat, HUD_TEXT.throws); return; }
+    if ((this.looked -= dt) > 0) return; this.looked = 0.25;
+    const show = p.gun !== null && !p.cover && p.state === 'free' && !p.prone && !p.sprinting && !p.aiming && snapToCover(this.o.world.arena, p, p.position) !== null;
+    this.o.input?.touchButton?.('cover')?.classList.toggle('hint', show); this.prompt.hidden = !show || device === 'touch' || !this.accessibility.controlsHint; text(this.promptWhat, HUD_TEXT.takeCover); text(this.promptKey, device === 'gamepad' ? 'LB' : 'E');
+  }
   private updateGun(dt: number): void {
-    const p = this.o.player, g = p.gun, d = p.weapon?.gun, { root, name, ammo, reserve, sight, posture, other, warn, load } = this.gun, several = p.loadout.length > 1;
-    root.hidden = !g && !several && !p.prone; text(posture, p.prone ? HUD_TEXT.prone : p.crouching ? HUD_TEXT.crouching : ''); text(name, p.weapon?.name ?? '');
+    const p = this.o.player, g = p.gun, d = p.weapon?.gun, { root, name, ammo, reserve, sight, posture, other, grenades, warn, load } = this.gun, several = p.loadout.length > 1;
+    root.hidden = !g && !several && !p.prone && !p.grenade; grenades.hidden = !p.grenade; if (p.grenade) { text(grenades, `✹ ${p.grenades} ${HUD_TEXT.grenades}`); grenades.classList.toggle('low', p.grenades === 0); this.o.input?.touchButton?.('grenade')?.classList.toggle('poor', p.grenades === 0); } text(posture, p.cover ? HUD_TEXT.cover : p.prone ? HUD_TEXT.prone : p.crouching ? HUD_TEXT.crouching : ''); text(name, p.weapon?.name ?? '');
     if (several) { const next = p.loadout[(p.slot + 1) % p.loadout.length]!.weapon; text(other, `⇄ ${next?.name ?? '—'}`); }
     if (this.markTime > 0 && (this.markTime -= dt) <= 0) this.mark.style.opacity = '0';
     const glass = g !== null && scoped(p); this.scope.hidden = !glass; this.root.classList.toggle('scoped', glass);
+    this.offerCover(dt);
     if (!g || !d) { ammo.hidden = reserve.hidden = sight.hidden = warn.hidden = load.hidden = this.aim.hidden = true; return; }
     ammo.hidden = reserve.hidden = sight.hidden = false; text(ammo, `${g.ammo}`); text(reserve, `/ ${g.reserve}`); ammo.classList.toggle('low', g.ammo <= d.magazine * 0.25); text(sight, sightOf(p)!.name);
     load.hidden = g.reload < 0; if (g.reload >= 0) (load.firstChild as HTMLElement).style.setProperty('--v', `${Math.min(1, g.reload / g.reloadTotal).toFixed(3)}`);
     const empty = g.ammo === 0 && g.reload < 0; warn.hidden = !empty; if (empty) text(warn, g.reserve > 0 ? HUD_TEXT.reload : HUD_TEXT.empty);
     // locked from the hip, the mark on the target already says where shots go
-    this.aim.hidden = glass || p.sprinting || (p.lock !== null && !p.aiming); if (this.aim.hidden) return;
+    this.aim.hidden = glass || p.throwing !== null || p.sprinting || (p.lock !== null && !p.aiming); if (this.aim.hidden) return;
     const fov = (this.o.camera as PerspectiveCamera).fov || 55, gap = Math.round(3 + (Math.tan((spreadOf(p) * Math.PI) / 180) / Math.tan((fov * Math.PI) / 360)) * (this.height / 2)); if (gap !== this.gap) { this.gap = gap; this.aim.style.setProperty('--g', `${gap}px`); }
   }
   private foe(c: Combatant): Foe {

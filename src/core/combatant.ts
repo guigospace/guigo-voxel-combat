@@ -1,5 +1,7 @@
 import type { AttackDefinition, StepContext } from './attack.js';
+import { duckedTop, type CoverState } from './cover.js';
 import type { ActiveEffect } from './effect.js';
+import { grenades, type GrenadeDefinition, type ThrowState } from './grenade.js';
 import { newGun, type GunState } from './firearm.js';
 import { BASE_STATS, type StatName, type Stats } from './stats.js';
 import { idleIntent, type Command, type Intent, type Stun, type Vec3 } from './types.js';
@@ -37,6 +39,8 @@ export interface CombatantOptions {
   weapon?: WeaponDefinition | null; offhand?: WeaponDefinition | null;
   /** Sets of weapons to change between with the `swap` command. The first one is in the hands. */
   loadout?: readonly Loadout[];
+  /** How many grenades it carries, and which (default `frag`). */
+  grenades?: number; grenade?: string;
   spells?: readonly string[];
   brain?: Brain | null;
   /** Enemy definition or anything the game wants to remember. */
@@ -59,6 +63,12 @@ export class Combatant {
   swapTime = 0;
   /** Lying on the ground, and the seconds left of lying down or getting up. */
   prone = false; postureTime = 0;
+  /** Against a wall, hiding or coming out to shoot. */
+  cover: CoverState | null = null;
+  /** Grenades left, their kind, and the one being aimed or thrown. */
+  grenades: number; grenade: GrenadeDefinition | null; throwing: ThrowState | null = null;
+  /** The button is still down after giving up a throw. */
+  throwSpent = false;
   private readonly guns = new Map<string, GunState>();
   spells: string[];
   brain: Brain | null;
@@ -89,6 +99,8 @@ export class Combatant {
   casting: { spell: string; slot: number; self: boolean } | null = null;
   readonly cooldowns = new Map<string, number>();
   lock: Combatant | null = null;
+  /** Seconds left looking for another target after the locked one died. */
+  relock = 0;
   readonly effects: ActiveEffect[] = [];
   /** How much a brain has noticed each combatant, by id: 0 to 1. Players notice everyone. */
   readonly awareness = new Map<number, number>();
@@ -110,6 +122,7 @@ export class Combatant {
     this.base = { ...BASE_STATS, ...options.stats };
     this.loadout = options.loadout?.length ? [...options.loadout] : [{ weapon: options.weapon ?? null, offhand: options.offhand ?? null }];
     this.weapon = this.loadout[0]!.weapon; this.offhand = this.loadout[0]!.offhand ?? null;
+    this.grenades = options.grenades ?? 0; this.grenade = options.grenade || this.grenades > 0 ? grenades.get(options.grenade ?? 'frag') : null;
     this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
   }
@@ -127,9 +140,9 @@ export class Combatant {
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
   get aiming(): boolean { return (this.guarding || (this.attack !== null && (this.intent.guard || (this.attack.charge?.auto === false && this.attack.charge.time > 0.25 && !this.lock)) || this.aimedShot)) && Boolean(this.weapon?.ranged); }
   /** Metres from the ground to the top of the body in its posture. */
-  get top(): number { return this.prone ? 0.5 : this.height * (this.crouching ? 0.7 : 1); }
+  get top(): number { return this.prone ? 0.5 : this.crouching ? this.cover ? duckedTop(this, this.cover) * (this.cover.low ? 1 : 0.7) : this.height * 0.7 : this.height; }
   /** Middle of the body. */
-  get center(): Vec3 { return { x: this.position.x, y: this.position.y + (this.prone ? 0.25 : this.height * 0.55), z: this.position.z }; }
+  get center(): Vec3 { return { x: this.position.x, y: this.position.y + (this.prone ? 0.25 : this.crouching && this.cover?.low ? this.top * 0.6 : this.height * 0.55), z: this.position.z }; }
 
   /**
    * Final value: weapon → effects. The base of the combatant scales the weapon: someone with half the base power hits

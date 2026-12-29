@@ -19,6 +19,7 @@ export const CAMERA_SECTIONS: readonly Section[] = [
   { mode: 'aim', name: 'Mirando', sliders: [s('aimDistance', 'Distância', 0.6, 6, 0.1, 'm'), s('aimShoulder', 'Para o lado', 0, 2, 0.05, 'm'), s('aimFov', 'Campo de visão (arco e besta)', 15, 90, 1, '°'), s('sightZoom', 'Campo das miras de arma', 0.4, 2, 0.05, '×'), s('sway', 'Balanço da luneta', 0, 2, 0.05, '×')] },
   { mode: 'lock', name: 'Alvo travado', sliders: [s('lockShoulder', 'Para o lado', 0, 3, 0.05, 'm'), s('lockSpread', 'Afasta por metro do alvo', 0, 1, 0.02), s('lockMax', 'Máximo que afasta', 0, 8, 0.1, 'm'), s('lockPitch', 'Inclinação', -1.2, 0.4, 0.01, '°'), s('lockTurn', 'Velocidade ao virar', 0.5, 20, 0.5)] },
   { mode: 'prone', name: 'Deitado', sliders: [s('proneDistance', 'Distância', 1, 8, 0.1, 'm'), s('proneHeight', 'Altura', 0.2, 2, 0.05, 'm'), s('proneShoulder', 'Para o lado', 0, 2, 0.05, 'm')] },
+  { mode: 'cover', name: 'Na cobertura', sliders: [s('coverDistance', 'Distância', 1, 8, 0.1, 'm'), s('coverHeight', 'Altura', 0.4, 1.8, 0.01, '×'), s('coverShoulder', 'Para o lado', 0, 2, 0.05, 'm')] },
   { mode: null, name: 'Movimento', sliders: [s('sensitivity', 'Sensibilidade', 0.2, 3, 0.05, '×'), s('aimSensitivity', 'Sensibilidade mirando', 0.1, 2, 0.05, '×'), s('smooth', 'Firmeza', 2, 40, 0.5), s('recentre', 'Volta sozinha para as costas', 0, 4, 0.1), s('recentreDelay', 'Espera antes de voltar', 0, 6, 0.1, 's'), s('minPitch', 'Olhar para baixo até', -1.5, -0.2, 0.01, '°'), s('maxPitch', 'Olhar para cima até', 0, 1.5, 0.01, '°'), s('shake', 'Tremor', 0, 2, 0.05, '×')] },
 ];
 const RADIANS = new Set<NumberKey>(['lockPitch', 'minPitch', 'maxPitch']);
@@ -28,7 +29,7 @@ export const CAMERA_PRESETS: Record<string, { name: string; options: Partial<Cam
   close: { name: 'Sobre o ombro', options: { distance: 3, height: 0.95, shoulder: 0.65, fov: 60, gunDistance: 2.4, gunShoulder: 0.7, aimDistance: 1.7, aimShoulder: 0.6, lockShoulder: 1, lockSpread: 0.2, proneDistance: 2.2 } },
   far: { name: 'Afastada', options: { distance: 7.5, height: 1.05, shoulder: 0.2, fov: 52, gunDistance: 5, gunShoulder: 0.8, aimDistance: 3.4, lockSpread: 0.35, lockMax: 4, proneDistance: 4.5, proneHeight: 1.1 } },
   low: { name: 'Baixa e dramática', options: { distance: 4, height: 0.68, shoulder: 0.7, fov: 65, gunDistance: 3, aimDistance: 2, lockPitch: -0.16, proneHeight: 0.5 } },
-  shooter: { name: 'Jogo de tiro', options: { distance: 3.4, shoulder: 0.6, fov: 65, gunDistance: 2.6, gunShoulder: 0.75, aimDistance: 1.6, aimShoulder: 0.55, recentre: 0, smooth: 22, proneDistance: 2.4 } },
+  shooter: { name: 'Jogo de tiro', options: { distance: 3.4, shoulder: 0.6, fov: 65, gunDistance: 2.6, gunShoulder: 0.75, aimDistance: 1.6, aimShoulder: 0.55, coverDistance: 2.6, recentre: 0, smooth: 22, proneDistance: 2.4 } },
 };
 /** Keeps only known numbers inside the limits, so an old or mistyped configuration never breaks the camera. */
 export function cleanCameraOptions(data: unknown): Partial<CameraOptions> {

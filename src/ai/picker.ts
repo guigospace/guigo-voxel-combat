@@ -40,6 +40,7 @@ export class AttackPicker {
     return this.ids.map((id) => attacks.get(id)).filter((a) => (this.ready.get(a.id) ?? 0) <= world.time && health <= (a.ai?.below ?? 1) && this.useful(world, self, a));
   }
   private useful(world: CombatWorld, self: Combatant, a: AttackDefinition): boolean {
+    if (self.gun && a.motion.startsWith('shoot') && (self.gun.ammo <= 0 || self.gun.reload >= 0)) return false;
     for (const s of a.steps) {
       if (s.do === 'summon' && (!world.summoner || world.combatants.filter((c) => c.alive && c.kind === s.enemy && c.team === self.team).length >= (s.limit ?? Infinity))) return false;
       if (s.do === 'effect' && s.effect === 'regrowth' && !world.combatants.some((c) => c.alive && c.team === self.team && c.health < c.stat('maxHealth') * 0.7 && flatDistance(c.position, self.position) <= (s.range ?? 8))) return false;

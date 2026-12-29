@@ -21,6 +21,7 @@ for (const e of [
   { id: 'knight_boss', name: 'O cavaleiro caído', enemies: [at('fallen_knight', 0, 0)] },
   { id: 'dragon_boss', name: 'O dragão das sombras', enemies: [at('shadow_dragon', 0, 0)] },
   { id: 'gun_gang', name: 'Bando armado', enemies: [at('raider', -2.5, 2), at('breacher', 2, 0), at('marksman', 1, 9)] },
+  { id: 'gun_siege', name: 'Cerco armado', enemies: [at('raider', -6, 1), at('raider', 6, 2), at('breacher', 0, 3), at('breacher', -2.5, 6), at('marksman', 3, 9)] },
   { id: 'shooting_range', name: 'Campo de tiro', enemies: [at('dummy', -3, -4), at('dummy', 0, 1), at('dummy', 3.5, 6), at('dummy', -2, 9)] },
 ]) encounters.replace(e);
 

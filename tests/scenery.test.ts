@@ -1,7 +1,7 @@
 import { createCollisionWorld, createTerrain, resolveScene, type WorldDocument } from 'guigo-voxel-world-creator';
 import { beforeAll, expect, it } from 'vitest';
 import { createPlace } from '../app/arena/place.js';
-import { CombatWorld, type Arena } from '../src/index.js';
+import { CombatWorld, coverMapOf, judgeCover, type Arena } from '../src/index.js';
 import { createSceneryArena } from '../src/scenery/index.js';
 
 let arena: Arena, doc: WorldDocument, column: { x: number; z: number };
@@ -27,3 +27,8 @@ it('lands on the ground after a jump', () => {
   c.press({ type: 'jump' }); for (let i = 0; i < 90; i++) world.step();
   expect(c.grounded).toBe(true); expect(c.position.y).toBeCloseTo(ground);
 });
+it('the barricaded court has places to hide all around', () => {
+  const scene = resolveScene(createPlace(true)), field = createSceneryArena({ terrain: createTerrain(scene.terrain!.spec), solids: createCollisionWorld(scene.models), bounds: { x: 0, z: 0, radius: 26 } });
+  const threat = { x: 0, y: 5, z: -6.8 }, good = coverMapOf({ arena: field }).near({ x: 0, y: 5, z: 0 }, 17, Infinity).filter((s) => { const j = judgeCover(field, { radius: 0.35, height: 1.74 }, s, threat, 1.72); return j.hidden && j.line !== 'none'; });
+  expect(good.length).toBeGreaterThan(15); expect(new Set(good.map((s) => Math.floor((Math.atan2(s.position.x - threat.x, s.position.z - threat.z) + Math.PI) / (Math.PI / 3)))).size).toBeGreaterThanOrEqual(4);
+}, 20_000);

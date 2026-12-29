@@ -77,6 +77,7 @@ effects.register({
 
 **Um comportamento:** `registerBrain('meu', (definicao) => ({ think(world, eu, dt) { … } }))`. Ele só escreve em `eu.intent`, trava a mira com
 `world.setLock` e chama `eu.press`. Assim segue as mesmas regras do jogador. Para ajustar um que já existe, use `brainOptions`.
+Um atirador novo precisa de uma arma com `gun`, de ataques como `gun_burst` e de `brain: 'gunner'`.
 
 **Uma arma a partir de outra:** `weapons.extend('sword1H', { id: 'florete', name: 'Florete', stats: { tier: 1, power: 9, reach: 1.2 } })`. O campo
 `stats` é trocado inteiro, então repita o que quiser manter.
@@ -93,6 +94,16 @@ weapons.extend('rifle', { id: 'carabina', name: 'Carabina', gun: { ...fuzil.gun!
 
 O jogador carrega várias armas com `world.spawn({ loadout: [{ weapon: fuzil }, { weapon: espada, offhand: escudo }] })`.
 
+**Uma granada nova:**
+
+```ts
+import { grenades } from 'guigo-voxel-combat';
+
+grenades.register({ id: 'forte', name: 'Granada forte', carry: 2, range: 16, radius: 5, damage: 90, guard: 80, gravity: 18, look: 'grenade' });
+```
+
+Quem carrega nasce com `world.spawn({ grenades: 2, grenade: 'forte' })`.
+
 ## 3. Módulos
 
 - **Câmera:** abra o painel, ajuste jogando e copie o resultado para o código.
@@ -108,6 +119,8 @@ input.onView = (acao) => { if (acao === 'camera') painel.open = !painel.open; };
 - **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, desequilíbrio, guarda, tempos).
 - **Armas de fogo:** mude `GUN_RULES` (dispersão por postura, munição por inimigo, tempos de deitar e trocar).
 - **Lutas em grupo:** mude `BRAIN_RULES` (`meleeTokens`, `attackGap`, `crowdPause`, `fromBehind`).
+- **Cobertura:** mude `COVER_RULES`. Se o cenário mudar durante o jogo (uma parede cai, uma porta abre), chame `forgetCover(arena)`. Para testes, `boxArena([{ x, z, w, d, h }])`
+  cria um campo com blocos.
 - **Regras extras:** `world.use({ start(world) { … }, update(world, dt) { … } })`.
 - **Aparência e som:** ouça `world.events` (`hit`, `parry`, `guardBreak`, `resonance`…). Nada visual precisa mexer na simulação.
 - **Cenário:** qualquer objeto com `floor`, `pushOut` e `clear` serve de arena.
@@ -118,7 +131,8 @@ input.onView = (acao) => { if (acao === 'camera') painel.open = !painel.open; };
 npx guigo-voxel-combat simulate wolf:2 --weapon sword1H --policy defensive
 ```
 
-O resultado traz vitórias, tempo, dano e o desempenho de cada ataque. O jogador simulado é simples e a arena é plana: serve para comparar números, e a
+O resultado traz vitórias, tempo, dano e o desempenho de cada ataque. O jogador simulado é simples. A arena é plana, ou um campo com coberturas
+quando há atiradores (`gunner`): serve para comparar números, e a
 diversão se confere jogando. Com a mesma semente (`--seed`), o resultado é o mesmo.
 
 ## Usar com a IA
