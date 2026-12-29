@@ -1,7 +1,9 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, MeshBasicMaterial, type Object3D, type Vector3 } from 'three';
 import { colorOf } from './batch.js';
 
-const POINTS = 18;
+/** Samples kept, and slices drawn between two of them so that fast arcs look round. */
+const POINTS = 18, SLICES = 4, DRAWN = (POINTS - 1) * SLICES + 1;
+const curve = (a: number, b: number, c: number, d: number, t: number): number => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** Ribbon left by a blade. Reused from attack to attack. */
 export class Trail {
   readonly mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -10,8 +12,8 @@ export class Trail {
   private readonly points = new Float32Array(POINTS * 6); private readonly ages = new Float32Array(POINTS); private used = 0;
   constructor(parent: Object3D) {
     const g = new BufferGeometry(), index: number[] = [];
-    for (let i = 0; i < POINTS - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
-    g.setIndex(index); g.setAttribute('position', new BufferAttribute(new Float32Array(POINTS * 6), 3).setUsage(DynamicDrawUsage)); g.setAttribute('color', new BufferAttribute(new Float32Array(POINTS * 8), 4).setUsage(DynamicDrawUsage));
+    for (let i = 0; i < DRAWN - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    g.setIndex(index); g.setAttribute('position', new BufferAttribute(new Float32Array(DRAWN * 6), 3).setUsage(DynamicDrawUsage)); g.setAttribute('color', new BufferAttribute(new Float32Array(DRAWN * 8), 4).setUsage(DynamicDrawUsage));
     this.mesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide })); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 6; parent.add(this.mesh);
   }
   get busy(): boolean { return this.owner !== null || this.used > 0; }
@@ -26,11 +28,15 @@ export class Trail {
     while (this.used && this.ages[this.used - 1]! + dt >= life) this.used--;
     const n = this.used; this.mesh.visible = n > 1; if (n < 1) return;
     const g = this.mesh.geometry, pos = g.getAttribute('position') as BufferAttribute, col = g.getAttribute('color') as BufferAttribute, c = colorOf(color);
-    for (let i = 0; i < n; i++) {
-      this.ages[i]! += dt; const a = Math.max(0, 1 - this.ages[i]! / life) * (1 - i / POINTS), o = i * 6, p = this.points;
-      pos.setXYZ(i * 2, p[o]!, p[o + 1]!, p[o + 2]!); pos.setXYZ(i * 2 + 1, p[o + 3]!, p[o + 4]!, p[o + 5]!); col.setXYZW(i * 2, c.r, c.g, c.b, 0); col.setXYZW(i * 2 + 1, c.r, c.g, c.b, a * 0.85);
+    for (let i = 0; i < n; i++) this.ages[i]! += dt;
+    const p = this.points, last = n - 1, drawn = last * SLICES + 1, out = pos.array as Float32Array;
+    for (let j = 0; j < drawn; j++) {
+      const i = Math.min(last, Math.floor(j / SLICES)), t = j / SLICES - i, next = Math.min(last, i + 1), a = Math.max(0, i - 1) * 6, b = i * 6, d = next * 6, e = Math.min(last, i + 2) * 6;
+      for (let k = 0; k < 6; k++) out[j * 6 + k] = curve(p[a + k]!, p[b + k]!, p[d + k]!, p[e + k]!, t);
+      const age = this.ages[i]! + (this.ages[next]! - this.ages[i]!) * t, alpha = Math.max(0, 1 - age / life) * (1 - (i + t) / POINTS);
+      col.setXYZW(j * 2, c.r, c.g, c.b, 0); col.setXYZW(j * 2 + 1, c.r, c.g, c.b, alpha * 0.85);
     }
-    g.setDrawRange(0, Math.max(0, n - 1) * 6); pos.needsUpdate = true; col.needsUpdate = true;
+    g.setDrawRange(0, Math.max(0, drawn - 1) * 6); pos.needsUpdate = true; col.needsUpdate = true;
   }
   dispose(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }

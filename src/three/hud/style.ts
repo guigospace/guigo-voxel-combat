@@ -21,7 +21,7 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-spell u{position:absolute;right:.4em;top:.25em;font-size:.75em;text-decoration:none;color:#9fd0ff}
 .gvh-spell::after{content:'';position:absolute;inset:auto 0 0 0;height:calc(var(--cd,0)*100%);background:rgba(8,10,14,.78)}
 .gvh-spell.poor{filter:grayscale(.9) brightness(.7)}
-.gvh-tip{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 7.6em);font-size:.8em;opacity:.85;text-shadow:0 1px 2px #000}.gvh.touch .gvh-tip{display:none}
+.gvh-tip{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 10.6em);font-size:.8em;opacity:.85;text-shadow:0 1px 2px #000}.gvh.touch .gvh-tip{display:none}
 .gvh-at{position:absolute;left:0;top:0;will-change:transform}
 .gvh-foe{width:7em;margin-left:-3.5em;text-align:center}
 .gvh-foe .gvh-bar{height:.5em;margin-top:.15em}.gvh-foe .gvh-bar.guard{height:.3em;width:84%;margin-left:8%}
@@ -43,7 +43,7 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:.35em .9em;background:rgba(18,21,28,.8);clip-path:var(--cut);opacity:0;transition:opacity .15s}
 .gvh-banner{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:1.9em;font-weight:800;letter-spacing:.04em;opacity:0;transition:opacity .2s;text-shadow:0 2px 0 var(--ink),0 0 6px #000}
 .gvh-low{position:absolute;inset:0;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 18vmin 2vmin rgba(196,48,43,.75)}
-.gvh-help{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);top:calc(env(safe-area-inset-top,0px) + 1.2em);padding:.7em .9em;background:rgba(18,21,28,.66);clip-path:var(--cut);font-size:.82em;display:grid;grid-template-columns:auto auto;gap:.15em .9em}
+.gvh-help{position:absolute;left:calc(env(safe-area-inset-left,0px) + 1.6em);top:calc(env(safe-area-inset-top,0px) + 7em);padding:.7em .9em;background:rgba(18,21,28,.66);clip-path:var(--cut);font-size:.82em;display:grid;grid-template-columns:auto auto;gap:.15em .9em}
 .gvh-help b{color:#ffd24a;font-weight:700}
 .gvh-self{display:flex;gap:.3em;height:1.6em}
 .gvh [hidden]{display:none!important}

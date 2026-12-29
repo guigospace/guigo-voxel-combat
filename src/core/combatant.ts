@@ -81,6 +81,8 @@ export class Combatant {
 
   intent: Intent = idleIntent();
   /** Only one command waits: pressing ten times is the same as pressing once. */
+  /** Target changes wait apart: they are not blows, so they neither replace nor are replaced by one. */
+  readonly lockCommands: Command[] = [];
   buffered: { command: Command; age: number } | null = null;
   staminaDelay = 0; guardDelay = 0; exhausted = false;
   airAttacked = false; stunChain = 0; stunChainTime = 0; resilience = 0; sinceDodge = 9; sinceGuard = 9; unseenLock = 0;
@@ -122,6 +124,7 @@ export class Combatant {
 
   /** Asks for an action. It happens now or as soon as the current one allows. */
   press(command: Command): void {
+    if (command.type === 'lock') { if (this.lockCommands.length < 4) this.lockCommands.push(command); return; }
     if ((command.type === 'light' || command.type === 'heavy') && this.attack && this.attack.time < 0 && this.brain === null) this.attack.rushed = true;
     this.buffered = { command, age: 0 };
   }

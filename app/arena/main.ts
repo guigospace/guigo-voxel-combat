@@ -8,20 +8,22 @@ import { createSceneryArena } from '../../src/scenery/index.js';
 import { CombatFx, CombatHud, CombatSound, createActor, FollowCamera, type Actor } from '../../src/three/index.js';
 import { createPlace } from './place.js';
 
-const HERO: BodySpec = { kind: 'character', config: { height: 'medium', hair: 'long', hairColor: '7A3B2E', outfit: 'adventurer', top: 'tunic', topColor1: '3F7D3A', topColor2: 'A8282C', bottom: 'pants', bottomColor1: '4A3B33', bottomColor2: '4A3B33', shoes: 'boots', shoeColor: '8B5A2B', gloves: 'bracers', gloveColor: '8B5A2B', headwear: 'none' } };
+/** Phones draw less: no distant trees, smaller shadows. */
+const PHONE = matchMedia('(pointer: coarse)').matches;
+const HERO: BodySpec = { kind: 'character', config: { height: 'medium', hair: 'highPonytail', hairColor: '7A3B2E', outfit: 'adventurer', top: 'tunic', topColor1: '3F7D3A', topColor2: 'A8282C', bottom: 'pants', bottomColor1: '4A3B33', bottomColor2: '4A3B33', shoes: 'boots', shoeColor: '8B5A2B', gloves: 'bracers', gloveColor: '8B5A2B', headwear: 'none' } };
 const HERO_HEIGHT = 1.72, SPELLS = ['weight', 'echo', 'veil', 'bond', 'breath'];
 
 const game = document.querySelector<HTMLElement>('#game')!, menu = document.querySelector<HTMLElement>('#menu')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); game.append(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.25 : 1.75)); game.append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
 const resize = (): void => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 await new Promise((r) => setTimeout(r, 30));   // lets the loading text appear
 
 const doc = createPlace(), resolved = resolveScene(doc), terrain = createTerrain(resolved.terrain!.spec), solids = createCollisionWorld(resolved.models);
-const view = createWorldView(doc, { instanceFrom: 1, wind: 0.01 }); scene.add(view.group);
-const air = createAtmosphere(scene, { ...doc.weather, renderer, shadowReach: 26, lamps: () => view.lights() });
+const view = createWorldView(doc, { instanceFrom: 1, wind: 0.01, ...(PHONE ? { backdrop: false } : {}) }); scene.add(view.group);
+const air = createAtmosphere(scene, { ...doc.weather, renderer, shadowReach: 26, shadowMapSize: PHONE ? 1024 : 2048, lamps: () => view.lights() });
 const arena = createSceneryArena({ terrain, solids, bounds: { x: 0, z: 0, radius: 26 } });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = createPlayerInput({ element: renderer.domElement, touch: 'auto' }); input.enabled = false;
@@ -40,7 +42,7 @@ function begin(): void {
   world.events.on('remove', ({ combatant }) => { const a = actors.get(combatant); if (a) { actors.delete(combatant); scene.remove(a.group); a.dispose(); } });
   world.use(createMagicSystem()); world.summoner = createSummoner(world);
   const weapon = weapons.get(choice.weapon);
-  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -11 }, height: HERO_HEIGHT, weapon, offhand: choice.shield && weapon.hands === 'one' ? weapons.get('shield') : null, spells: choice.spells });
+  const player = world.spawn({ team: 'player', name: 'Você', position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, weapon, offhand: choice.shield && weapon.hands === 'one' ? weapons.get('shield') : null, spells: choice.spells });
   spawnEncounter(world, choice.encounter, { x: 0, y: 5, z: 4 });
   world.events.on('death', ({ combatant }) => { if (combatant !== player) world.after(4, () => world.remove(combatant)); });
   const follow = new FollowCamera(camera, arena, { reducedMotion }); follow.snap(player); follow.listen(world, player);
@@ -68,7 +70,7 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
     <div class="row">${paused ? '<button type="button" class="resume">Continuar</button>' : ''}<button type="submit">${paused ? 'Nova luta' : 'Lutar'}</button><label><input type="checkbox" name="mute"${choice.mute ? ' checked' : ''}> Sem som</label></div></form>`;
   menu.hidden = false;
   const form = menu.querySelector('form')!;
-  form.querySelector('.resume')?.addEventListener('click', () => { menu.hidden = true; input.enabled = true; });
+  form.querySelector('.resume')?.addEventListener('click', () => { menu.hidden = true; input.enabled = true; if (!PHONE) input.capture(); });
   const refresh = (): void => {
     const data = new FormData(form), picked = data.getAll('spell') as string[], shield = form.querySelector<HTMLInputElement>('[name=shield]')!;
     shield.disabled = weapons.get(data.get('weapon') as string).hands !== 'one';
@@ -78,7 +80,7 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
   form.addEventListener('submit', (e) => {
     e.preventDefault(); const data = new FormData(form);
     choice = { weapon: data.get('weapon') as string, shield: form.querySelector<HTMLInputElement>('[name=shield]')!.checked, spells: data.getAll('spell') as string[], encounter: data.get('encounter') as string, mute: data.has('mute') };
-    begin();
+    begin(); if (!PHONE) input.capture();
   });
 }
 
@@ -93,12 +95,15 @@ function frame(dt: number): void {
     follow.update(dt, player); fx.update(dt); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
     const won = !world.combatants.some((c) => c.alive && c.team === 'enemies');
     if ((won || !player.alive) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
-  } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 21, 11, Math.cos(a) * 21); camera.lookAt(0, 6, 0); }
+  } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 13.5, 10.5, Math.cos(a) * 13.5); camera.lookAt(0, 6, 0); }
   const centre = fight?.player.position ?? { x: 0, y: 5, z: 0 };
   air.update(dt, camera, centre); view.setWind(air.wind); view.update(camera, seconds); renderer.render(scene, camera);
 }
 // leaving pointer lock pauses
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fight && !fight.over && menu.hidden) showMenu('Pausa', 'Continue de onde parou ou comece outra luta.', true); });
+// touch has no Esc
+const pause = document.createElement('button'); pause.id = 'pause'; pause.type = 'button'; pause.setAttribute('aria-label', 'Pausar'); pause.textContent = 'II'; document.body.append(pause);
+pause.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) showMenu('Pausa', 'Continue de onde parou ou comece outra luta.', true); });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { frame(Math.min((now - last) / 1000, 0.1)); last = now; });
 showMenu();

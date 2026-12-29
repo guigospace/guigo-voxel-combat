@@ -20,7 +20,7 @@ export function createPlace(seed = 11): WorldDocument {
   for (let i = 0; i < 12; i++) if (i % 4 !== 0) add('broken-column', i * 30, COURT - 3.2, { seed: i % 5 });
   for (const a of [28, 62, 118, 152, 208, 242, 298, 332]) add('ruined-wall', a, COURT + 0.6, { seed: a % 7 });
   for (const a of [45, 135, 225, 315]) add('lamp-post', a, COURT - 6, { style: 'brazier' });
-  add('statue', 180, COURT - 0.5, { seed: 2 }); add('statue', 0, COURT - 0.5, { preset: 'ruined' });
+  add('statue', 0, COURT - 0.5, { preset: 'ruined' });
   for (const [a, r] of [[80, 9.5], [260, 9.5]] as const) { add('rock', a, r, { seed: a }); add('crate', a + 9, r + 0.6); }
   return e.doc;
 }

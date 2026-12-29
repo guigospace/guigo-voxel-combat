@@ -23,6 +23,6 @@ export class Tint {
     for (const { m, transparent } of this.materials) { const t = transparent || value < 1; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = value; m.depthWrite = value > 0.4; }
   }
   update(dt: number): void { if (this.left <= 0) return; this.left = Math.max(0, this.left - dt); this.paint(this.left / this.total); }
-  private paint(k: number): void { for (const { m, emissive, color } of this.materials) if (m.emissive && emissive) m.emissive.copy(emissive).lerp(this.flashColor, k * 0.8); else if (m.color && color) m.color.copy(color).lerp(this.flashColor, k * 0.8); }
+  private paint(k: number): void { for (const { m, emissive, color } of this.materials) if (m.emissive && emissive) m.emissive.copy(emissive).lerp(this.flashColor, k * 0.38); else if (m.color && color) m.color.copy(color).lerp(this.flashColor, k * 0.5); }
   dispose(): void { for (const { m } of this.materials) m.dispose(); }
 }

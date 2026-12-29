@@ -1,22 +1,59 @@
 # guigo-voxel-combat
 
-Sistema de batalha em terceira pessoa para jogos voxel em Three.js: tempo real, rápido, modular e personalizável. Usa
-[guigo-voxel-engine](https://github.com/guigospace/guigo-voxel-engine),
-[guigo-voxel-character-creator](https://github.com/guigospace/guigo-voxel-character-creator) e, para cenários,
+Sistema de batalha em terceira pessoa para jogos voxel em Three.js: tempo real, rápido, modular e personalizável. É um package TypeScript, uma skill e
+um servidor MCP. Usa [guigo-voxel-engine](https://github.com/guigospace/guigo-voxel-engine),
+[guigo-voxel-character-creator](https://github.com/guigospace/guigo-voxel-character-creator) para pessoas,
+[guigo-voxel-creature-creator](https://github.com/guigospace/guigo-voxel-creature-creator) para criaturas e, para cenários,
 [guigo-voxel-world-creator](https://github.com/guigospace/guigo-voxel-world-creator).
 
-> **Em planejamento.** Hoje existem só a base do projeto e os documentos. O combate, a skill e o servidor MCP ainda não foram feitos.
+## Jogar a arena
 
-- [docs/PLAN.md](docs/PLAN.md): análise dos packages, arquitetura, regras do combate e etapas.
-- [docs/MAGIC.md](docs/MAGIC.md): proposta do sistema de magia.
+```powershell
+npm install
+npm run dev
+```
+
+Abra `http://localhost:5178/arena/`, escolha arma, magias e adversários. Em `/lab/` dá para ver cada animação quadro a quadro.
+
+## O que vem pronto
+
+- **Combate:** combos sem recompensa para spam, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
+  stamina e mana.
+- **10 armas** e **46 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
+- **19 inimigos**, dois deles chefes, em **10 encontros**: bandidos, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
+- **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
+
+## Usar no seu jogo
+
+| Entrada | Conteúdo |
+|---|---|
+| `guigo-voxel-combat` | regras, ataques, armas, magias, inimigos e inteligência, sem Three.js |
+| `/three` | corpos animados, câmera, efeitos, som e interface |
+| `/input` | teclado e mouse, controle e toque |
+| `/scenery` | chão, paredes e linha de visão de um cenário do world-creator |
+| `/node` | servidor MCP |
+
+O exemplo completo é [app/arena/main.ts](app/arena/main.ts). Para criar ataques, armas, inimigos, efeitos e magias, veja
+[docs/EXTENDING.md](docs/EXTENDING.md).
+
+## Skill e MCP
+
+O repositório é um plugin do Claude Code: traz a skill `voxel-combat` e o servidor MCP, que consulta o catálogo, cria conteúdo, simula lutas para
+equilibrar e exporta. As mesmas funções existem na linha de comando:
+
+```powershell
+node bundle/cli.mjs simulate wolf:3 --weapon spear --runs 20
+```
 
 ## Desenvolvimento
 
 ```powershell
-npm install
 npm test
 npm run typecheck
 npm run build
+npm run build:bundle
 ```
 
-O código e os comentários são em inglês; a documentação para pessoas é em português, como no world-creator.
+Rode `build:bundle` depois de mudar as regras ou o conteúdo: a skill e o MCP usam esse arquivo. O código e os comentários são em inglês; a documentação
+para pessoas é em português. O plano original está em [docs/PLAN.md](docs/PLAN.md).

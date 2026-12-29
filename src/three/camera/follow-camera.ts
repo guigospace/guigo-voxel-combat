@@ -3,10 +3,10 @@ import { angleDelta, clamp, flatDistance, yawTo, type Arena, type CombatWorld, t
 
 /** Everything adjustable. Metres, radians, seconds. */
 export const CAMERA_DEFAULTS = {
-  distance: 4.4, height: 0.88, shoulder: 0.32, fov: 55,
+  distance: 5, height: 0.92, shoulder: 0.35, fov: 55,
   aimDistance: 2, aimShoulder: 0.55, aimFov: 42,
   /** With a locked target: extra distance per metre between both, and the most it can add. */
-  lockSpread: 0.28, lockMax: 2.6, lockPitch: -0.3, lockTurn: 6,
+  lockShoulder: 0.95, lockSpread: 0.28, lockMax: 2.8, lockPitch: -0.36, lockTurn: 6,
   minPitch: -1.25, maxPitch: 0.75,
   /** How much the camera drifts behind who walks, after `recentreDelay` without being touched. 0 turns it off. */
   recentre: 0.7, recentreDelay: 1.6,
@@ -72,7 +72,7 @@ export class FollowCamera {
       const gap = flatDistance(p, target.position), k = clamp(0.35 - gap * 0.012, 0.12, 0.35);
       // looks at a point between both, and steps back as they separate or the target grows
       px += (target.position.x - p.x) * k; pz += (target.position.z - p.z) * k; py += (target.position.y + target.height * 0.5 - py) * k * 0.6;
-      distance += Math.min(o.lockMax, gap * o.lockSpread) + Math.max(0, target.height - 1.8) * 0.6; shoulder = o.shoulder * 1.6;
+      distance += Math.min(o.lockMax, gap * o.lockSpread) + Math.max(0, target.height - 1.8) * 0.6; shoulder = o.lockShoulder;
       if (gap > 0.4 && this.untouched > 0.35) {
         this.yaw += angleDelta(this.yaw, yawTo(p, target.position)) * (1 - Math.exp(-o.lockTurn * dt));
         this.pitch = damp(this.pitch, clamp(o.lockPitch + (target.position.y - p.y) * 0.05, -0.6, 0.2), 3, dt);

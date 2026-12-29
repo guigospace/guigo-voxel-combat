@@ -1,5 +1,11 @@
 # Plano
 
+> **Situação:** as etapas 0 a 7 estão implementadas, com inimigos feitos também no creature-creator. O critério de cada etapa ("é divertido", "dá para
+> entender") ainda depende de pessoas jogando. Este é o plano original: os números que valem estão no código (`RULES`, armas e ataques).
+
+**O que falta melhorar:** o pé de algumas criaturas desliza ao andar; a corda do arco cruza o rosto na puxada máxima; o agarrão do kraken é discreto;
+controle físico e celular de verdade ainda não foram testados.
+
 Os números de equilíbrio deste documento são pontos de partida, para ajustar jogando.
 
 ## 1. O que os packages já dão

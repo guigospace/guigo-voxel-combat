@@ -1,5 +1,5 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { effects, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
@@ -66,7 +66,7 @@ export class CombatFx {
   update(seconds: number): void {
     const dt = Math.min(0.1, Math.max(0, seconds || 0)), { world } = this; this.time += dt; this.pulse += dt * 60;
     this.solid.begin(); this.glow.begin(); this.over.begin();
-    for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); if (this.options.trails) this.feedTrail(c); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
+    for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
     for (const t of this.trails) { const o = t.owner as Combatant | null; if (o && (!o.alive || !o.attack || !striking(o))) t.owner = null; t.update(o?.freeze ? dt * 0.15 : dt, this.trailColor.get(t) ?? C.playerTrail); }
     for (const z of world.zones) this.drawZone(z);
     for (const p of world.projectiles) this.drawProjectile(p, dt);
@@ -130,6 +130,24 @@ export class CombatFx {
     if (!trail) { for (const t of this.trails) if (!t.busy) { trail = t; break; } if (!trail) return; trail.start(c); this.trailColor.set(trail, c.counter > 0 ? C.counterTrail : c === this.options.player || c.team === this.options.player?.team ? C.playerTrail : C.enemyTrail); }
     trail.add(BASE, TIP);
   }
+  /** Continuous cones: the edge of the area while it is coming, the flames while it hurts. */
+  private drawBreath(c: Combatant, dt: number): void {
+    const a = c.attack!, d = a.definition, step = d.steps.find((s) => s.do === 'strike'); if (step?.do !== 'strike' || step.shape.kind !== 'arc') return;
+    const range = step.shape.range * c.stat('reach'), half = (step.shape.angle * Math.PI) / 360, id = step.hit.effects?.[0]?.effect, look = id && effects.has(id) ? statusOf(effects.get(id).tags, 'debuff') : statusOf(['fire'], 'debuff');
+    if (a.time < d.active) {
+      const u = Math.min(1, 1 + a.time / d.windup), y = c.position.y + 0.05;
+      for (const s of [-1, 1]) for (let r = c.radius + 0.4; r < range * u; r += 0.45) this.glow.box(c.position.x + Math.sin(c.yaw + half * s) * r, y, c.position.z + Math.cos(c.yaw + half * s) * r, 0.07, 0.04, 0.26, C.telegraphDodge, c.yaw + half * s);
+      for (let i = -4; i <= 4; i++) { const yaw = c.yaw + (half * i) / 4; this.glow.box(c.position.x + Math.sin(yaw) * range * u, y, c.position.z + Math.cos(yaw) * range * u, 0.26, 0.04, 0.07, C.telegraphDodge, yaw); }
+    }
+    if (a.time < 0 || a.time > d.active || c.freeze > 0) return;
+    const from = this.actors(c)?.muzzle(BASE); if (!from) return;
+    this.breathing += dt * 190 * (this.options.density ?? 1);
+    for (; this.breathing >= 1; this.breathing--) {
+      const yaw = c.yaw + (Math.random() * 2 - 1) * half, life = 0.45 + Math.random() * 0.2, speed = (range / life) * 1.25, fall = (from.y - c.position.y - 0.4) / life;
+      this.dust.emit(from.x, from.y, from.z, Math.sin(yaw) * speed, -fall * (0.5 + Math.random() * 0.7), Math.cos(yaw) * speed, 0.14 + Math.random() * 0.24, life, Math.random() < 0.55 ? look.color : look.second, 0, 0.9);
+    }
+  }
+  private breathing = 0;
   private drawTelegraph(c: Combatant): void {
     const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || a.contacted) return;
     const left = -a.time, u = 1 - left / a.definition.windup, now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];

@@ -21,6 +21,10 @@ describe('attacks', () => {
     };
     expect(third(true)).toBeGreaterThan(third(false) * 1.15);
   });
+  it('locking and attacking at the same instant does both', () => {
+    const { world, a, b } = duel({ weapon: sword }); a.press({ type: 'lock' }); a.press({ type: 'light' }); run(world, 0.05);
+    expect(a.lock).toBe(b); expect(a.attack).not.toBeNull();
+  });
   it('costs stamina and leaves who spends it all weaker', () => {
     const { world, a } = duel({ weapon: sword }); a.stamina = 5;
     a.press({ type: 'light' }); run(world, 0.1);

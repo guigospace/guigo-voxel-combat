@@ -52,7 +52,7 @@ export class PlayerInput {
     on(element, 'mousedown', (e: MouseEvent) => {
       if (this.current === 'touch' && (e as { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents) return;
       e.preventDefault(); if (!this.enabled) return;
-      if (!captured()) { this.setDevice('keyboard'); try { const r = element.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch?.(() => { this.lockFailed = true; }); } catch { this.lockFailed = true; } return; }
+      if (!captured()) { this.setDevice('keyboard'); this.capture(); return; }
       key(`Mouse${e.button}`, true);
     }, false);
     on(win, 'mouseup', (e: MouseEvent) => { key(`Mouse${e.button}`, false); });
@@ -67,6 +67,11 @@ export class PlayerInput {
       this.touch = new TouchControls(element, this.actions, () => this.setDevice('touch'));
       if (options.touch === true || win.matchMedia?.('(hover: none) and (pointer: coarse)').matches) this.setDevice('touch');
     }
+  }
+  /** Takes the mouse. Call it on the click that starts or resumes the game, so that the next click is already a blow. */
+  capture(): void {
+    if (this.current === 'touch' || typeof this.element.requestPointerLock !== 'function') return;
+    try { (this.element.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => { this.lockFailed = true; }); } catch { this.lockFailed = true; }
   }
   /** What the player used last. The interface shows its buttons. */
   get device(): Device { return this.current; }

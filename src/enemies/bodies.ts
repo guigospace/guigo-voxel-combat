@@ -25,5 +25,5 @@ export const BODIES = {
   kraken: creature('octopus', { name: 'Kraken', size: 15, tentacles: 6, segments: 6, thickness: 4, mantle: 'long', eyes: 'many', pattern: 'spots', skin: '3F6F73', suckers: 'D8C9A0', markings: '1E3A44', iris: 'E0B02A' }, 1.3),
   fireDragon: creature('dragon', { name: 'Dragão jovem', size: 'medium', horns: 'curved', crest: 'spikes', scales: 'A8382C', belly: 'E8C27A', membrane: 'E0803A', detail: '3A2422', eyes: 'F2C230' }, 1.35),
   iceDragon: creature('dragon', { name: 'Serpe de gelo', build: 'slim', wings: 'wyvern', neck: 5, tail: 8, horns: 'straight', crest: 'fin', snout: 'long', tailTip: 'spear', scales: '6FA8D6', belly: 'EAF4F8', membrane: 'A9D3EA', detail: 'F4F8FA', eyes: '3FA9E0' }, 1.3),
-  shadowDragon: creature('dragon', { name: 'Dragão das sombras', size: 'large', neck: 5, tail: 8, wingSize: 'medium', horns: 'crown', crest: 'spikes', snout: 'medium', tailTip: 'spear', scales: '3A3548', belly: '8A7F9C', membrane: '7A4B9A', detail: 'C9CDD6', eyes: 'D83A3A' }, 1.5),
+  shadowDragon: creature('dragon', { name: 'Dragão das sombras', size: 'large', neck: 5, tail: 8, wingSize: 'medium', horns: 'crown', crest: 'spikes', snout: 'medium', tailTip: 'spear', scales: '3A3548', belly: '8A7F9C', membrane: '7A4B9A', detail: 'C9CDD6', eyes: 'D83A3A' }, 2),
 } satisfies Record<string, BodySpec>;

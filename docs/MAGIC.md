@@ -1,4 +1,6 @@
-# Proposta de magia: a Trama
+# Magia: a Trama
+
+> Implementada inteira: cinco fios, dez efeitos e dez ressonâncias, em `src/magic/`.
 
 **Magia prepara, arma conclui.** Nenhuma magia é um projétil de dano. Cada uma muda uma regra da luta (peso, tempo, percepção, ligação, fôlego), e o
 ganho grande vem de aproveitar essa mudança com a arma.
@@ -60,7 +62,7 @@ juntam e pulsam.
 
 ## 5. Como o usuário cria a sua
 
-Um efeito é um conjunto de dados com reações opcionais. Uma magia aponta para um ou dois efeitos. Esboço da API, ainda não implementada:
+Um efeito é um conjunto de dados com reações opcionais. Uma magia aponta para um ou dois efeitos. O esboço abaixo mostra a ideia; a API real está em [EXTENDING.md](EXTENDING.md):
 
 ```ts
 effects.register({
@@ -74,7 +76,10 @@ resonances.register({ id: 'collapse', pair: ['weight', 'echo'], trigger: ({ targ
 Efeitos podem reagir a `onHit`, `onHurt`, `onParry`, `onDodge`, `onTick` e `onExpire`. Elementos clássicos cabem como fios extras de quem quiser: gelo seria um
 fio que congela o chão, não uma bola azul.
 
-## 6. Primeira versão
+## 6. O que mudou ao implementar
 
-**Peso, Eco e Véu**, com os dois lados e as três ressonâncias entre eles (Colapso, Queda e Duplo). Cobre buff, debuff, área, furtividade e hierarquia. Se for
-divertido, entram Laço e Fôlego.
+- **Atado:** o parceiro recebe metade do dano como extra; quem foi atingido continua recebendo tudo. Sem outro inimigo por perto, o alvo fica preso a você.
+- **Exausto** também reduz à metade a volta da guarda.
+- **Oculto** dura até o golpe acertar, não até começar.
+- **Ressonância** só dispara com acerto de verdade; golpe defendido não conta.
+- **Contra o jogador**, Pânico vira 2 s de Cego e Torpor dura 1,2 s, para não tirar o controle por muito tempo.

@@ -42,7 +42,7 @@ export const ENEMIES: readonly EnemyDefinition[] = [
   // ---- bosses
   { id: 'fallen_knight', name: 'Cavaleiro caído', description: 'Duelista de três fases: espada longa, tremor e sombras.', body: BODIES.knight, height: 2.15, radius: 0.5, boss: true, stats: { maxHealth: 520, maxGuard: 220, maxStamina: 200, power: 9.5, reach: 1.25, moveSpeed: 3.3, poise: 1, weight: 3 }, weapon: 'sword2H',
     attacks: ['blade_cut', 'blade_backhand', 'blade_combo', 'blade_overhead', 'pike_dash', 'leap_crush', 'blade_whirl', 'shadow_step', 'dark_nova'], brain: 'boss', brainOptions: { parry: 0.15, dodge: 0.08, block: 0.1, phaseAttack: 'dread_roar' } },
-  { id: 'shadow_dragon', name: 'Dragão das sombras', description: 'Dono do campo inteiro: fique ao lado dele, nunca atrás.', body: BODIES.shadowDragon, height: 2.78, radius: 1.35, boss: true, stats: { maxHealth: 760, maxGuard: 300, power: 11, reach: 2.1, moveSpeed: 3.1, poise: 2, weight: 8 },
+  { id: 'shadow_dragon', name: 'Dragão das sombras', description: 'Dono do campo inteiro: fique ao lado dele, nunca atrás.', body: BODIES.shadowDragon, height: 3.7, radius: 1.75, boss: true, stats: { maxHealth: 760, maxGuard: 300, power: 11, reach: 2.1, moveSpeed: 3.1, poise: 2, weight: 8 },
     attacks: ['bite', 'bite_crush', 'claw_combo', 'tail_sweep', 'tail_slam', 'breath_fire', 'rain_rocks', 'leap_crush', 'slam_quake', 'dark_nova'], brain: 'boss', brainOptions: { distance: [3, 5], phaseAttack: 'dread_roar' } },
 ];
 for (const e of ENEMIES) enemies.replace(e);

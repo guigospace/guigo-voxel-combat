@@ -21,3 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 #menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #menu .row label { color: #cfc6b0; }
+/* the touch controls rest while the menu is open */
+body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause) { visibility: hidden; }
+#pause { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 16px/1 inherit; cursor: pointer; }
+@media not (pointer: coarse) { #pause { display: none; } }

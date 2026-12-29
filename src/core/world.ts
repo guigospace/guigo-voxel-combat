@@ -298,6 +298,7 @@ export class CombatWorld {
     if (c.state === 'broken' && c.stateTime >= c.stateDuration) { c.guard = c.stat('maxGuard'); this.setState(c, 'free'); }
     if (c.state === 'dodge') { c.invulnerable = c.stateTime < DODGE_TIME * 0.72 ? 1 : 0; if (c.stateTime >= DODGE_TIME) { c.invulnerable = 0; c.sinceDodge = 0; this.setState(c, 'free'); } }
     if (c.alive) this.stepPosture(c, dt);
+    if (c.lockCommands.length) { for (const command of c.lockCommands) this.tryCommand(c, command); c.lockCommands.length = 0; }
     if (c.buffered) { c.buffered.age += dt; if (this.tryCommand(c, c.buffered.command)) c.buffered = null; else if (c.buffered && c.buffered.age > 0.9) c.buffered = null; }
     if (c.attack) this.stepAttack(c, dt);
     if (c.casting && c.stateTime >= c.stateDuration) this.finishCast(c);

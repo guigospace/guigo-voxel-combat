@@ -9,11 +9,11 @@ export const COMBAT_COLORS = {
 export interface ThreadStyle { name: string; color: number; second: number; /** 7×7 drawing, '#' is filled. */ glyph: readonly string[] }
 /** The five threads of magic, by effect tag. Each has its own shape too, not only colour. */
 export const THREADS: Record<string, ThreadStyle> = {
-  weight: { name: 'Peso', color: 0x9a7bd6, second: 0x4a3a78, glyph: ['.......', '.#####.', '.#####.', '..###..', '..###..', '...#...', '#######'] },
-  echo: { name: 'Eco', color: 0x5fd4e8, second: 0x2b7f9c, glyph: ['####...', '#......', '#.####.', '#.#....', '#.#.###', '..#.#..', '....###'] },
-  veil: { name: 'Véu', color: 0x8b93a8, second: 0x3c4358, glyph: ['.#.#.#.', '#.#.#.#', '.#.#.#.', '#.....#', '.#.#.#.', '#.#.#.#', '.#.#.#.'] },
-  bond: { name: 'Laço', color: 0xf07ab4, second: 0x9c3a72, glyph: ['##.....', '##.....', '..#....', '...#...', '....#..', '.....##', '.....##'] },
-  breath: { name: 'Fôlego', color: 0x86dd7a, second: 0x3d8a4a, glyph: ['...#...', '..###..', '.#.#.#.', '...#...', '.#.#.#.', '..###..', '...#...'] },
+  weight: { name: 'Peso', color: 0xb07a3c, second: 0x5e3f22, glyph: ['.......', '.#####.', '.#####.', '..###..', '..###..', '...#...', '#######'] },
+  echo: { name: 'Eco', color: 0x58c4dd, second: 0x2b7f9c, glyph: ['####...', '#......', '#.####.', '#.#....', '#.#.###', '..#.#..', '....###'] },
+  veil: { name: 'Véu', color: 0x8d6bd1, second: 0x3f3166, glyph: ['.#.#.#.', '#.#.#.#', '.#.#.#.', '#.....#', '.#.#.#.', '#.#.#.#', '.#.#.#.'] },
+  bond: { name: 'Laço', color: 0xe0567a, second: 0x9c3a72, glyph: ['##.....', '##.....', '..#....', '...#...', '....#..', '.....##', '.....##'] },
+  breath: { name: 'Fôlego', color: 0x6fbf5b, second: 0x3d8a4a, glyph: ['...#...', '..###..', '.#.#.#.', '...#...', '.#.#.#.', '..###..', '...#...'] },
 };
 /** Other effects, by any of their tags. `rise`: particles go up; otherwise they fall. */
 export const STATUS: Record<string, { color: number; second: number; rise: boolean }> = {
