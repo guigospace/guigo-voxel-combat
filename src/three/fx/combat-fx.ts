@@ -1,11 +1,12 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { clamp, effects, muzzleOf, timeToContact, throwPath, yawTo, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { clamp, effects, heldGrenade, muzzleOf, timeToContact, throwPath, yawTo, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
 import { softenOutlines } from '../actor/outline.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
 import { Trail } from './trail.js';
 
+const SMOKE_CUBES = 120, SMOKE_SHADES = [0x6f777f, 0x7f878f, 0x8f979f, 0xa2a9b0, 0xb6bcc2];
 export interface FxOptions {
   /** Warnings turn to it. */
   camera?: Camera;
@@ -45,13 +46,18 @@ export class CombatFx {
   constructor(private readonly world: CombatWorld, scene: Object3D, private readonly actors: ActorLookup, options: FxOptions = {}) {
     this.options = { sides: 'group', outline: true, marks: true, softness: 0.35, flashes: true, trails: true, density: 1, ...options };
     this.group.name = 'CombatFx'; scene.add(this.group);
-    this.solid = new CubeBatch(this.group, 900); this.glow = new CubeBatch(this.group, 1400, 0.55); this.over = new CubeBatch(this.group, 420, 0.95); this.over.mesh.material.depthTest = false; this.over.mesh.renderOrder = 20;
+    this.solid = new CubeBatch(this.group, 1300); this.glow = new CubeBatch(this.group, 1400, 0.55); this.over = new CubeBatch(this.group, 420, 0.95); this.over.mesh.material.depthTest = false; this.over.mesh.renderOrder = 20;
     this.dust = new CubeParticles(this.group, 900);
     for (let i = 0; i < TRAILS; i++) this.trails.push(new Trail(this.group));
     const { events } = world;
     this.off = [
       events.on('hit', (h) => this.onHit(h)), events.on('block', (h) => this.onBlock(h)), events.on('parry', (h) => this.onParry(h)),
       events.on('guardBreak', ({ combatant: c }) => this.onBreak(c)),
+      events.on('duo', (e) => {
+        const { leader: a, partner: b, target: t } = e, at = t.position, gold = C.duo;
+        if (e.phase === 'start') { for (const c of [a, b]) { this.ring(c.position.x, c.position.y + 0.1, c.position.z, 0.2, 1.6, 0.45, gold, 0.12); this.rise(c, 10, gold, 0xffffff); } if (this.beams.length < 8) this.beams.push({ a, b, age: 0, life: 0.5, color: gold }); this.ring(at.x, at.y + 0.1, at.z, 3.4, t.radius + 0.3, 0.5, gold, 0.14); }
+        else if (e.phase === 'finish') { this.rise(a, 12, gold, 0xffffff); this.world.after(0.5, () => { this.ring(at.x, at.y + 0.1, at.z, 0.4, 5, 0.5, gold, 0.18); this.burst(t.center, 34, 5, gold, 0xffffff, 0.11, 0.7, 4); if (this.options.flashes) this.actors(t)?.flash(gold, 0.14); }); }
+      }),
       events.on('tactic', (e) => { this.held = e.place ? { ...e.place, range: e.range } : null; if (e.target) this.ring(e.target.position.x, e.target.position.y + 0.1, e.target.position.z, 2.2, e.target.radius + 0.3, 0.5, C.ally, 0.14); }),
       events.on('charged', ({ combatant: c }) => { this.ring(c.position.x, c.position.y + c.height * 0.5, c.position.z, 0.2, 1.3, 0.25, C.chargeFull, 0.08); if (this.options.flashes) this.actors(c)?.flash(C.chargeFull, 0.1); }),
       events.on('dodge', (e) => { const c = e.combatant; this.ghost(c, e.perfect ? C.parryPerfect : C.dodge, e.perfect ? 0.5 : 0.3); if (e.perfect) this.ring(c.position.x, c.position.y + 0.9, c.position.z, 0.3, 1.8, 0.35, C.dodge, 0.07); else this.puff(c, 5, 1.6); }),
@@ -73,12 +79,16 @@ export class CombatFx {
       events.on('shot', ({ combatant: c, weapon }) => this.onShot(c, weapon.id)),
       events.on('projectile', ({ projectile: p }) => {
         // the rules shoot from in front of the body; the eye expects the tip of the barrel
-        if (p.definition.look === 'grenade') { const t = p.owner.throwing && throwPath(this.world, p.owner); if (t) this.landings.set(p, { ...t.end, radius: t.radius }); return; }
+        if (p.definition.look === 'grenade' || p.definition.look === 'canister') { const t = p.owner.throwing && throwPath(this.world, p.owner); if (t) this.landings.set(p, { ...t.end, radius: t.radius }); return; }
         if (!p.owner.weapon?.gun || !this.actors(p.owner)?.muzzle(TIP)) return;
         const d = { x: TIP.x - p.position.x, y: TIP.y - p.position.y, z: TIP.z - p.position.z }; if (Math.hypot(d.x, d.y, d.z) < 1.6) this.fromBarrel.set(p, d);
         if (p.attack) this.onShot(p.owner, p.owner.weapon.id);
       }),
-      events.on('zone', ({ zone: z }) => { if (z.definition.look === 'explosion') this.onExplosion(z); }),
+      events.on('zone', ({ zone: z }) => { const { look, smoke, radius: r } = z.definition; if (look === 'explosion') this.onExplosion(z); else if (smoke) { const p = { x: z.position.x, y: z.position.y + 0.4, z: z.position.z }; this.burst(p, 26, r * 1.5, 0xd4d8dc, 0xa8b0b8, 0.3, 0.9, -0.8); } else if (look === 'flash') this.onFlash(z); }),
+      // a trap goes off at the end of its warning
+      events.on('zoneEnd', ({ zone: z }) => { if (z.definition.look === 'mine' && z.armed) this.onExplosion(z); }),
+      events.on('aid', (e) => { if (e.phase === 'end') this.rise(e.target, 12, 0xf4efe2, C.heal); }),
+      events.on('pinned', (e) => { if (e.on) this.puff(e.combatant, 8, 1.2); }),
       events.on('projectileEnd', ({ projectile: p, struck }) => {
         const l = lookOf(p.definition.look);
         if (p.definition.look === 'bullet') { if (!struck && p.age < p.definition.life - 0.02) this.burst(p.position, 4, 2.2, l.second, 0xfff0c0, 0.05, 0.3, 7); return; }
@@ -96,7 +106,7 @@ export class CombatFx {
     for (const t of this.trails) { const o = t.owner as Combatant | null; if (o && (!o.alive || !o.attack || !striking(o))) t.owner = null; t.update(o?.freeze ? dt * 0.15 : dt, this.trailColor.get(t) ?? C.playerTrail); }
     if (this.held) this.circle(this.glow, this.held.x, this.held.y + 0.05, this.held.z, this.held.range, 0.24, 0.03, C.ally, 48, this.options.reducedMotion ? 0 : this.time * 0.05);
     for (const z of world.zones) this.drawZone(z);
-    for (const p of world.projectiles) { this.drawProjectile(p, dt); const l = this.landings.get(p); if (l) this.blastArea(l, l.radius, C.telegraphDodge); }
+    for (const p of world.projectiles) { this.drawProjectile(p, dt); const l = this.landings.get(p); if (l) this.blastArea(l, l.radius, p.definition.look === 'canister' ? 0xd4d8dc : C.telegraphDodge); }
     if (this.options.player?.throwing) this.drawThrow(this.options.player);
     for (const g of this.ghosts) if (g.age < g.life) { g.age += dt; this.silhouette(g.x, g.y, g.z, g.yaw, g.height, g.radius, g.color, Math.max(0, 1 - g.age / g.life)); }
     for (const r of this.rings) if (r.age < r.life) { r.age += dt; const u = Math.min(1, r.age / r.life), e = 1 - (1 - u) ** 2; this.circle(this.glow, r.x, r.y + r.lift * u, r.z, r.from + (r.to - r.from) * e, r.size * (1 - u * 0.8), r.size * (1 - u * 0.8), r.color, 26, 0); }
@@ -125,6 +135,19 @@ export class CombatFx {
     for (let i = 0, k = this.amount(big ? 7 : 1); i < k; i++) this.dust.emit(from.x, from.y, from.z, s * (1 + Math.random() * 2) + (Math.random() - 0.5), 0.3 + Math.random() * 0.5, n * (1 + Math.random() * 2) + (Math.random() - 0.5), big ? 0.09 : 0.05, 0.4, C.dust, -0.6, 4);
     if (weapon === 'rocketLauncher') { for (let i = 0, k = this.amount(10); i < k; i++) this.dust.emit(from.x - s * 1.2, from.y, from.z - n * 1.2, -s * (2 + Math.random() * 3), Math.random(), -n * (2 + Math.random() * 3), 0.13, 0.6, C.dust, -0.4, 3); return; }
     const size = big ? 0.045 : 0.03, out = 1.3 + Math.random() * 0.6; this.dust.emit(from.x - s * 0.45, from.y + 0.03, from.z - n * 0.45, -n * out, 1.6 + Math.random() * 0.6, s * out, size, 0.6, weapon === 'shotgun' ? 0xc4302b : 0xe0b050, 9, 0.6);
+  }
+  private onFlash(z: Zone): void {
+    const p = { x: z.position.x, y: z.position.y + 0.8, z: z.position.z }, r = z.definition.radius; this.ring(p.x, p.y, p.z, 0.2, r, 0.3, 0xffffff, 0.24);
+    this.burst(p, 34, r * 3, 0xffffff, 0xfff6d0, this.options.reducedMotion ? 0.09 : 0.2, 0.35, 1);
+  }
+  /** Big slow cubes that turn on the spot; the ones too near the camera leave, so that who is inside still sees something. */
+  private drawSmoke(z: Zone, left: number): void {
+    const p = z.position, r = z.radius * Math.min(1, 0.25 + z.age * 1.6), eye = this.options.camera?.position, t = this.options.reducedMotion ? 0 : this.time, high = z.definition.height ?? 2.5, k = Math.min(1, left / 1.2);
+    for (let i = 0; i < SMOKE_CUBES; i++) {
+      const u = (i * 0.618034) % 1, a = i * 2.39996 + t * (0.05 + u * 0.07), d = Math.sqrt((i + 0.5) / SMOKE_CUBES) * r * 0.96, y = p.y + 0.25 + u * (high - 0.45) * Math.sqrt(Math.max(0.12, 1 - 0.8 * (d / r) ** 2)) + Math.sin(t * 0.7 + i) * 0.08, x = p.x + Math.sin(a) * d, w = p.z + Math.cos(a) * d; let size = (0.5 + ((i * 0.37) % 1) * 0.45) * k * Math.min(1, 0.4 + z.age * 2);
+      if (eye) { const near = Math.hypot(eye.x - x, eye.y - y, eye.z - w); if (near < 3.4) size *= Math.max(0, (near - 1.6) / 1.8); }
+      if (size > 0.02) this.solid.box(x, y, w, size, size * 0.85, size, SMOKE_SHADES[(i * 7 + (u < 0.4 ? 0 : 2)) % (u < 0.4 ? 3 : 5)]!, a * 1.7);
+    }
   }
   private onExplosion(z: Zone): void {
     const p = { x: z.position.x, y: z.position.y + 0.5, z: z.position.z }, r = z.definition.radius;
@@ -225,6 +248,11 @@ export class CombatFx {
   }
   private drawZone(z: Zone): void {
     const d = z.definition, look = lookOf(d.look), p = z.position, delay = d.delay ?? 0, friendly = z.owner.team === this.options.player?.team;
+    if (d.smoke) { this.drawSmoke(z, d.duration - z.age); return; }
+    if (d.trigger && !z.armed) { // a trap: small, with a light that blinks
+      const on = (z.waited ?? 0) < 0.8 || Math.sin(this.time * 6) > 0.4; this.solid.box(p.x, p.y + 0.05, p.z, 0.34, 0.1, 0.34, 0x4a5238); this.solid.box(p.x, p.y + 0.12, p.z, 0.16, 0.06, 0.16, 0x2f3528); if (on) this.solid.box(p.x, p.y + 0.17, p.z, 0.08, 0.06, 0.08, friendly ? C.ally : C.telegraphDodge);
+      if (friendly) this.circle(this.glow, p.x, p.y + 0.04, p.z, d.trigger, 0.08, 0.03, C.ally, 18, 0); return;
+    }
     if (z.age < delay) {
       const u = z.age / delay, color = friendly ? look.color : C.telegraphDodge, n = Math.min(56, Math.ceil(16 + d.radius * 9));
       this.circle(this.glow, p.x, p.y + 0.04, p.z, d.radius, 0.1, 0.05, color, n, 0);
@@ -250,8 +278,8 @@ export class CombatFx {
   private readonly landings = new WeakMap<Projectile, { x: number; y: number; z: number; radius: number }>();
   /** The arc of the grenade in the hand, where it lands and all that it reaches. Seen through walls, because it goes over them. */
   private drawThrow(c: Combatant): void {
-    if (c.throwing!.gone) return; const path = throwPath(this.world, c); if (!path) return;
-    const color = path.caught.length ? C.telegraphDodge : C.chargeFull, look = lookOf(c.grenade!.look), h = this.actors(c)?.offHand?.(TIP) ?? path.points[0]!;
+    if (c.throwing!.gone) return; const path = throwPath(this.world, c), { smoke } = c.throwing!; if (!path) return;
+    const color = smoke ? 0xd4d8dc : path.caught.length ? C.telegraphDodge : C.chargeFull, look = lookOf(heldGrenade(c)?.look ?? 'grenade'), h = this.actors(c)?.offHand?.(TIP) ?? path.points[0]!;
     for (const q of look.parts) this.solid.box(h.x + q[0], h.y + q[1], h.z + q[2], q[3], q[4], q[5], q[6], 0);
     // dots that run along it, evenly spaced
     let left = 0.7 + ((this.options.reducedMotion ? 0 : this.time * 2) % 0.5), dots = 0;
@@ -260,7 +288,7 @@ export class CombatFx {
       for (; left <= l && dots < 70; left += 0.5, dots++) { const u = left / l; this.over.box(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u, 0.07, 0.07, 0.07, color, c.yaw); } left -= l;
     }
     this.blastArea(path.end, path.radius, color);
-    for (const t of path.caught) this.circle(this.over, t.position.x, t.position.y + 0.06, t.position.z, t.radius + 0.2, 0.1, 0.05, color, 10, this.time * 2);
+    if (!smoke) for (const t of path.caught) this.circle(this.over, t.position.x, t.position.y + 0.06, t.position.z, t.radius + 0.2, 0.1, 0.05, color, 10, this.time * 2);
   }
   /** Edge and centre of an explosion that is coming, lying on the ground whatever its shape. */
   private blastArea(at: { x: number; y: number; z: number }, radius: number, color: number): void {

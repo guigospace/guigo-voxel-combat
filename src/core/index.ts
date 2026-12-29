@@ -8,6 +8,8 @@ export * from './enemy.js';
 export * from './events.js';
 export * from './firearm.js';
 export * from './grenade.js';
+export * from './suppression.js';
+export * from './aid.js';
 export * from './hit.js';
 export * from './gait.js';
 export * from './mount.js';

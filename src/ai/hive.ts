@@ -43,9 +43,9 @@ export class Hive {
   /** Where the others of its team are, or are going to. */
   places(self: Combatant): Vec3[] { for (const c of this.claims.keys()) if (!c.alive) this.claims.delete(c); return this.world.combatants.filter((c) => c !== self && c.alive && c.team === self.team && c.gun).map((c) => this.claims.get(c)?.position ?? c.position); }
   taken(self: Combatant, spot: CoverSpot, room = 2.4): boolean { return this.places(self).some((p) => flatDistance(p, spot.position) < room); }
-  private mover: { who: Combatant; until: number } | null = null;
-  /** One changes place while the others keep shooting. */
-  moving(self: Combatant, seconds = 0.5): boolean { const m = this.mover; if (m && m.who !== self && m.who.alive && m.until > this.world.time) return false; this.mover = { who: self, until: this.world.time + seconds }; return true; }
+  private readonly movers = new Map<string, { who: Combatant; until: number }>();
+  /** In each team, one changes place while the others keep shooting. */
+  moving(self: Combatant, seconds = 0.5): boolean { const m = this.movers.get(self.team); if (m && m.who !== self && m.who.alive && m.until > this.world.time) return false; this.movers.set(self.team, { who: self, until: this.world.time + seconds }); return true; }
   release(holder: Combatant): void { this.tokens = this.tokens.filter((t) => t.holder !== holder); }
   count(target: Combatant, kind: TokenKind): number { return this.tokens.filter((t) => t.target === target && t.kind === kind && t.until > this.world.time).length; }
 }

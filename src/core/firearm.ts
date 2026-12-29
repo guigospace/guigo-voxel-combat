@@ -3,6 +3,7 @@ import type { ProjectileDefinition } from './attack.js';
 import { COVER_RULES, HOT } from './cover.js';
 import type { Combatant } from './combatant.js';
 import { Registry } from './registry.js';
+import { PRESSURE_RULES } from './suppression.js';
 import { clamp, flatDistance, forward, yawTo, type Vec3 } from './types.js';
 import type { CombatWorld } from './world.js';
 
@@ -83,6 +84,8 @@ export const GUN_RULES = {
   ammoOnKill: 0.5,
   /** Reloads by itself when the trigger is pulled with the magazine empty. */
   autoReload: true,
+  /** Extra damage of a shot from the side or the back of who is behind a cover, and the angle that counts, radians. */
+  flank: 1.3, flankAngle: 1.15,
   swapTime: 0.45, proneDown: 0.6, proneUp: 0.5, proneSpeed: 0.24,
 };
 
@@ -93,7 +96,7 @@ export const scoped = (c: Combatant): boolean => Boolean(c.aiming && c.gun && c.
 export function spreadOf(c: Combatant): number {
   const d = c.weapon?.gun, g = c.gun; if (!d || !g) return 0;
   const s = d.spread, steady = c.prone ? GUN_RULES.prone : c.crouching ? GUN_RULES.crouching : 1, still = Math.hypot(c.velocity.x, c.velocity.z) > 0.6 ? GUN_RULES.moving : 1;
-  return (s.hip + (s.aim * sightOf(c)!.spread - s.hip) * g.aimed) * steady * still * (c.grounded ? 1 : GUN_RULES.air) + g.bloom * steady;
+  return (s.hip + (s.aim * sightOf(c)!.spread - s.hip) * g.aimed) * steady * still * (c.grounded ? 1 : GUN_RULES.air) * (c.pinned ? PRESSURE_RULES.spread : 1) + g.bloom * steady;
 }
 /** Where shots come from: the height of the gun in each posture, ahead of the body. */
 export function muzzleOf(c: Combatant, yaw = c.yaw): Vec3 {

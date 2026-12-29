@@ -31,6 +31,8 @@ export type Command =
   | { type: 'revive' }
   /** Climbs on the mount beside, gets off, or whistles for one's own. */
   | { type: 'mount' }
+  /** First aid: drags the fallen one beside (again: lets go), or bandages itself or who is beside. */
+  | { type: 'aid' }
   /** Lets go of the grenade that `intent.throw` was aiming. */
   | { type: 'throw' }
   /** Next set of `combatant.loadout`, or a certain one. */
@@ -51,10 +53,14 @@ export interface Intent {
   trigger: boolean;
   /** Holds a grenade and aims it. It leaves with the `throw` command; without it, it is put away. */
   throw: boolean;
+  /** With `throw`: smoke instead of a grenade. */
+  smoke: boolean;
+  /** Where a brain wants to throw; players use the crosshair or the lock. */
+  throwAt: Vec3 | null;
   /** Where the camera (or the eyes) point: free aim and target choice. */
   aimYaw: number; aimPitch: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, aimYaw: 0, aimPitch: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, smoke: false, throwAt: null, aimYaw: 0, aimPitch: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';

@@ -125,11 +125,11 @@ export class PlayerInput {
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
-    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.throw = a.has('grenade');
+    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
     // only firearms fight lying down
     if (c.mount) a.stand();
     if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();
-    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show((a.gun || c.party) && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true, c.party);
+    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show((a.gun || c.party) && !c.mount, a.gun, c.loadout.length > 1, c.grenade !== null, c.mount !== null || c.steed?.alive === true, c.party, c.smokes > 0, c.blocks > 0);
     // flicking the right stick changes target
     if (c.lock && Math.abs(this.flickX) > 0.8) { if (!this.flicked) c.press({ type: 'lock', direction: this.flickX > 0 ? 1 : -1 }); this.flicked = true; } else if (Math.abs(this.flickX) < 0.4) this.flicked = false;
     for (const command of a.commands) c.press(command);

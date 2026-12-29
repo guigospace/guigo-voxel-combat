@@ -65,7 +65,7 @@ export class FighterBrain implements Brain {
 
   think(world: CombatWorld, self: Combatant, dt: number): void {
     this.home ??= { ...self.position }; if (world.time <= dt * 2) this.homeYaw = self.yaw;
-    const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.crouch = i.trigger = false; i.aimYaw = self.yaw;
+    const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.crouch = i.trigger = i.throw = i.smoke = false; i.throwAt = null; i.aimYaw = self.yaw;
     if (self.freeze > 0) return;
     this.senses.update(world, self, dt);
     this.wait -= dt; this.retreat -= dt;

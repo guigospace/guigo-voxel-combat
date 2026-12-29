@@ -181,6 +181,11 @@ e ouça `control`. A câmera lenta (`SlowMotion`, números em `SLOW_RULES`) tamb
 
 Táticas são dados: `tactics.register({ id, name, description, icon, focus | spread | around, leash, range })`; `flank`, `suppress`, `ambush` e `cooldown` também são opções; as oito primeiras vão para a roda, e `party.command(id)` usa qualquer uma (evento `tactic`).
 
+Ataque combinado: `party.union.strike(aliado?)`, com a barra em `party.union.value` (0 a 1). O que cada papel faz está no registro `duos`, com o id do papel: `{ id, name, opener, finisher }`, e cada parte tem um ataque comum. Um papel sem registro usa o do Duelista. `DUO_RULES` tem os ganhos da barra; os eventos são `union` (encheu) e `duo` (`start`, `finish`, `end`).
+
+Armas de fogo: os papéis `assault`, `support`, `scout`, `sniper`, `medic` e `demolisher` usam `kit` (`grenades`, `smokes`, `bandages`, `sidearm`) e `aid` (rapidez para curar e levantar). Para a vida em blocos, crie o jogador com `blocks: 4, bandages: 2, smokes: 1`: os aliados seguem o líder. Os números estão em `PRESSURE_RULES`, `AID_RULES`, `SQUAD_RULES` e `GUN_RULES.flank`.
+Num ataque, `projectile.pressure` diz quanto a bala pressiona, `ghost` atravessa paredes, `zone.smoke` é fumaça, `zone.trigger` é armadilha, `free` não gasta munição e `arc` dispensa linha de tiro. Granadas novas aceitam `zone`. Nas táticas, `for: 'guns' | 'blades'` escolhe a roda. Eventos: `pinned`, `aid` e `callout` (as frases ficam em `CALLOUTS`).
+
 Regras de aliados: `party.setRules(0, [{ when: 'group_hurt', then: 'ability' }])`. As partes são dados nos registros `conditions` (`find` devolve quem achou, `true` ou `false`) e `responses` (`act` devolve `false` quando não dá agora, e a próxima regra tem a vez). `ruleFits` diz se combinam e `RULE_ADVICE` tem a sugestão de cada papel.
 
 Um inimigo com `boss: true` cresce com o grupo: `PARTY_RULES.boss` diz quanto por aliado, e `group: { health, guard, power }` muda isso para ele. Em `brainOptions`, `outnumbered` encurta as pausas quando está cercado, `restless` é a chance de mudar de alvo depois de um ataque e `reinforce` é o ataque que chama ajuda a cada fase.

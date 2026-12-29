@@ -22,6 +22,7 @@ for (const e of [
   { id: 'dragon_boss', name: 'O dragão das sombras', enemies: [at('shadow_dragon', 0, 0)] },
   { id: 'gun_gang', name: 'Bando armado', enemies: [at('raider', -2.5, 2), at('breacher', 2, 0), at('marksman', 1, 9)] },
   { id: 'gun_siege', name: 'Cerco armado', enemies: [at('raider', -6, 1), at('raider', 6, 2), at('breacher', 0, 3), at('breacher', -2.5, 6), at('marksman', 3, 9)] },
+  { id: 'gun_war', name: 'Batalha armada', enemies: [at('raider', -7, 1), at('raider', 7, 1), at('raider', 0, 5), at('breacher', -3, 3), at('breacher', 4, 4), at('breacher', 0.5, 8), at('marksman', -5, 9), at('marksman', 5, 10)] },
   { id: 'shooting_range', name: 'Campo de tiro', enemies: [at('dummy', -3, -4), at('dummy', 0, 1), at('dummy', 3.5, 6), at('dummy', -2, 9)] },
   { id: 'great_battle', name: 'Grande batalha (para o grupo)', enemies: [at('bandit', -5, 3), at('bandit', 5, 3), at('shield_guard', -1.5, 4), at('spearman', 1.8, 5), at('brute', 0, 9), at('rogue', -8, 9), at('bandit_archer', -4, 13), at('bandit_archer', 5, 13), at('shaman', 0, 15)] },
   { id: 'open_field', name: 'Campo aberto', enemies: [at('bandit', -6, 6), at('bandit', 5, 8), at('spearman', 0, 14), at('shield_guard', 9, 18), at('bandit_archer', -10, 20), at('bandit', -14, 12)] },

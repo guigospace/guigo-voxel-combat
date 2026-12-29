@@ -2,6 +2,7 @@ import type { AttackDefinition } from './attack.js';
 import type { Combatant } from './combatant.js';
 import { paceOf, RIDE_RULES, rearUp } from './mount.js';
 import { BASE_STATS } from './stats.js';
+import { GUN_RULES } from './firearm.js';
 import { STUN_LEVEL, angleDelta, clamp, forward, type Stun, type Vec3 } from './types.js';
 import type { CombatWorld } from './world.js';
 
@@ -37,6 +38,8 @@ export interface HitResult {
   counter: boolean;
   /** Struck the head. */
   head: boolean;
+  /** A bullet from the side or the back of the cover of the target. */
+  flank?: boolean;
   /** In a parry: 0 to 1, how well the weapon stood up to the other one. */
   parryStrength: number;
   killed: boolean;
@@ -112,6 +115,7 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   if (attacker.mount && !options.from && !options.echo) damage *= 1 + RIDE_RULES.momentum * paceOf(attacker.mount);
   if (stealth === 'unseen') { damage *= attacker.stat('sneak'); guardDamage *= 2; } else if (stealth === 'crouch') damage *= RULES.crouchDamage;
   if (target.state === 'broken') damage *= RULES.brokenDamage;
+  const flank = target.cover !== null && Boolean(options.from) && spec.kind === 'ranged' && attacker.gun !== null && Math.abs(angleDelta(target.cover.yaw, yaw + Math.PI)) > GUN_RULES.flankAngle; if (flank) damage *= GUN_RULES.flank;
 
   if (parried) {
     const [stopped, effect] = target.shield ? [1, 1] : RULES.parry[parryRank(target.stat('tier'), spec.tier ?? attacker.stat('tier'))];
@@ -136,9 +140,9 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   damage = Math.max(0, damage);
   // blows from the ground and blasts reach both
   const mount = target.mount && !options.echo && (options.area || !options.from) ? target.mount : null, share = mount && !parried ? damage * RIDE_RULES.shared : 0; damage -= share;
-  target.health = Math.max(0, target.health - damage);
+  target.health = Math.max(0, target.health - damage); if (damage > 0) target.sinceHurt = 0;
   const point = { x: target.position.x - Math.sin(yaw) * target.radius, y: clamp((options.from?.y ?? from.y + attacker.height * 0.6), target.position.y + 0.2, target.position.y + target.height), z: target.position.z - Math.cos(yaw) * target.radius };
-  const result: HitResult = { attacker, target, spec, attack: options.attack ?? null, outcome: parried ? 'parry' : blocked ? 'block' : 'hit', damage, guardDamage, stun, stealth, counter, head: options.head ?? false, parryStrength: strength, killed: target.health <= 0, yaw, point };
+  const result: HitResult = { attacker, target, spec, attack: options.attack ?? null, outcome: parried ? 'parry' : blocked ? 'block' : 'hit', damage, guardDamage, stun, stealth, counter, head: options.head ?? false, ...(flank ? { flank } : {}), parryStrength: strength, killed: target.health <= 0, yaw, point };
   target.awareness.set(attacker.id, 1); world.addThreat(target, attacker, damage + guardDamage * RULES.threatGuard);
   if (guardDamage > 0) { world.damageGuard(target, guardDamage, attacker); }
   if (!parried && !result.killed) { if (target.state !== 'broken' || STUN_LEVEL[stun] >= 3) world.stagger(target, stun, yaw, push); else { const [x, z] = forward(yaw); target.velocity.x += x * push * 0.4; target.velocity.z += z * push * 0.4; } }

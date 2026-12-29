@@ -6,6 +6,10 @@ import type { HitSpec } from '../core/hit.js';
 import { flatDistance, forward, yawTo } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
 import { drag } from '../magic/tools.js';
+import { addBandages } from '../core/aid.js';
+import { addAmmo } from '../core/firearm.js';
+import { addGrenades, addSmokes, hurl } from '../core/grenade.js';
+import { pressOn } from '../core/suppression.js';
 
 declare module '../core/attack.js' {
   interface StepTypes {
@@ -19,6 +23,14 @@ declare module '../core/attack.js' {
     chain: { jumps: number; range: number; keep: number; look: string; hit: HitSpec };
     /** Hits the target, `bonus` times harder when its guard is broken or its health is below this part. */
     execute: { range: number; below: number; bonus: number; hit: HitSpec };
+    /** Throws a grenade of the registry over what is in the way: to the target, ahead, or `ahead` metres towards it. `scatter`: metres around. */
+    toss: { grenade: string; ahead?: number; scatter?: number };
+    /** Presses down everyone with a firearm around the target, or around who uses it. */
+    press: { radius: number; amount: number; place?: 'self' | 'target' };
+    /** Something for every enemy around that is not out of sight. */
+    reveal: { range: number; effect: string };
+    /** Hands out what a group with firearms spends. `ammo` in magazines. */
+    supply: { range: number; ammo?: number; grenades?: number; smokes?: number; bandages?: number };
     /** Enemies lose sight of who uses it. */
     forgotten: Record<never, never>;
   }
@@ -61,6 +73,22 @@ registerStep('execute', {
   start({ world, attacker, attack, step }) {
     const t = attacker.lock; if (!t?.alive || flatDistance(t.position, attacker.position) - t.radius > step.range) return; attacker.yaw = yawTo(attacker.position, t.position);
     world.hit(attacker, t, step.hit, { attack, power: t.state === 'broken' || need(t) < step.below ? step.bonus : 1 });
+  },
+});
+registerStep('toss', {
+  start({ world, attacker, step }) {
+    const t = attacker.lock, p = attacker.position, a = t ? yawTo(p, t.position) : attacker.yaw, d = step.ahead ?? (t ? flatDistance(p, t.position) : 9), r = (step.scatter ?? 0) * Math.sqrt(world.random()), b = world.random() * Math.PI * 2;
+    hurl(world, attacker, step.grenade, { x: p.x + Math.sin(a) * d + Math.sin(b) * r, y: p.y, z: p.z + Math.cos(a) * d + Math.cos(b) * r });
+  },
+});
+registerStep('press', { start({ world, attacker, step }) { const at = step.place === 'self' ? attacker.position : attacker.lock?.position; if (at) for (const o of world.enemiesOf(attacker)) if (flatDistance(o.position, at) <= step.radius) { pressOn(world, o, step.amount, attacker); world.applyEffect(o, 'pinned', attacker); } } });
+registerStep('reveal', { start({ world, attacker, step }) { for (const o of world.enemiesOf(attacker)) if (o.stat('visibility') > 0 && flatDistance(o.position, attacker.position) <= step.range) world.applyEffect(o, step.effect, attacker); } });
+registerStep('supply', {
+  start({ world, attacker, step }) {
+    for (const c of mates(world, attacker, step.range)) {
+      if (!c.alive) continue; if (step.ammo) for (const w of new Set([c.weapon, ...c.loadout.map((l) => l.weapon)])) if (w?.gun) addAmmo(world, c, Math.ceil(w.gun.magazine * step.ammo), w);
+      if (step.grenades) addGrenades(world, c, step.grenades); if (step.smokes) addSmokes(world, c, step.smokes); if (step.bandages) addBandages(world, c, step.bandages);
+    }
   },
 });
 registerStep('forgotten', { start({ world, attacker }) { for (const o of world.enemiesOf(attacker)) { o.awareness.set(attacker.id, 0); o.threat.delete(attacker.id); if (o.lock === attacker) world.setLock(o, null); if (o.taunt === attacker) o.taunt = null; } } });

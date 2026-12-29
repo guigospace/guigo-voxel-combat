@@ -8,12 +8,12 @@ import './steps.js';
 
 type Hit = Omit<Parameters<typeof hitOf>[0], 'damage'> & { damage: number };
 /** The strength does not come from the weapon: `damage` 1 is 10 points. */
-const hit = (o: Hit): HitSpec => ({ ...hitOf({ kind: 'heavy', stun: 'stagger', ...o }), power: 10 });
-const magic = (o: Hit): HitSpec => hit({ kind: 'magic', parryable: false, ...o });
-const help = (effect: string, on: 'self' | 'allies' | 'target', range = 12): AttackStep => ({ do: 'effect', time: 0, effect, on, range });
+export const hit = (o: Hit): HitSpec => ({ ...hitOf({ kind: 'heavy', stun: 'stagger', ...o }), power: 10 });
+export const magic = (o: Hit): HitSpec => hit({ kind: 'magic', parryable: false, ...o });
+export const help = (effect: string, on: 'self' | 'allies' | 'target', range = 12): AttackStep => ({ do: 'effect', time: 0, effect, on, range });
 
 interface Moves { motion: Motion; windup: number; active?: number; recovery?: number; extra?: Partial<AttackDefinition> }
-const ability = (role: string, id: string, name: string, description: string, cooldown: number, aim: AbilityDefinition['aim'] | `near ${number}`, range: number, m: Moves, ...steps: AttackStep[]): AbilityDefinition => ({
+export const ability = (role: string, id: string, name: string, description: string, cooldown: number, aim: AbilityDefinition['aim'] | `near ${number}`, range: number, m: Moves, ...steps: AttackStep[]): AbilityDefinition => ({
   id: `${role}_${id}`, role, name, description, cooldown, range, ...(aim === 'enemy' || aim === 'self' ? { aim } : { aim: 'self', near: Number(aim.slice(5)) }),
   attack: { id: `${role}_${id}`, name, motion: m.motion, windup: m.windup, active: m.active ?? 0.12, recovery: m.recovery ?? 0.4, stamina: 0, armor: 2, tracking: 720, noise: 8, steps, ...m.extra },
 });

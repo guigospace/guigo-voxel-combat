@@ -1,8 +1,12 @@
 export { ABILITIES, abilitiesOf } from './abilities.js';
+export { GUN_ABILITIES } from './gun-abilities.js';
 export { PARTY_EFFECTS } from './effects.js';
 export * from './companion.js';
 export * from './party.js';
 export * from './roles.js';
+export * from './duo.js';
+export * from './gunfight.js';
+export { GUN_ROLES, GUN_ROLE_OF, SQUAD_SHOTS } from './gun-roles.js';
 export * from './rules.js';
 export * from './slow-motion.js';
 export * from './hold-choice.js';

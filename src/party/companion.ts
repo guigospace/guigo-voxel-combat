@@ -1,5 +1,6 @@
 import { BEHAVIOURS } from '../ai/behaviours.js';
-import { DEFAULT_STYLE, FighterBrain, type BrainStyle } from '../ai/brain.js';
+import { DEFAULT_STYLE, type BrainStyle } from '../ai/brain.js';
+import { GunnerBrain } from '../ai/gunner.js';
 import { AttackPicker } from '../ai/picker.js';
 import { hiveOf } from '../ai/hive.js';
 import { goTo, steer } from '../ai/steering.js';
@@ -7,26 +8,30 @@ import { ABILITY, type AbilityDefinition } from '../core/ability.js';
 import type { Combatant } from '../core/combatant.js';
 import { angleDelta, flatDistance, forward, yawTo, type Vec3 } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
+import { hideaway, inTheWay, offLine, SQUAD_RULES, threatsAt } from './gunfight.js';
 import type { Party } from './party.js';
 import { postures, type PostureDefinition, type RoleDefinition } from './roles.js';
 import { conditions, responses, RULE_LIMITS, type Rule } from './rules.js';
 
 /** Places around the leader, metres: to its side and behind, out of the way of the camera. */
 export const PLACES = [[-2.1, -0.5], [2.1, -0.5], [-3.7, -1.3]] as const;
-type Arms = Pick<RoleDefinition, 'attacks' | 'brain'>;
-const GUNS: Arms = { attacks: ['gun_burst', 'gun_spray', 'kick_away'], brain: 'ranged' }, BOW: Arms = { attacks: ['arrow_shot', 'arrow_fan', 'arrow_volley', 'kick_away', 'heavy_arrow'], brain: 'ranged' }, MAGIC: Arms = { attacks: ['hex_bolts', 'fireball', 'kick_away', 'heavy_hex'], brain: 'caster' };
+type Arms = Pick<RoleDefinition, 'attacks' | 'brain' | 'style'>;
+const gun = (attack: string, style: Partial<BrainStyle>): Arms => ({ attacks: [attack, 'kick_away'], brain: 'gunner', style }), BOW: Arms = { attacks: ['arrow_shot', 'arrow_fan', 'arrow_volley', 'kick_away', 'heavy_arrow'], brain: 'ranged' }, MAGIC: Arms = { attacks: ['hex_bolts', 'fireball', 'kick_away', 'heavy_hex'], brain: 'caster' };
 /** How a companion fights with each weapon when it is not the one of its role. Add the ones of your game. */
 export const ARMS: Record<string, Arms> = {
   sword1H: { attacks: ['blade_cut', 'blade_backhand', 'blade_overhead', 'heavy_cleave'], brain: 'melee' }, sword2H: { attacks: ['blade_cut', 'blade_backhand', 'blade_combo', 'blade_overhead', 'heavy_cleave'], brain: 'melee' },
   axe2H: { attacks: ['blade_overhead', 'blade_whirl', 'heavy_crush'], brain: 'melee' }, spear: { attacks: ['pike_thrust', 'pike_dash', 'blade_whirl', 'heavy_pierce'], brain: 'melee' }, dagger: { attacks: ['stab_flurry', 'blade_backhand', 'heavy_frenzy'], brain: 'skirmisher' },
   shield: { attacks: ['shield_bash', 'kick_away'], brain: 'melee' }, bow: BOW, crossbow: BOW, staff: MAGIC, wand: MAGIC,
-  pistol: GUNS, smg: GUNS, rifle: GUNS, minigun: GUNS, rocketLauncher: GUNS, shotgun: { attacks: ['gun_buckshot', 'kick_away'], brain: 'melee' }, sniper: { attacks: ['heavy_snipe', 'gun_burst', 'kick_away'], brain: 'ranged' },
+  pistol: gun('squad_pistol', { distance: [8, 14] }), smg: gun('squad_auto', { distance: [6, 11], flank: 1 }), rifle: gun('squad_burst', { distance: [8, 14] }), minigun: gun('squad_hose', { distance: [9, 17], suppress: 1, stay: 10 }),
+  rocketLauncher: gun('squad_rocket', { distance: [9, 17], suppress: 1 }), shotgun: gun('squad_shells', { distance: [4, 8], flank: 1, stay: 4 }), sniper: gun('squad_snipe', { distance: [14, 24], stay: 12, suppress: 0 }),
 };
+/** Fire and movement: what changes in who stays shooting, and in who advances. */
+const PIN: Partial<BrainStyle> = { suppress: 1, stay: 30, flank: 0.3 }, ADVANCE: Partial<BrainStyle> = { stay: 2.5, flank: 1.2 };
 /** Metres: runs to catch up, gives up walking and appears near the leader. */
 export const COMPANION_RULES = { hurry: 6, lost: 30, orderTime: 5 };
 
-/** Fights beside a leader: follows, chooses whom to fight by its role, lifts the fallen and obeys orders. */
-export class CompanionBrain extends FighterBrain {
+/** Fights beside a leader. With a firearm, from cover to cover around it; with anything else, like the others. Follows, chooses whom to fight by its role, lifts the fallen and obeys orders. */
+export class CompanionBrain extends GunnerBrain {
   posture: PostureDefinition = postures.get('balanced');
   /** "If… then…", the first ones first. Set them with `party.setRules`. */
   rules: readonly Rule[] = [];
@@ -41,24 +46,26 @@ export class CompanionBrain extends FighterBrain {
     super(role.attacks, { ...DEFAULT_STYLE, ...BEHAVIOURS[role.brain], ...role.style, wander: 0 }); this.usual = { ...this.style };
   }
   /** Fights with what is in the hands, that may not be the weapon of its role. */
-  arm(self: Combatant): void {
-    // someone who can put a firearm away fights better with the other weapon
-    if (self.gun && self.role !== 'marksman') { const other = self.loadout.findIndex((l) => l.weapon && !l.weapon.gun); if (other >= 0) self.press({ type: 'swap', slot: other }); }
-    this.armed = null;
-  }
+  arm(): void { this.armed = null; }
+  /** Has a firearm in the hands. */
+  private gunning = false;
+  protected override get covers(): boolean { return this.gunning; }
   private armed: string | null = null;
   private suit(self: Combatant): void {
-    const id = self.weapon?.id ?? ''; if (id === this.armed) return; const own = id === this.role.weapon, a = own ? this.role : ARMS[id] ?? (self.gun ? ARMS['rifle']! : self.weapon?.ranged ? ARMS['bow']! : ARMS['sword2H']!); this.armed = id;
-    this.plan = null; this.picker = new AttackPicker(a.attacks); this.usual = { ...DEFAULT_STYLE, ...BEHAVIOURS[a.brain], ...(own ? this.role.style : {}), wander: 0 }; this.setPosture(this.posture.id);
+    const id = self.weapon?.id ?? ''; if (id === this.armed) return; const own = id === this.role.weapon, a = own ? this.role : ARMS[id] ?? (self.gun ? ARMS['rifle']! : self.weapon?.ranged ? ARMS['bow']! : ARMS['sword2H']!); this.armed = id; this.gunning = self.gun !== null;
+    this.plan = null; this.picker = new AttackPicker(a.attacks); this.usual = { ...DEFAULT_STYLE, ...BEHAVIOURS[a.brain], ...a.style, wander: 0 }; this.setPosture(this.posture.id);
   }
   /** The player leaves this body to it, or takes it. */
-  settle(world: CombatWorld, self: Combatant): void { this.order = null; this.rescue = null; this.target = null; this.preferred = null; this.fleeing = 0; this.setStance(null); this.settled = false; this.dropPlan(world, self); hiveOf(world).release(self); }
+  settle(world: CombatWorld, self: Combatant): void { this.order = null; this.rescue = null; this.target = null; this.preferred = null; this.fleeing = 0; this.tossing = this.haven = null; this.setStance(null); if (this.spot) this.abandon(world, self); this.settled = false; this.dropPlan(world, self); hiveOf(world).release(self); }
   override think(world: CombatWorld, self: Combatant, dt: number): void {
     this.suit(self);
     // on foot, and out of the cover the player left it in
     if (self.mount) { const i = self.intent; i.x = i.z = 0; i.sprint = i.guard = i.trigger = false; if (!self.buffered) self.press({ type: 'mount' }); return; }
-    if (self.cover && !self.buffered) self.press({ type: 'cover' });
+    if (self.cover && !self.buffered && (!this.gunning || this.stage !== 'hold')) self.press({ type: 'cover' });
+    this.takeTurns(world);
     if (self.alive) { this.party.watch(); this.consult(world, self); }
+    // any other order now would take the place of this one
+    if (self.buffered?.command.type === 'swap') return;
     super.think(world, self, dt);
   }
   setPosture(id: string): void { this.posture = postures.get(id); this.adopt(); }
@@ -89,15 +96,15 @@ export class CompanionBrain extends FighterBrain {
   fallBack(world: CombatWorld): boolean { if (world.time < this.fleeing) return true; if (world.time < this.rested) return false; this.fleeing = world.time + RULE_LIMITS.flee; this.rested = this.fleeing + RULE_LIMITS.rest; return true; }
   private flee(world: CombatWorld, self: Combatant): boolean {
     if (world.time >= this.fleeing) return false; const near = world.enemiesOf(self).filter((o) => flatDistance(o.position, self.position) < 7).sort((a, b) => flatDistance(a.position, self.position) - flatDistance(b.position, self.position))[0];
-    if (!near) return false; self.intent.sprint = true; if (flatDistance(self.position, this.anchor.position) > 11) goTo(world, self, this.spot(), 1, 0.4); else steer(world, self, yawTo(near.position, self.position), 1); return true;
+    if (!near) return false; self.intent.sprint = true; if (flatDistance(self.position, this.anchor.position) > 11) goTo(world, self, this.post(), 1, 0.4); else steer(world, self, yawTo(near.position, self.position), 1); return true;
   }
   /** Those who fight from afar. */
-  private get shoots(): boolean { return this.usual.distance[0] >= 6; }
+  private get shoots(): boolean { return this.gunning || this.usual.distance[0] >= 6; }
   protected override pause(world: CombatWorld, self: Combatant): number { return super.pause(world, self) * (this.party.tactic?.definition.suppress && this.shoots ? 0.6 : 1); }
 
   private adopt(): void {
-    const p = this.stance ?? this.posture, u = this.usual, chance = (v: number): number => Math.min(0.85, Math.max(0, v + (v > 0 ? p.defend : 0)));
-    Object.assign(this.style, u, p.style, { pause: u.pause * p.pause, parry: chance(u.parry), block: chance(u.block), dodge: chance(u.dodge) });
+    const p = this.stance ?? this.posture, u = { ...this.usual, ...(this.turn && this.gunning ? this.turn === 'pin' ? PIN : { ...ADVANCE, distance: [Math.max(3, this.usual.distance[0] - 3), Math.max(6, this.usual.distance[1] - 5)] as [number, number] } : {}) }, chance = (v: number): number => Math.min(0.85, Math.max(0, v + (v > 0 ? p.defend : 0)));
+    Object.assign(this.style, u, p.style, { pause: u.pause * p.pause * (this.turn === 'pin' && this.gunning ? 0.45 : 1), parry: chance(u.parry), block: chance(u.block), dodge: chance(u.dodge) });
   }
   /** A new tactic: thinks again whom to fight. */
   regard(): void { this.target = null; this.settled = false; }
@@ -107,8 +114,9 @@ export class CompanionBrain extends FighterBrain {
   private engaged(o: Combatant): boolean { return this.party.all.some((c) => c.alive && (o.lock === c || (o.brain !== null && o.notices(c)))); }
 
   protected override chooseTarget(world: CombatWorld, self: Combatant): Combatant | null {
+    const duo = this.party.union.running; if (duo?.partner === self && duo.target.alive) return duo.target;
     const order = this.order; if (order?.target?.alive) return order.target;
-    if (this.party.tactic?.definition.ambush) return null; const { leader, all, tactic } = this.party, p = this.stance ?? this.posture, t = this.role.taste ?? {}, d = tactic?.definition, centre = tactic?.place ? { position: tactic.place } : leader.alive ? leader : self, range = d?.range ?? p.range;
+    if (this.party.tactic?.definition.ambush) return null; const { leader, all, tactic } = this.party, p = this.stance ?? this.posture, t = this.role.taste ?? {}, d = tactic?.definition, centre = tactic?.place ? { position: tactic.place } : leader.alive ? leader : self, range = this.gunning ? Math.max(18, (d?.range ?? p.range) * (d?.range ? 1 : 1.7)) : d?.range ?? p.range, watch = d?.sectors ? this.sector() : null;
     if (d?.focus && tactic!.target?.alive && tactic!.target.stat('visibility') > 0 && self.stat('sight') > 0) { self.awareness.set(tactic!.target.id, 1); return tactic!.target; }
     const own = this.preferred; if (own && own.until > world.time && own.who.alive && own.who.stat('visibility') > 0 && self.stat('sight') > 0 && (!d?.around || flatDistance(own.who.position, centre.position) <= range)) { self.awareness.set(own.who.id, 1); return own.who; }
     let best: Combatant | null = null, score = Infinity;
@@ -119,6 +127,8 @@ export class CompanionBrain extends FighterBrain {
       const crowd = all.filter((c) => c !== self && (d?.spread || c !== leader) && c.alive && c.lock === o).length;
       const s = flatDistance(self.position, o.position) - (o === this.target ? 2.5 : 0) - (leader.lock === o ? t.leader ?? 0 : 0) - (after && o.lock !== self ? t.loose ?? 0 : 0) - (o.lock === self ? t.mine ?? 1 : 0)
         - (o.state === 'broken' ? t.broken ?? 1 : 0) - (1 - o.health / o.stat('maxHealth')) * (t.weak ?? 0) - away * (t.far ?? 0) + crowd * (d?.spread ? 40 : t.crowd ?? 2)
+        // in a line, each one looks to its own side
+        + (watch === null ? 0 : Math.abs(angleDelta(watch, yawTo(this.anchor.position, o.position))) * 9)
         // who has its eyes on someone else shows its back; who is after the leader has to be held
         - (d?.flank && o.lock !== self && o.lock ? 6 : 0) - (d?.suppress && o.lock === leader ? 8 : 0);
       if (s < score) { score = s; best = o; }
@@ -133,50 +143,137 @@ export class CompanionBrain extends FighterBrain {
   }
 
   protected override duty(world: CombatWorld, self: Combatant): boolean {
-    if (this.leaveDanger(world, self)) return true;
+    if (this.leaveDanger(world, self) || this.flee(world, self)) { this.breakCover(world, self); return true; }
     if (this.obey(world, self)) return true;
-    if (this.flee(world, self)) return true;
-    if (this.lift(world, self)) return true;
-    return this.comeBack(world, self);
+    if (this.tossing) return this.throwIt(world, self);
+    if (this.lift(world, self)) { this.breakCover(world, self); return true; }
+    if (this.treat(world, self)) return true;
+    if (this.gunning) this.rearm(self);
+    if (this.comeBack(world, self)) { this.breakCover(world, self); return true; }
+    return false;
+  }
+  /** On its feet: what it does now is somewhere else. */
+  private breakCover(world: CombatWorld, self: Combatant): void { if (this.spot) this.abandon(world, self); else if (self.cover && !self.buffered) self.press({ type: 'cover' }); }
+
+  // ---- with firearms ----
+  /** In fire and movement: does it pin the foes now, or advance? */
+  private turn: 'pin' | 'advance' | null = null;
+  private get place(): number { return Math.max(0, this.party.companions.findIndex((c) => c.brain === this)); }
+  private takeTurns(world: CombatWorld): void {
+    const t = this.party.tactic, next = !this.gunning || !t ? null : t.definition.bound ? ((this.place + Math.floor((world.time - t.since) / SQUAD_RULES.bound)) % 2 === 0 ? 'advance' : 'pin') : t.definition.flush ? 'pin' : null;
+    if (next !== this.turn) { this.turn = next; if (next === 'advance') this.restless = true; this.adopt(); }
+  }
+  protected override get patience(): number { return 5; }
+  /** Goes further for a foe that nobody can hit from here. */
+  private get roam(): number { return this.ground + (this.party.tactic?.definition.around ? 0 : Math.min(14, Math.max(0, this.cold - 5) * 1.5)); }
+  private get ground(): number { const d = this.party.tactic?.definition; return this.turn === 'pin' && d?.bound ? 14 : d?.leash ?? d?.roam ?? (this.stance ?? this.posture).roam ?? (this.stance ?? this.posture).range; }
+  /** Direction it watches in a line. */
+  private sector(): number { const n = this.party.companions.length; return this.anchor.yaw + (this.place - (n - 1) / 2) * 1.2; }
+  protected override around(): Vec3 { return this.anchor.position; }
+  protected override get furthest(): number { return 40; }
+  protected override get waits(): boolean { return this.party.waiting; }
+  protected override masked(_world: CombatWorld, self: Combatant, target: Combatant): boolean { return inTheWay(self, target, this.party.all); }
+  protected override astray(self: Combatant): boolean { return flatDistance(self.position, this.anchor.position) > this.roam + 3; }
+  /** Near enough to the leader, out of its line of fire, and where the tactic asks for. */
+  protected override judge(_world: CombatWorld, self: Combatant, at: Vec3, known: Vec3): number | null {
+    const { leader, tactic } = this.party, d = tactic?.definition, away = flatDistance(at, this.anchor.position); if (away > this.roam) return null;
+    let cost = away * 0.08; if (leader !== self && leader.alive && flatDistance(at, leader.position) < flatDistance(leader.position, known) && offLine(at, leader.position, known) < 1.3) cost += 7;
+    if (this.turn === 'advance') cost += flatDistance(at, known) * 0.5;
+    if (d?.pincer) cost += Math.abs(angleDelta(yawTo(known, leader.position) + (this.place % 2 ? -1.25 : 1.25), yawTo(known, at))) * 6;
+    return cost;
+  }
+  protected override moved(_world: CombatWorld, self: Combatant, to: Vec3, known: Vec3): void {
+    const a = angleDelta(yawTo(known, this.party.leader.position), yawTo(known, to)); if (flatDistance(self.position, to) < 4) return;
+    this.party.shout(self, Math.abs(a) > 0.6 ? (a < 0 ? 'flank_left' : 'flank_right') : 'moving');
+  }
+  private tossing: { at: Vec3; smoke: boolean; until: number } | null = null; private tossed = 0;
+  /** Throws a grenade, or smoke, to a place. False when it cannot now. */
+  toss(world: CombatWorld, self: Combatant, at: Vec3, smoke = false): boolean {
+    const d = flatDistance(self.position, at); if (this.tossing) return true;
+    if (world.time < this.tossed || (smoke ? self.smokes : self.grenades) <= 0 || d < 3.5 || d > 20 || self.helping || self.dragging || self.tending) return false;
+    this.tossing = { at: { ...at }, smoke, until: world.time + 3 }; this.party.shout(self, smoke ? 'smoke' : 'grenade'); return true;
+  }
+  private throwIt(world: CombatWorld, self: Combatant): boolean {
+    const t = this.tossing!, i = self.intent; if (world.time > t.until) { this.tossing = null; this.tossed = world.time + 2; return false; }
+    if (self.throwing?.phase === 'throw') { this.tossing = null; this.tossed = world.time + SQUAD_RULES.tossRest; return true; }
+    i.throw = true; i.smoke = t.smoke; i.throwAt = t.at; i.aimYaw = yawTo(self.position, t.at); if (self.throwing && self.throwing.time > 0.35) self.press({ type: 'throw' }); return true;
+  }
+  /** Goes to another cover when it can. False when it is already on its way, or nowhere. */
+  relocate(): boolean { if (!this.gunning || this.stage !== 'hold') return false; this.restless = true; return true; }
+  private swapped = 0;
+  /** Takes another weapon with rounds. */
+  swap(world: CombatWorld, self: Combatant): boolean {
+    if (self.swapTime > 0 || self.state !== 'free' || world.time < this.swapped) return false; const to = self.loadout.findIndex((l, n) => n !== self.slot && l.weapon && (!l.weapon.gun || self.gunOf(l.weapon).ammo > 0)); if (to < 0) return false;
+    if (self.gun && self.gun.reload >= 0) self.gun.reload = -1; this.swapped = world.time + 4; this.lent = true; self.press({ type: 'swap', slot: to }); return true;
+  }
+  private lent = false;
+  /** Back to the weapon it fights best with, when nobody looks. */
+  private rearm(self: Combatant): void {
+    if (!this.lent || (this.target && !this.sheltered(self))) return; const own = self.loadout.findIndex((l) => l.weapon?.id === this.role.weapon);
+    if (own < 0 || own === self.slot) { this.lent = false; return; } if (this.party.world.time > this.swapped - 1 && !self.buffered && !this.plan) self.press({ type: 'swap', slot: own });
+  }
+  /** Bandages: itself when out of sight, and the others when it is its job. */
+  private treat(world: CombatWorld, self: Combatant): boolean {
+    if (self.tending) return true; if (self.bandages <= 0 || self.offBalance > 0 || self.dragging || world.fallenNear(self)) return false;
+    const share = (c: Combatant): number => c.health / c.stat('maxHealth'), limit = this.target ? SQUAD_RULES.bandage : SQUAD_RULES.calmBandage;
+    const safe = (c: Combatant): boolean => !this.target || ((c === self ? this.sheltered(self) : c.cover !== null && c.cover.out < 0.5) || !threatsAt(world, self, c.position).length) && !world.enemiesOf(self).some((o) => flatDistance(o.position, c.position) < 5);
+    if (share(self) < limit && safe(self)) { if (!self.buffered) self.press({ type: 'aid' }); this.party.shout(self, 'bandage'); return true; }
+    if (!this.role.nurse) return false;
+    const who = this.party.all.filter((c) => c !== self && c.alive && !c.tending && share(c) < limit && flatDistance(c.position, self.position) < 16 && !this.party.companions.some((o) => o.tending?.target === c) && safe(c)).sort((a, b) => share(a) - share(b))[0]; if (!who) return false;
+    if (flatDistance(who.position, self.position) < 1.5) { if (!self.buffered) self.press({ type: 'aid' }); this.party.shout(self, 'bandage'); return true; }
+    this.breakCover(world, self); this.walkTo(world, self, who.position, 1.4); return true;
+  }
+  /** Round what is in the way. True when there. */
+  private walkTo(world: CombatWorld, self: Combatant, to: Vec3, stop: number): boolean {
+    const d = flatDistance(self.position, to); if (!this.gunning || d < 2.5 || world.arena.clear(self.center, { ...to, y: to.y + 0.9 })) { if (goTo(world, self, to, 1, stop)) return true; self.intent.sprint = d > 3; return false; }
+    this.approach(world, self, to); self.intent.sprint = true; return false;
   }
   /** Out of the areas that are about to hurt. */
   private leaveDanger(world: CombatWorld, self: Combatant): boolean {
-    const z = world.zones.find((o) => o.owner.team !== self.team && !o.definition.band && flatDistance(o.position, self.position) < o.definition.radius + self.radius + 0.3); if (!z) return false;
+    const z = world.zones.find((o) => o.owner.team !== self.team && !o.definition.band && !o.definition.smoke && !o.definition.trigger && flatDistance(o.position, self.position) < o.definition.radius + self.radius + 0.3); if (!z) return false;
     self.intent.sprint = true; steer(world, self, flatDistance(z.position, self.position) < 0.1 ? self.yaw : yawTo(z.position, self.position), 1); return true;
   }
   /** With the group told to stay together: not far from there. */
   private comeBack(world: CombatWorld, self: Combatant): boolean {
-    const d = this.party.tactic?.definition; if (!d?.around || !d.leash) { this.coming = false; return false; } const away = flatDistance(self.position, this.anchor.position);
-    if (away > d.leash) this.coming = true; else if (away < d.leash * 0.6) this.coming = false; if (!this.coming) return false;
-    self.intent.sprint = true; goTo(world, self, this.spot(), 1, 0.4); return true;
+    const d = this.party.tactic?.definition, leash = d?.around && d.leash ? d.leash : this.gunning && this.party.leader.alive ? this.roam + 4 : 0; if (!leash) { this.coming = false; return false; } const away = flatDistance(self.position, this.anchor.position);
+    if (away > leash) this.coming = true; else if (away < leash * 0.6) this.coming = false; if (!this.coming) return false;
+    if (this.gunning) this.walkTo(world, self, this.post(), 0.4); else { self.intent.sprint = true; goTo(world, self, this.post(), 1, 0.4); } return true;
   }
   private coming = false;
   private obey(world: CombatWorld, self: Combatant): boolean {
     const o = this.order; if (!o) return false;
     // done, too late or without a target
     if (self.cooldowns.has(ABILITY) || world.time > o.until || (o.target && !o.target.alive)) { this.order = null; return false; }
-    if (o.target && (flatDistance(self.position, o.target.position) - o.target.radius > (o.ability.aim === 'enemy' ? o.ability.range * 0.85 : o.ability.near ?? 99) || !world.arena.clear(self.center, o.target.center))) { self.intent.sprint = true; steer(world, self, yawTo(self.position, o.target.position), 1); return true; }
+    const line = (t: Combatant): boolean => o.ability.attack.arc === true || world.arena.clear(self.center, t.center) || (self.gun !== null && world.exposed({ ...self.position, y: self.position.y + self.height * 0.78 }, t) !== null);
+    if (o.target && (flatDistance(self.position, o.target.position) - o.target.radius > (o.ability.aim === 'enemy' ? o.ability.range * 0.85 : o.ability.near ?? 99) || !line(o.target))) { this.breakCover(world, self); if (this.gunning) { this.walkTo(world, self, o.target.position, 1.5); return true; } self.intent.sprint = true; steer(world, self, yawTo(self.position, o.target.position), 1); return true; }
     self.press({ type: 'ability' }); return true;
   }
   private lift(world: CombatWorld, self: Combatant): boolean {
-    if (self.helping) return true;
+    if (self.helping) return true; if (self.dragging) return this.haul(world, self);
     const { all } = this.party; let r = this.rescue; if (r && !r.fallen) r = this.rescue = null;
     if (!r) {
       // the nearest one that is free goes, and healers go first
-      const cost = (c: Combatant, to: Combatant): number => flatDistance(c.position, to.position) - (c.role === 'healer' ? 6 : 0);
-      for (const f of all) { if (!f.fallen || all.some((c) => c.alive && (c.helping?.target === f || (c.brain as CompanionBrain | null)?.rescue === f))) continue; const free = all.filter((c) => c.alive && c.brain instanceof CompanionBrain && !c.brain.rescue).sort((a, b) => cost(a, f) - cost(b, f)); if (free[0] === self) { this.rescue = r = f; break; } }
+      const cost = (c: Combatant, to: Combatant): number => flatDistance(c.position, to.position) - (c.role === 'healer' || c.role === 'medic' ? 6 : 0);
+      for (const f of all) { if (!f.fallen || all.some((c) => c.alive && (c.helping?.target === f || (c.brain as CompanionBrain | null)?.rescue === f))) continue; const free = all.filter((c) => c.alive && c.brain instanceof CompanionBrain && !c.brain.rescue).sort((a, b) => cost(a, f) - cost(b, f)); if (free[0] === self) { this.rescue = r = f; this.hauled = this.screened = false; this.party.shout(self, 'rescue'); break; } }
     }
-    if (!r) return false;
-    if (goTo(world, self, r.position, 1, 1.3)) self.press({ type: 'revive' }); else self.intent.sprint = flatDistance(self.position, r.position) > 3;
-    return true;
+    if (!r) return false; const d = flatDistance(self.position, r.position), shots = this.hauled && this.screened ? [] : threatsAt(world, self, r.position);
+    // under fire: smoke first, then out of sight, and only then on its feet
+    if (shots.length && !this.screened && self.smokes > 0 && d > 3.5) { const a = yawTo(r.position, shots[0]!.position); if (this.toss(world, self, { x: r.position.x + Math.sin(a) * 1.4, y: r.position.y, z: r.position.z + Math.cos(a) * 1.4 }, true)) { this.screened = true; return this.throwIt(world, self); } }
+    if (!this.walkTo(world, self, r.position, 1.3) || self.buffered) return true;
+    if (shots.length && !this.hauled) { this.hauled = true; const to = hideaway(world, self, r.position, shots); if (to && flatDistance(to, r.position) > 1.2) { this.haven = to; this.hauling = world.time + SQUAD_RULES.haulTime; self.press({ type: 'aid' }); return true; } }
+    self.press({ type: 'revive' }); return true;
+  }
+  private haven: Vec3 | null = null; private hauling = 0; private hauled = false; private screened = false;
+  private haul(world: CombatWorld, self: Combatant): boolean {
+    if (!this.haven || world.time > this.hauling || goTo(world, self, this.haven, 1, 0.6)) { if (!self.buffered) self.press({ type: 'revive' }); this.haven = null; } return true;
   }
 
   // ---- out of the fight ----
-  private spot(): Vec3 { const { position: p, yaw } = this.anchor, [side, ahead] = PLACES[Math.max(0, this.party.companions.findIndex((c) => c.brain === this)) % PLACES.length]!, [x, z] = forward(yaw); return { x: p.x - z * side + x * ahead, y: p.y, z: p.z + x * side + z * ahead }; }
+  private post(): Vec3 { const { position: p, yaw } = this.anchor, [side, ahead] = PLACES[Math.max(0, this.party.companions.findIndex((c) => c.brain === this)) % PLACES.length]!, [x, z] = forward(yaw); return { x: p.x - z * side + x * ahead, y: p.y, z: p.z + x * side + z * ahead }; }
   protected override search(world: CombatWorld, self: Combatant, dt: number): void { this.mode = 'idle'; this.idle(world, self, dt); }
   protected override idle(world: CombatWorld, self: Combatant, _dt: number): void {
-    const { leader } = this.party, held = this.party.tactic?.place ?? null, d = flatDistance(self.position, this.anchor.position), to = this.spot(); this.mode = 'idle'; hiveOf(world).release(self);
-    if (!leader.alive) return;
+    const { leader } = this.party, held = this.party.tactic?.place ?? null, d = flatDistance(self.position, this.anchor.position), to = this.post(); this.mode = 'idle'; hiveOf(world).release(self);
+    if (!leader.alive) return; if (self.gun && self.gun.reload < 0 && self.gun.ammo < self.weapon!.gun!.magazine * 0.7) self.press({ type: 'reload' }); if (this.lent) this.rearm(self);
     if (d > COMPANION_RULES.lost && !held) { const [x, z] = world.arena.pushOut(to.x, to.z, self.radius, leader.position.y + 0.4, leader.position.y + self.height); self.position.x = x; self.position.z = z; self.position.y = world.arena.floor(x, z, leader.position.y + 1); return; }
     // does not chase its place for every small step or turn of the leader
     const off = flatDistance(self.position, to), walking = !held && Math.hypot(leader.velocity.x, leader.velocity.z) > 0.6; self.intent.crouch = (leader.crouching && !leader.helping) || (this.party.tactic?.definition.ambush === true && off < 1.6);

@@ -32,6 +32,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 #menu button:hover { background: #dc573c; } #menu button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #menu :is(.keys, .camera) { background: #2c3340; font-size: 17px; padding: 13px 18px; } #menu :is(.keys, .camera):hover { background: #3d4759; }
 #menu button:disabled { opacity: .45; cursor: default; }
+#menu .kits { display: flex; flex-wrap: wrap; gap: 8px; } #menu .kits button { font-size: 16px; padding: 11px 16px; background: #2f5a4a; } #menu .kits button:hover { background: #3b705c; } #menu .kits small { flex-basis: 100%; color: #cfc6b0; font-size: 14px; }
 #menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #menu .row label { color: #cfc6b0; }
 /* the touch controls rest while the menu is open */

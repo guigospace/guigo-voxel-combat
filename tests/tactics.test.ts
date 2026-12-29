@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CombatWorld, enemies, flatArena, flatDistance, Party, PARTY_RULES, placeOf, PartySwitcher, SLOW_RULES, spawnEnemy, tactics, type Combatant, type SwitchInput } from '../src/index.js';
+import { CombatWorld, enemies, flatArena, flatDistance, Party, PARTY_RULES, placeOf, PartySwitcher, SLOW_RULES, spawnEnemy, tacticsFor, type Combatant, type SwitchInput } from '../src/index.js';
 import { run, until } from './helpers.js';
 
 const setup = (team = ['guardian', 'duelist', 'marksman']): { world: CombatWorld; player: Combatant; party: Party } => { const world = new CombatWorld({ arena: flatArena(60), seed: 5 }), player = world.spawn({ team: 'player', name: 'you' }), party = new Party(world, player); for (const r of team) party.add(r); return { world, player, party }; };
@@ -32,7 +32,7 @@ describe('the wheel of tactics', () => {
     press('tactics'); go(0.3); input.onPick!(2); expect(party.tactic!.definition.id).toBe('regroup'); expect(input.onPick).toBeNull(); press(''); go(0.1); expect(party.tactic!.definition.id).toBe('regroup');
   });
   it('one choice at a time', () => { const { press, go, s } = make(); press('tactics'); go(0.4); expect([s.choosing, s.tactics.choosing]).toEqual([false, true]); press('switch'); go(0.4); expect([s.choosing, s.tactics.choosing]).toEqual([true, false]); });
-  it('has seven, and few options stay up, right, down and left', () => { expect(tactics.list().map((t) => t.id)).toEqual(['focus', 'spread', 'regroup', 'hold', 'flank', 'cover_fire', 'ambush']); expect([0, 1, 2, 3].map((n) => Math.round((placeOf(n, 3) * 180) / Math.PI))).toEqual([0, 90, 180, 270]); });
+  it('has seven, and few options stay up, right, down and left', () => { expect(tacticsFor(true).map((t) => t.id)).toEqual(['focus', 'regroup', 'fire_move', 'pincer', 'hold_line', 'fall_back', 'flush', 'sync']); expect(tacticsFor(false).map((t) => t.id)).toEqual(['focus', 'spread', 'regroup', 'hold', 'flank', 'cover_fire', 'ambush']); expect([0, 1, 2, 3].map((n) => Math.round((placeOf(n, 3) * 180) / Math.PI))).toEqual([0, 90, 180, 270]); });
 });
 describe('a boss against a group', () => {
   it('measures up to how many there are, whoever comes first', () => {

@@ -21,9 +21,9 @@ describe('passing to another character', () => {
     const { world, player, party } = setup({ weapon: weapons.get(id) }, ['healer']); party.control(party.companions[0]!); const e = foe(world, 7, party.leader); let hurt = 0; world.events.on('hit', (h) => { if (h.attacker === player) hurt += h.damage + h.guardDamage; }); party.leader.position.z = -3;
     until(world, () => hurt > 5, 20); expect(hurt).toBeGreaterThan(5); expect(e.alive).toBe(true);
   });
-  it('puts the firearm away when it has another weapon, and gets off the horse', () => {
+  it('keeps the firearm the player was using, and gets off the horse', () => {
     const { world, player, party } = setup({ loadout: [{ weapon: weapons.get('rifle') }, { weapon: weapons.get('sword1H') }] }, ['healer']); spawnMount(world, 'horse', { x: 1 }, { owner: player }); player.press({ type: 'mount' }); expect(until(world, () => player.mount !== null, 3)).toBe(true); run(world, 1);
-    party.control(party.companions[0]!); expect(until(world, () => player.mount === null && player.weapon?.id === 'sword1H', 5)).toBe(true);
+    party.control(party.companions[0]!); expect(until(world, () => player.mount === null, 5)).toBe(true); run(world, 2); expect(player.weapon?.id).toBe('rifle');
   });
   it('when who is played falls, the player passes to the next one, and only loses with all of them', () => {
     const { world, player, party } = setup(); world.damage(player, 999, null); expect(party.leader).toBe(player); run(world, PARTY_RULES.passDelay + 0.1); expect(party.leader).toBe(party.members[1]); expect(party.leader.brain).toBeNull();

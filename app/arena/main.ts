@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createCollisionWorld, createTerrain, resolveScene } from 'guigo-voxel-world-creator';
 import { createAtmosphere, createWorldView, createWorldViewAsync } from 'guigo-voxel-world-creator/render';
-import { abilities, abilitiesOf, CombatWorld, conditions, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, leaderOptions, mounts, Party, PartySwitcher, postures, responses, roles, RULE_ADVICE, ruleFits, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout, type Rule } from '../../src/index.js';
+import { abilities, abilitiesOf, CombatWorld, GUN_ROLES, conditions, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, leaderOptions, mounts, Party, PartySwitcher, postures, responses, roles, RULE_ADVICE, ruleFits, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout, type Rule } from '../../src/index.js';
 import { ControlsPanel, createPlayerInput, keyName, loadBindings } from '../../src/input/index.js';
 import { createSceneryArena } from '../../src/scenery/index.js';
 import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, FollowCamera, loadCameraOptions, type Actor } from '../../src/three/index.js';
@@ -52,6 +52,13 @@ interface Ally { role: string; ability: string; posture: string; rules?: Rule[] 
 const ally = (role: string, ability: string, posture = 'balanced'): Ally => ({ role, ability, posture });
 let choice: Choice = { role: 'duelist', ability: 'duelist_flash', posture: 'balanced', rules: [], allies: [ally('guardian', 'guardian_rush'), ally('assassin', 'assassin_ambush'), ally('healer', 'healer_mend', 'support')], weapon: 'sword1H', second: 'rifle', shield: true, spells: SPELLS.slice(0, 4), mount: 'horse', encounter: 'great_battle', mute: false };
 
+/** Whole groups to start from. */
+const KITS: readonly { name: string; choice: Partial<Choice> }[] = [
+  { name: 'Armas de fogo', choice: { weapon: 'rifle', second: 'pistol', shield: false, role: 'assault', ability: 'assault_grenade', posture: 'balanced', allies: [ally('support', 'support_barrage'), ally('scout', 'scout_spot'), ally('medic', 'medic_kit')], encounter: 'gun_war' } },
+  { name: 'Armas de fogo, de longe', choice: { weapon: 'sniper', second: 'smg', shield: false, role: 'sniper', ability: 'sniper_dead_eye', posture: 'support', allies: [ally('assault', 'assault_storm'), ally('demolisher', 'demolisher_flush'), ally('medic', 'medic_screen')], encounter: 'gun_war' } },
+  { name: 'Espadas e magia', choice: { weapon: 'sword1H', second: 'rifle', shield: true, role: 'duelist', ability: 'duelist_flash', posture: 'balanced', allies: [ally('guardian', 'guardian_rush'), ally('assassin', 'assassin_ambush'), ally('healer', 'healer_mend', 'support')], encounter: 'great_battle' } },
+];
+
 interface Fight { world: CombatWorld; /** Who is being played now, and who the menu calls "você". */ player: Combatant; hero: Combatant; party: Party; switcher: PartySwitcher; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
 let fight: Fight | null = null;
 const CAMERA_KEY = 'gvc-arena-camera'; let tuner: CameraTuner | null = null;
@@ -84,7 +91,9 @@ function begin(): void {
   world.events.on('spawn', ({ combatant }) => { const a = createActor(combatant, bodyOf(combatant)); actors.set(combatant, a); scene.add(a.group); });
   world.events.on('remove', ({ combatant }) => { const a = actors.get(combatant); if (a) { actors.delete(combatant); scene.remove(a.group); a.dispose(); } });
   world.use(createMagicSystem()); world.summoner = createSummoner(world);
-  const player = world.spawn({ team: 'player', name: HERO_NAME, position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: carried(), spells: choice.spells, grenades: 4, ...leaderOptions(choice.role), ability: abilities.get(choice.ability) });
+  // who comes armed for a gunfight brings what it asks for: health in blocks, bandages and smoke
+  const armed = Boolean(weapons.get(choice.weapon).gun) || GUN_ROLES.some((r) => r.id === choice.role), field = armed ? { blocks: 4, bandages: 2, smokes: 1 } : {};
+  const player = world.spawn({ team: 'player', name: HERO_NAME, position: { x: 0, y: 5, z: -8 }, height: HERO_HEIGHT, loadout: carried(), spells: choice.spells, grenades: 4, ...field, ...leaderOptions(choice.role), ability: abilities.get(choice.ability) });
   const party = new Party(world, player); for (const a of choice.allies) if (a.role) party.add(a.role, { ability: a.ability, posture: a.posture, rules: a.rules ?? [] }); party.setPosture(player, choice.posture); party.setRules(player, choice.rules);
   const switcher = new PartySwitcher(party, input);
   world.events.on('control', ({ combatant }) => { if (!fight) return; fight.player = combatant; follow.follow(combatant); hud.follow(combatant); fx.options.player = combatant; input.stand(); });
@@ -123,7 +132,8 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
   const pick = (type: string, name: string, items: readonly { id: string; name: string }[], on: (id: string) => boolean): string => `<div class="picks">${items.map((i) => `<label><input type="${type}" name="${name}" value="${i.id}"${on(i.id) ? ' checked' : ''}><span>${i.name}</span></label>`).join('')}</div>`;
   const options = (items: readonly { id: string; name: string }[], on: string): string => items.map((i) => `<option value="${i.id}"${i.id === on ? ' selected' : ''}>${i.name}</option>`).join('');
   const member = (label: string, role: string, ability: string, posture: string, fixed = false, optional = false): string => `<div class="member"><b>${label}</b><select name="role" aria-label="Papel: ${label}"${fixed ? ' disabled' : ''}>${options([...(optional ? [{ id: '', name: 'Ninguém' }] : []), ...roles.list().map((r) => ({ id: r.id, name: !optional ? r.name : `${r.name} (${r.companion})` }))], role)}</select><select name="ability" aria-label="Habilidade: ${label}">${options(abilitiesOf(role), ability)}</select><select name="posture" aria-label="Postura: ${label}"${optional ? '' : ' title="Como luta enquanto você joga com outra pessoa"'}>${options(postures.list(), posture)}</select><small></small><details class="rules"><summary></summary><p>Vale a primeira regra que acontecer e puder ser cumprida.${optional ? '' : ' As suas valem enquanto você joga com outra pessoa.'}</p>${[1, 2, 3].map((n) => `<div class="rule"><span>Se</span><select name="when" aria-label="Condição da regra ${n}: ${label}"></select><span>então</span><select name="then" aria-label="Resposta da regra ${n}: ${label}"></select></div>`).join('')}<button type="button">Usar a sugestão para este papel</button></details></div>`;
-  menu.innerHTML = `<form><h1>${title}</h1><p class="lead">${lead}</p>
+  menu.innerHTML = `<form><h1>${title}</h1><p class="lead">${lead}</p>${paused ? '' : `
+    <fieldset class="kits"><legend>Grupos prontos</legend>${KITS.map((k, i) => `<button type="button" value="${i}">${k.name}</button>`).join('')}<small>Preenchem as armas, os papéis e os adversários abaixo. Depois, mude o que quiser.</small></fieldset>`}
     <fieldset><legend>Arma</legend>${pick('radio', 'weapon', weapons.list(), (id) => id === choice.weapon)}</fieldset>
     <fieldset><legend>Segunda arma</legend>${pick('radio', 'second', [{ id: '', name: 'Nenhuma' }, ...weapons.list()], (id) => id === choice.second)}</fieldset>
     <fieldset><legend>Outra mão</legend>${pick('checkbox', 'shield', [{ id: 'yes', name: 'Escudo' }], () => choice.shield)}</fieldset>
@@ -137,6 +147,7 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
   form.querySelector('.resume')?.addEventListener('click', () => { apply(); menu.hidden = true; input.enabled = true; if (!PHONE) input.capture(); });
   // the mouse is free here: the camera panel opens over the game, that goes on
   form.querySelector('.camera')!.addEventListener('click', () => { if (paused) { apply(); menu.hidden = true; input.enabled = true; tuner!.open = true; } else void play().then((on) => { if (on) tuner!.open = true; }); });
+  for (const b of form.querySelectorAll<HTMLButtonElement>('.kits button')) b.addEventListener('click', () => { choose(); const k = KITS[Number(b.value)]!; choice = { ...choice, ...k.choice, allies: k.choice.allies!.map((a) => ({ ...a, rules: [...(RULE_ADVICE[a.role] ?? [])] })), rules: [] }; showMenu(title, `${k.name}: pronto. É só lutar, ou mude algo abaixo.`); });
   form.querySelector('.keys')!.addEventListener('click', () => { keys.open = true; });
   const members = [...form.querySelectorAll<HTMLElement>('.member')].map((el) => { const at = (name: string): HTMLSelectElement | null => el.querySelector(`[name=${name}]`); return { role: at('role')!, ability: at('ability')!, posture: at('posture'), note: el.querySelector('small')!, rules: rulesEditor(el.querySelector('details')!, () => at('role')!.value) }; });
   const describe = (m: typeof members[number]): void => { const on = m.role.value !== ''; m.ability.hidden = !on; if (m.posture) m.posture.hidden = !on; m.rules.root.hidden = !on; m.note.textContent = on ? [roles.get(m.role.value).description, `${abilities.get(m.ability.value).name}: ${abilities.get(m.ability.value).description} Recarga: ${abilities.get(m.ability.value).cooldown} s.`, ...(m.posture ? [`${postures.get(m.posture.value).name}: ${postures.get(m.posture.value).description}`] : [])].join(' ') : ''; };

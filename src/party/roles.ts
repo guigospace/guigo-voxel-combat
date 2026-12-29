@@ -19,10 +19,15 @@ export interface RoleDefinition {
   attacks: readonly string[]; brain: string; style?: Partial<BrainStyle>; taste?: Taste;
   /** Goes around to strike from behind. */
   behind?: boolean;
+  /** What it carries in a fight with firearms, and a second weapon. */
+  kit?: { grenades: number; smokes: number; bandages: number; sidearm?: string };
+  /** Speed of its first aid; `nurse`: goes to who is hurt, too. */
+  aid?: number; nurse?: boolean;
 }
 export const roles = new Registry<RoleDefinition>('role');
 
-const person = (config: Record<string, unknown>): BodySpec => ({ kind: 'character', config: { blush: false, expression: 'determined', ...config } }), SIZE = { height: 1.72, radius: 0.35 };
+export const person = (config: Record<string, unknown>): BodySpec => ({ kind: 'character', config: { blush: false, expression: 'determined', ...config } });
+export const SIZE = { height: 1.72, radius: 0.35 };
 export const ROLES: readonly RoleDefinition[] = [
   { id: 'guardian', name: 'Guardião', icon: '⛨', description: 'Espada e escudo. Chama a atenção dos inimigos e protege os outros.', companion: 'Bruna', ...SIZE,
     body: person({ height: 'medium', width: 'wide', hair: 'bob', hairColor: 'C9963A', skin: 'EDC4A4', eyes: 'almond', top: 'armor', topColor1: 'A8B2BC', topColor2: '2F5FA8', bottom: 'pants', bottomColor1: '3A4052', bottomColor2: '3A4052', shoes: 'greaves', shoeColor: 'A8B2BC', gloves: 'metal', gloveColor: 'A8B2BC', headwear: 'none' }),
@@ -46,16 +51,16 @@ export const ROLES: readonly RoleDefinition[] = [
 for (const r of ROLES) roles.replace(r);
 
 /** How freely a companion fights. */
-export interface PostureDefinition { id: string; name: string; description: string; /** Metres from the leader where it looks for a fight. */ range: number; pause: number; /** Added to its chances of defending itself. */ defend: number; /** Only fights who attacks the group. */ onlyThreats?: boolean; style?: Partial<BrainStyle> }
+export interface PostureDefinition { id: string; name: string; description: string; /** Metres from the leader where it looks for a fight. */ range: number; /** With a firearm: metres from the leader where it takes cover. */ roam?: number; pause: number; /** Added to its chances of defending itself. */ defend: number; /** Only fights who attacks the group. */ onlyThreats?: boolean; style?: Partial<BrainStyle> }
 export const postures = new Registry<PostureDefinition>('posture');
 export const POSTURES: readonly PostureDefinition[] = [
-  { id: 'aggressive', name: 'Agressivo', description: 'Vai atrás de qualquer inimigo e ataca mais; defende-se menos.', range: 24, pause: 0.7, defend: -0.15, style: { chain: 0.4 } },
-  { id: 'balanced', name: 'Equilibrado', description: 'Luta por perto e se defende.', range: 15, pause: 1, defend: 0 },
-  { id: 'defensive', name: 'Defensivo', description: 'Não se afasta e se defende bastante.', range: 9, pause: 1.4, defend: 0.25 },
-  { id: 'support', name: 'Apoio', description: 'Só enfrenta quem está atacando o grupo.', range: 12, pause: 1.1, defend: 0.1, onlyThreats: true },
-  { id: 'follow', name: 'Só me siga', description: 'Fica ao seu lado e só reage a quem chega muito perto.', range: 3.5, pause: 1.3, defend: 0.3, onlyThreats: true },
+  { id: 'aggressive', name: 'Agressivo', description: 'Vai atrás de qualquer inimigo e ataca mais; defende-se menos.', range: 24, roam: 17, pause: 0.7, defend: -0.15, style: { chain: 0.4 } },
+  { id: 'balanced', name: 'Equilibrado', description: 'Luta por perto e se defende.', range: 15, roam: 12, pause: 1, defend: 0 },
+  { id: 'defensive', name: 'Defensivo', description: 'Não se afasta e se defende bastante.', range: 9, roam: 8, pause: 1.4, defend: 0.25 },
+  { id: 'support', name: 'Apoio', description: 'Só enfrenta quem está atacando o grupo.', range: 12, roam: 10, pause: 1.1, defend: 0.1, onlyThreats: true },
+  { id: 'follow', name: 'Só me siga', description: 'Fica ao seu lado e só reage a quem chega muito perto.', range: 3.5, roam: 5, pause: 1.3, defend: 0.3, onlyThreats: true },
 ];
 for (const p of POSTURES) postures.replace(p);
 
 /** What the role of a player changes: how much enemies notice it. Weapon and health stay its own. */
-export const leaderOptions = (role: string): Partial<CombatantOptions> => (roles.has(role) ? { role, stats: roles.get(role).stats.threat === undefined ? {} : { threat: roles.get(role).stats.threat! } } : {});
+export const leaderOptions = (role: string): Partial<CombatantOptions> => (roles.has(role) ? { role, aid: roles.get(role).aid ?? 1, stats: roles.get(role).stats.threat === undefined ? {} : { threat: roles.get(role).stats.threat! } } : {});

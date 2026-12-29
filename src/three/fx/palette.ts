@@ -4,7 +4,7 @@ export const COMBAT_COLORS = {
   hit: 0xffe9c4, hurt: 0xff5a48, block: 0x9fb4cc, parry: 0xffd24a, charge: 0xff9a3d, chargeFull: 0xfff0a8, parryPerfect: 0xfff6d0, guardBreak: 0xff9d3c, stealth: 0xb58cff,
   telegraphParry: 0xffcf3f, telegraphDodge: 0xff3b3b, dodge: 0x8fe8ff, dust: 0xb9a88c, heal: 0x7be08a,
   /** Whose side someone is on: line around the body, mark on the ground and labels. */
-  ally: 0x3fb8ff, foe: 0xff3326,
+  ally: 0x3fb8ff, duo: 0xffd24a, foe: 0xff3326,
   health: 0xe2564a, stamina: 0x9fd356, mana: 0x5aa9f0, guard: 0xf0c04a,
 };
 
@@ -23,6 +23,7 @@ export const STATUS: Record<string, { color: number; second: number; rise: boole
   frost: { color: 0xa8e6ff, second: 0xffffff, rise: false }, ice: { color: 0xa8e6ff, second: 0xffffff, rise: false }, bleed: { color: 0xc4302b, second: 0x7a1a1a, rise: false },
   shock: { color: 0xfff27a, second: 0xffffff, rise: true }, slow: { color: 0x7d8fb0, second: 0x4a5878, rise: false }, web: { color: 0xe8e8e8, second: 0xbababa, rise: false },
   rage: { color: 0xff4a3a, second: 0xff9d3c, rise: true }, holy: { color: 0xfff0a8, second: 0xffffff, rise: true },
+  heal: { color: 0x7be08a, second: 0xffffff, rise: true }, sight: { color: 0xd4d8dc, second: 0xffffff, rise: false },
   buff: { color: 0xffe08a, second: 0xffffff, rise: true }, debuff: { color: 0xb05ac8, second: 0x5c2a70, rise: false },
 };
 /** Small solid boxes along the flight (z forward): [x, y, z, width, height, length, colour]. */
@@ -36,6 +37,8 @@ export const LOOKS: Record<string, Look> = {
   bullet: { color: 0xffd98a, second: 0xb9a88c, trail: 0, parts: [[0, 0, -0.45, 0.022, 0.022, 0.9, 0xffc860], [0, 0, 0.02, 0.034, 0.034, 0.16, 0xffffff]] },
   rocket: { color: 0xd8d2c4, second: 0x8a8478, trail: 150, roll: 0, parts: [[0, 0, 0, 0.13, 0.13, 0.42, 0x5c6a4a], [0, 0, 0.27, 0.09, 0.09, 0.14, 0xc4302b], [0, 0, -0.2, 0.3, 0.03, 0.12, 0x3a4032], [0, 0, -0.2, 0.03, 0.3, 0.12, 0x3a4032], [0, 0, -0.33, 0.1, 0.1, 0.2, 0xffd24a], [0, 0, -0.46, 0.06, 0.06, 0.14, 0xff8a2b]] },
   grenade: { color: 0x6f7f4a, second: 0x3a4032, trail: 26, roll: 9, parts: [[0, 0, 0, 0.13, 0.13, 0.17, 0x55663a], [0, 0, 0, 0.145, 0.05, 0.11, 0x3a4032], [0, 0, 0.11, 0.06, 0.06, 0.07, 0xb9b09a], [0.05, 0, 0.07, 0.025, 0.03, 0.13, 0xd0d6dc]] },
+  canister: { color: 0xb8c0c8, second: 0x5a6470, trail: 40, roll: 9, parts: [[0, 0, 0, 0.1, 0.1, 0.24, 0x7c8894], [0, 0, 0.02, 0.112, 0.112, 0.05, 0xf4efe2], [0, 0, 0.14, 0.05, 0.05, 0.06, 0xb9b09a]] },
+  smoke: blob(0xc6ccd2, 0xaeb6be, 0.4, 0), flash: blob(0xffffff, 0xfff6d0, 0.2), mine: blob(0xff8a2b, 0xffd24a, 0.2),
   explosion: blob(0xff8a2b, 0xffd24a, 0.3, 70),
   knife: { color: 0xd0d6dc, second: 0x5a3a22, trail: 16, roll: 0, parts: [[0, 0, 0.1, 0.03, 0.08, 0.26, 0xd0d6dc], [0, 0, -0.1, 0.04, 0.05, 0.14, 0x5a3a22]] },
   rock: { ...blob(0x8d8678, 0x6a6458, 0.34, 14), roll: 4 }, bone: blob(0xece4cf, 0xc4b998, 0.18, 12), web: blob(0xeeeeee, 0xc8c8c8, 0.22, 24), ink: blob(0x2b2438, 0x584a78, 0.24), water: blob(0x5aa9f0, 0xbfe4ff, 0.24),

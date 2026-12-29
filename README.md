@@ -29,8 +29,10 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e 
 - **Montaria:** dois cavalos, com vida e fôlego próprios. Você cavalga, salta cercas, atropela, luta e atira da sela, e cai se levar um golpe forte ou se o
   cavalo morrer. Assobie e ele vem.
 - **Aliados:** até três companheiros lutam sozinhos ao seu lado, entre seis papéis: Guardião, Duelista, Assassino, Atirador, Curandeiro e Mago. Cada um tem cinco
-  habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar, segurar posição, flanquear, fogo de cobertura ou emboscada. Cada aliado também segue até três regras "se… então…" que você escolhe.
+  habilidades, com uma ativa por vez, que você dispara por atalho; você também tem a sua. Os inimigos escolhem quem atacar pela ameaça, e quem cai pode ser levantado. Você pode passar a jogar com qualquer um do grupo no meio da luta, com câmera lenta para escolher, e dar táticas ao grupo todo: focar, dividir, reagrupar, segurar posição, flanquear, fogo de cobertura ou emboscada. Cada aliado também segue até três regras "se… então…" que você escolhe. Jogadas boas enchem a barra do ataque combinado: um aliado abre a guarda e você finaliza, de um jeito para cada par de papéis.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
+- **Grupo com armas de fogo:** mais seis papéis (Assalto, Suporte, Batedor, Franco-atirador, Médico e Demolidor), com cinco habilidades cada. Eles se protegem, cercam o inimigo, jogam granada e fumaça e arrastam quem caiu para longe dos tiros.
+  Tiros que passam perto deixam qualquer um acuado. A cura é por curativos, e a vida tem blocos. No menu da arena, "Grupos prontos" monta tudo com um clique.
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
 - **Botões:** uma janela para trocar teclas e botões do mouse, inclusive os laterais. As dicas na tela acompanham a escolha.
 - **Armas a qualquer momento:** Tab abre a lista e troca a que está na mão ou a guardada, sem recomeçar a luta.

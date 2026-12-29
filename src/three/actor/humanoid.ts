@@ -201,7 +201,7 @@ export class Humanoid {
     p[CH.handR + 1]! += b * 0.05; p[CH.handL + 1]! -= b * 0.16;
   }
 
-  private throwK = 0; private throwU = 0; private wallSide = 1; private bowAt = -1; private bowTime = -0.1;
+  private dragK = 0; private throwK = 0; private throwU = 0; private wallSide = 1; private bowAt = -1; private bowTime = -0.1;
   /** The string follows the bar, and lets go from wherever it was. Null for everything that is not drawn. */
   private drawn(run: NonNullable<Combatant['attack']>): number | null {
     if (this.style !== 'bow' || !run.definition.charge) return null;
@@ -253,6 +253,8 @@ export class Humanoid {
     // behind something very low it ducks further
     this.duckK = near(this.duckK, c.crouching && c.cover?.low ? clamp((0.7 - c.top / c.height) / 0.2, 0, 1) : 0, 24);
     if (this.duckK > 0.001) { const q = this.duckK; p[CH.hip + 1]! -= 4.5 * q; p[CH.hip + 2]! -= 1.5 * q; p[CH.chest]! += 16 * q; p[CH.head]! -= 10 * q; }
+    // bent over whoever it drags
+    this.dragK = near(this.dragK, c.dragging ? 1 : 0, 10); if (this.dragK > 0.01) { const q = this.dragK; p[CH.hip + 1]! -= 3 * q; p[CH.chest]! += 34 * q; p[CH.head]! -= 18 * q; p[CH.handL + 1]! -= 0.22 * q; }
     if (this.crouchK > 0.001) { const q = this.crouchK; p[CH.hip + 1]! -= 8.5 * q; p[CH.hip + 2]! -= 2 * q; p[CH.chest]! += 24 * q; p[CH.hipRot]! += 10 * q; p[CH.footR + 2]! -= 3 * q; p[CH.footL + 2]! += 3 * q; p[CH.footR]! -= q; p[CH.footL]! += q; p[CH.handR + 1]! += 0.05 * q; p[CH.head]! += 4 * q; }
     this.moveK = near(this.moveK, speed > (c.prone ? 0.12 : 0.25) ? 1 : 0, 14); if (this.moveK > 0.01 && this.proneK < 0.9) this.legs(p, this.vz, this.vx, speed, dt, this.moveK * (1 - this.proneK)); this.skeleton.stepping = this.moveK * (1 - this.crouchK) * (1 - this.proneK);
     if (this.proneK > 0.001) this.lie(p, speed, dt);

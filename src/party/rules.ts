@@ -2,7 +2,7 @@
 import { enemies } from '../core/enemy.js';
 import type { Combatant } from '../core/combatant.js';
 import { Registry } from '../core/registry.js';
-import { flatDistance } from '../core/types.js';
+import { flatDistance, yawTo } from '../core/types.js';
 import type { CombatWorld } from '../core/world.js';
 import type { CompanionBrain } from './companion.js';
 import type { Party } from './party.js';
@@ -49,6 +49,10 @@ export const RULE_CONDITIONS: readonly ConditionDefinition[] = [
   { id: 'foe_weak', name: 'um inimigo tiver menos de 30% de vida', about: 'foe', find: (c) => nearest(c, (o) => share(o) < 0.3) },
   { id: 'foe_ranged', name: 'um inimigo atacar de longe', about: 'foe', find: (c) => nearest(c, (o) => Boolean(o.gun || o.weapon?.ranged)) },
   { id: 'foe_boss', name: 'houver um chefe', about: 'foe', find: (c) => nearest(c, (o) => enemies.has(o.kind) && enemies.get(o.kind).boss === true) },
+  { id: 'foe_covered', name: 'um inimigo estiver protegido', about: 'foe', find: (c) => nearest(c, (o) => o.cover !== null) },
+  { id: 'foe_pinned', name: 'um inimigo estiver preso pelos tiros', about: 'foe', find: (c) => nearest(c, (o) => o.pinned) },
+  { id: 'self_shot', name: 'ele estiver sob pressão dos tiros', about: 'none', find: ({ self }) => self.pressure >= 0.6 },
+  { id: 'self_empty', name: 'o pente dele acabar', about: 'none', find: ({ self, brain }) => self.gun !== null && self.gun.ammo <= 0 && brain.target !== null },
   { id: 'fighting', name: 'estiver lutando', about: 'foe', find: ({ brain }) => (brain.target?.alive ? brain.target : false) },
 ];
 for (const c of RULE_CONDITIONS) conditions.replace(c);
@@ -57,6 +61,10 @@ export const RULE_RESPONSES: readonly ResponseDefinition[] = [
   { id: 'ability', name: 'usar a habilidade', description: 'Usa a habilidade ativa assim que estiver pronta.', act: ({ brain, self, world }, who) => brain.use(world, self, who) },
   { id: 'attack', name: 'atacar esse inimigo', description: 'Passa a lutar com ele.', needs: 'foe', act: ({ brain, world }, who) => brain.prefer(world, who!) },
   { id: 'protect', name: 'proteger essa pessoa', description: 'Ataca quem está atrás dela.', needs: 'friend', act: (c, who) => { const o = attackers(c, who!, 14).sort((a, b) => flatDistance(a.position, who!.position) - flatDistance(b.position, who!.position))[0]; return o ? c.brain.prefer(c.world, o) : false; } },
+  { id: 'grenade', name: 'jogar granada nele', description: 'Joga uma granada nesse inimigo, se tiver alguma.', needs: 'foe', act: ({ brain, self, world }, who) => brain.toss(world, self, who!.position) },
+  { id: 'smoke', name: 'jogar fumaça', description: 'Fecha com fumaça a frente dele, ou de quem precisa.', act: ({ brain, self, world }, who) => { const to = brain.target; if (!to) return false; const at = who && who.team === self.team ? who.position : self.position, a = yawTo(at, to.position); return brain.toss(world, self, { x: at.x + Math.sin(a) * 4, y: at.y, z: at.z + Math.cos(a) * 4 }, true); } },
+  { id: 'relocate', name: 'mudar de cobertura', description: 'Vai para outro lugar protegido.', act: ({ brain }) => brain.relocate() },
+  { id: 'swap', name: 'trocar de arma', description: 'Pega a outra arma em vez de recarregar.', act: ({ brain, self, world }) => brain.swap(world, self) },
   { id: 'retreat', name: 'recuar', description: 'Afasta-se dos inimigos por alguns segundos.', act: ({ brain, world }) => brain.fallBack(world) },
   { id: 'defend', name: 'lutar na defensiva', description: 'Usa a postura Defensivo enquanto durar.', stance: 'defensive' },
   { id: 'press', name: 'lutar com agressividade', description: 'Usa a postura Agressivo enquanto durar.', stance: 'aggressive' },
@@ -76,4 +84,10 @@ export const RULE_ADVICE: Record<string, readonly Rule[]> = {
   marksman: [r('foes_together', 'ability'), r('foe_ranged', 'attack'), r('self_pressed', 'retreat')],
   healer: [r('group_hurt', 'ability'), r('group_fallen', 'ability'), r('self_pressed', 'retreat')],
   mage: [r('foes_together', 'ability'), r('foe_boss', 'ability'), r('self_pressed', 'retreat')],
+  assault: [r('foe_covered', 'grenade'), r('self_shot', 'relocate'), r('fighting', 'ability')],
+  support: [r('foes_together', 'ability'), r('leader_hurt', 'protect'), r('self_empty', 'swap')],
+  scout: [r('foe_pinned', 'attack'), r('self_shot', 'relocate'), r('fighting', 'ability')],
+  sniper: [r('foe_ranged', 'ability'), r('self_pressed', 'retreat'), r('self_empty', 'swap')],
+  medic: [r('group_hurt', 'ability'), r('group_fallen', 'smoke'), r('self_shot', 'relocate')],
+  demolisher: [r('foe_covered', 'grenade'), r('foes_together', 'ability'), r('self_empty', 'swap')],
 };

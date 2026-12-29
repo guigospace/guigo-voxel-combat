@@ -43,8 +43,12 @@ export interface CombatantOptions {
   weapon?: WeaponDefinition | null; offhand?: WeaponDefinition | null;
   /** Sets of weapons to change between with the `swap` command. The first one is in the hands. */
   loadout?: readonly Loadout[];
-  /** How many grenades it carries, and which (default `frag`). */
-  grenades?: number; grenade?: string;
+  /** How many grenades it carries, and which (default `frag`); and how many of smoke. */
+  grenades?: number; grenade?: string; smokes?: number;
+  /** Splits the health in this many blocks: only the one in use recovers by itself, out of danger. 0 (default): none does. */
+  blocks?: number;
+  /** Bandages it carries, and how fast it treats and lifts others (default 1). */
+  bandages?: number; aid?: number;
   spells?: readonly string[];
   brain?: Brain | null;
   /** One of a group that fights together: falls instead of dying, and can be lifted by the others. */
@@ -81,6 +85,13 @@ export class Combatant {
   grenades: number; grenade: GrenadeDefinition | null; throwing: ThrowState | null = null;
   /** The button is still down after giving up a throw. */
   throwSpent = false;
+  smokes: number;
+  /** Health in blocks, bandages, speed of first aid, and seconds since it was last hurt. */
+  blocks: number; bandages: number; aid: number; sinceHurt = 99;
+  /** Whom it is bandaging, and for how long already; the fallen one it is dragging. */
+  tending: { target: Combatant; time: number; calm: number } | null = null; dragging: Combatant | null = null;
+  /** Weight of the bullets around, 0 to 1; `pinned`: held down by them. */
+  pressure = 0; pressureWait = 0; pinned = false;
   /** What makes this one a mount, and who is on it. */
   readonly ride: RideState | null; rider: Combatant | null = null;
   /** What it is riding, the one that comes when it whistles, and the seconds left of climbing on (from where). */
@@ -145,6 +156,7 @@ export class Combatant {
     this.weapon = this.loadout[0]!.weapon; this.offhand = this.loadout[0]!.offhand ?? null;
     this.ride = options.ride ? newRide(options.ride) : null;
     this.grenades = options.grenades ?? 0; this.grenade = options.grenade || this.grenades > 0 ? grenades.get(options.grenade ?? 'frag') : null;
+    this.smokes = options.smokes ?? 0; this.blocks = options.blocks ?? 0; this.bandages = options.bandages ?? 0; this.aid = options.aid ?? 1;
     this.party = options.party ?? false; this.role = options.role ?? ''; this.ability = options.ability ?? null;
     this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');

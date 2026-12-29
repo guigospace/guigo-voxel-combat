@@ -43,9 +43,9 @@ export class ActionState {
       case 'light': if (this.gun) { this.commands.push({ type: 'light' }); this.spent.add('light'); } else if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
       case 'heavy': this.commands.push({ type: 'charge', heavy: true }); break;
       case 'sprint': this.stand(); break;
-      case 'reload': case 'sight': case 'swap': case 'cover': case 'mount': this.commands.push({ type: action }); break;
+      case 'reload': case 'sight': case 'swap': case 'cover': case 'mount': case 'aid': this.commands.push({ type: action }); break;
       // who holds something else gets up to throw
-      case 'grenade': if (!this.gun) this.prone = false; break;
+      case 'grenade': case 'smoke': if (!this.gun) this.prone = false; break;
       case 'shoulder': case 'camera': case 'arsenal': this.onView?.(action); break;
       case 'ability1': this.commands.push({ type: 'ability' }); break;
       case 'ability2': case 'ability3': case 'ability4': this.onOrder?.(Number(action.slice(7)) - 2); break;
@@ -65,7 +65,7 @@ export class ActionState {
     // a tap: from lying to crouched, from crouched to upright
     if (action === 'crouch' && this.low) { this.crouching = this.prone && this.bindings.crouchToggle; this.prone = false; }
     if (action === 'light') this.commands.push({ type: 'light' });
-    if (action === 'grenade') this.commands.push({ type: 'throw' });
+    if (action === 'grenade' || action === 'smoke') this.commands.push({ type: 'throw' });
     const slot = slotOf(action); if (slot >= 0) this.commands.push({ type: 'cast', slot, self: false });
   }
   update(dt: number): void {
