@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { CombatWorld, flatArena, type Combatant, type Command } from '../src/index.js';
+import { createPlayerInput, type PlayerInput } from '../src/input/index.js';
+
+const fire = (target: EventTarget, type: string, fields: object = {}): void => { target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), fields)); };
+let win: EventTarget, element: EventTarget, pad: { index: number; connected: boolean; axes: number[]; buttons: { pressed: boolean }[] } | null, input: PlayerInput, player: Combatant, commands: Command[];
+const frame = (seconds = 1 / 60, yaw = 0): void => { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) { input.update(1 / 60); input.apply(player, yaw, 0); } };
+beforeEach(() => {
+  win = new EventTarget(); pad = null; const doc = Object.assign(new EventTarget(), { defaultView: win, hidden: false, pointerLockElement: null });
+  element = Object.assign(new EventTarget(), { ownerDocument: doc });
+  input = createPlayerInput({ element: element as HTMLElement, touch: false, gamepads: () => [pad as unknown as Gamepad | null] });
+  player = new CombatWorld({ arena: flatArena() }).spawn({ team: 'player' }); commands = []; player.press = (c) => { commands.push(c); };
+});
+const press = (code: string): void => fire(win, 'keydown', { code }), release = (code: string): void => fire(win, 'keyup', { code });
+const newPad = (): NonNullable<typeof pad> => pad = { index: 0, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+
+describe('keyboard and mouse', () => {
+  it('tells a tap from a hold', () => {
+    fire(element, 'mousedown', { button: 0 }); frame(0.1); fire(win, 'mouseup', { button: 0 }); frame();
+    expect(commands).toEqual([{ type: 'light' }]);
+    fire(element, 'mousedown', { button: 0 }); frame(0.4); fire(win, 'mouseup', { button: 0 }); frame();
+    expect(commands.slice(1)).toEqual([{ type: 'heavy' }]);
+  });
+  it('casts on the target with a tap and on yourself with a hold', () => {
+    press('Digit2'); frame(0.1); release('Digit2'); frame(); press('Digit3'); frame(0.4); release('Digit3'); frame();
+    expect(commands).toEqual([{ type: 'cast', slot: 1, self: false }, { type: 'cast', slot: 2, self: true }]);
+  });
+  it('moves in the axes of the camera', () => {
+    press('KeyW'); frame(1 / 60, Math.PI / 2); expect(player.intent.x).toBeCloseTo(1); expect(player.intent.z).toBeCloseTo(0); release('KeyW');
+    press('KeyD'); frame(1 / 60, 0); expect(player.intent.x).toBeCloseTo(-1); expect(player.intent.z).toBeCloseTo(0);
+    press('KeyW'); frame(); expect(Math.hypot(player.intent.x, player.intent.z)).toBeCloseTo(1);
+  });
+  it('turns the camera: right lowers the yaw, up raises the pitch', () => { fire(win, 'mousemove', { movementX: 10, movementY: -10 }); input.update(1 / 60); expect(input.look.yaw).toBeLessThan(0); expect(input.look.pitch).toBeGreaterThan(0); input.update(1 / 60); expect(input.look.yaw).toBeCloseTo(0); });
+  it('dodges at once and runs while held', () => { press('ShiftLeft'); frame(); expect(commands).toEqual([{ type: 'dodge' }]); expect(player.intent.sprint).toBe(false); frame(0.4); expect(player.intent.sprint).toBe(true); });
+  it('changes target with the wheel', () => { fire(element, 'wheel', { deltaY: 5 }); frame(); expect(commands).toEqual([{ type: 'lock', direction: 1 }]); });
+  it('lets go of everything when the window loses focus', () => { press('KeyW'); fire(element, 'mousedown', { button: 2 }); press('Digit1'); frame(); expect(player.intent.guard).toBe(true); fire(win, 'blur'); frame(0.5); expect(player.intent.guard).toBe(false); expect(player.intent.z).toBeCloseTo(0); expect(commands).toEqual([]); });
+});
+
+describe('gamepad', () => {
+  it('maps buttons, and the modifier turns them into spells', () => {
+    const p = newPad(); p.buttons[2]!.pressed = true; frame(); p.buttons[2]!.pressed = false; frame(); expect(commands).toEqual([{ type: 'light' }]); expect(input.device).toBe('gamepad');
+    p.buttons[5]!.pressed = p.buttons[1]!.pressed = true; frame(0.1); p.buttons[5]!.pressed = p.buttons[1]!.pressed = false; frame();
+    expect(commands.slice(1)).toEqual([{ type: 'cast', slot: 1, self: false }]);
+  });
+  it('ignores the dead zone', () => { const p = newPad(); p.axes = [0.1, -0.1, 0, 0]; frame(); expect(player.intent.z).toBeCloseTo(0); p.axes = [0, -1, 0, 0]; frame(); expect(player.intent.z).toBeCloseTo(1); });
+  it('changes target once per flick', () => { const p = newPad(); player.lock = player; p.axes = [0, 0, 1, 0]; frame(0.3); expect(commands).toEqual([{ type: 'lock', direction: 1 }]); });
+  it('lets go when unplugged', () => { const p = newPad(); p.buttons[4]!.pressed = true; frame(); expect(player.intent.guard).toBe(true); pad = null; frame(); expect(player.intent.guard).toBe(false); });
+});

@@ -1,0 +1,52 @@
+/** Look of the interface: dark slate, ivory, stepped corners like the voxels. Sizes follow `--s`. */
+export const HUD_CSS = `
+.gvh{--s:clamp(11px,1.55vmin,17px);--ink:#12151c;--paper:#f4efe2;--cut:polygon(4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px),0 4px,4px 4px);
+position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:var(--paper);font:600 var(--s)/1.25 "Trebuchet MS",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+.gvh *{box-sizing:border-box}
+.gvh-panel{position:absolute;left:calc(env(safe-area-inset-left,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 1.6em);width:min(24em,46vw);display:grid;gap:.35em}
+.gvh.touch .gvh-panel{bottom:auto;top:calc(env(safe-area-inset-top,0px) + .9em);left:calc(env(safe-area-inset-left,0px) + 1em);width:min(20em,42vw)}
+.gvh-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5em}
+.gvh-num{min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.gvh-bar{position:relative;height:.7em;background:rgba(18,21,28,.72);clip-path:var(--cut);overflow:hidden}
+.gvh-bar.big{height:1.35em}
+.gvh-bar i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--v,1));background:var(--c)}
+.gvh-bar i.late{background:#f4efe2;opacity:.75}
+.gvh-bar::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(18,21,28,.5) calc(10% - 2px) 10%)}
+.gvh-bar.low i:last-of-type{animation:gvh-blink .7s steps(2) infinite}
+.gvh-spells{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 1.6em);display:flex;gap:.6em}
+.gvh.touch .gvh-spells{display:none}
+.gvh-spell{position:relative;width:4.6em;height:5.4em;padding:.35em;background:rgba(18,21,28,.74);clip-path:var(--cut);display:grid;justify-items:center;align-content:space-between;border-bottom:.3em solid var(--c)}
+.gvh-spell svg{width:2em;height:2em;color:var(--c)}
+.gvh-spell small{font-size:.72em;opacity:.9}.gvh-spell b{position:absolute;left:.4em;top:.25em;font-size:.8em}
+.gvh-spell u{position:absolute;right:.4em;top:.25em;font-size:.75em;text-decoration:none;color:#9fd0ff}
+.gvh-spell::after{content:'';position:absolute;inset:auto 0 0 0;height:calc(var(--cd,0)*100%);background:rgba(8,10,14,.78)}
+.gvh-spell.poor{filter:grayscale(.9) brightness(.7)}
+.gvh-tip{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);bottom:calc(env(safe-area-inset-bottom,0px) + 7.6em);font-size:.8em;opacity:.85;text-shadow:0 1px 2px #000}.gvh.touch .gvh-tip{display:none}
+.gvh-at{position:absolute;left:0;top:0;will-change:transform}
+.gvh-foe{width:7em;margin-left:-3.5em;text-align:center}
+.gvh-foe .gvh-bar{height:.5em;margin-top:.15em}.gvh-foe .gvh-bar.guard{height:.3em;width:84%;margin-left:8%}
+.gvh-foe .name{font-size:.78em;text-shadow:0 1px 2px #000,0 0 3px #000}
+.gvh-marks{display:flex;justify-content:center;gap:.3em;height:1.6em}
+.gvh-mark{width:1.5em;height:1.5em;padding:.2em;background:rgba(18,21,28,.8);clip-path:var(--cut);color:var(--c)}.gvh-mark svg{width:100%;height:100%;display:block}
+.gvh-marks.ready{gap:0}.gvh-marks.ready .gvh-mark{animation:gvh-pulse .5s ease-in-out infinite alternate}
+.gvh-eye{height:1.5em;font-size:1em;font-weight:800;color:#ffd24a;text-shadow:0 1px 2px #000}
+.gvh-eye span{display:inline-block;width:2.4em;height:1.1em;vertical-align:middle;clip-path:polygon(0 50%,25% 10%,75% 10%,100% 50%,75% 90%,25% 90%);background:linear-gradient(90deg,#ffd24a calc(var(--v,0)*100%),rgba(18,21,28,.8) 0)}
+.gvh-boss{position:absolute;top:calc(env(safe-area-inset-top,0px) + 1.6em);left:50%;width:min(40em,56vw);transform:translateX(-50%);text-align:center}
+.gvh-boss .gvh-bar{height:1em;margin-top:.25em}.gvh-boss .gvh-bar.guard{height:.4em;width:70%;margin-left:15%}
+.gvh.touch .gvh-boss{width:34vw;left:62%}
+.gvh-boss .name{font-size:1.2em;letter-spacing:.06em;text-shadow:0 1px 3px #000}
+.gvh-lock{width:2.6em;height:2.6em;margin:-1.3em;border:.18em solid #ffd24a;clip-path:polygon(0 0,32% 0,32% 100%,68% 100%,68% 0,100% 0,100% 100%,0 100%)}
+.gvh-lock::after{content:'';position:absolute;left:50%;top:50%;width:.4em;height:.4em;margin:-.2em;background:#ffd24a;transform:rotate(45deg)}
+.gvh-hit{font-weight:800;font-size:1.25em;margin:-.6em 0 0 -1em;white-space:nowrap;color:var(--c);text-shadow:0 2px 0 var(--ink),0 0 3px var(--ink),1px 0 0 var(--ink),-1px 0 0 var(--ink)}
+.gvh-hit.big{font-size:1.75em}.gvh-hit.small{font-size:.95em}
+.gvh-cross{position:absolute;left:50%;top:50%;width:1.7em;height:1.7em;margin:-.85em;background:linear-gradient(var(--paper),var(--paper)) 50% 0/2px 32%,linear-gradient(var(--paper),var(--paper)) 50% 100%/2px 32%,linear-gradient(var(--paper),var(--paper)) 0 50%/32% 2px,linear-gradient(var(--paper),var(--paper)) 100% 50%/32% 2px;background-repeat:no-repeat;filter:drop-shadow(0 0 1px #000)}
+.gvh-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:.35em .9em;background:rgba(18,21,28,.8);clip-path:var(--cut);opacity:0;transition:opacity .15s}
+.gvh-banner{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:1.9em;font-weight:800;letter-spacing:.04em;opacity:0;transition:opacity .2s;text-shadow:0 2px 0 var(--ink),0 0 6px #000}
+.gvh-low{position:absolute;inset:0;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 18vmin 2vmin rgba(196,48,43,.75)}
+.gvh-help{position:absolute;right:calc(env(safe-area-inset-right,0px) + 1.6em);top:calc(env(safe-area-inset-top,0px) + 1.2em);padding:.7em .9em;background:rgba(18,21,28,.66);clip-path:var(--cut);font-size:.82em;display:grid;grid-template-columns:auto auto;gap:.15em .9em}
+.gvh-help b{color:#ffd24a;font-weight:700}
+.gvh-self{display:flex;gap:.3em;height:1.6em}
+.gvh [hidden]{display:none!important}
+.gvh.calm *{animation:none!important;transition:none!important}
+@keyframes gvh-blink{50%{opacity:.45}}@keyframes gvh-pulse{to{transform:scale(1.22);filter:brightness(1.5)}}
+`;
