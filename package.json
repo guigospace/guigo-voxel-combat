@@ -1,0 +1,44 @@
+{
+  "name": "guigo-voxel-combat",
+  "version": "0.0.0",
+  "description": "Modular third-person action combat for voxel games in Three.js: weapons, parry, stealth, stamina, mana and magic (built on guigo-voxel-engine and guigo-voxel-character-creator).",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepare": "npm run build"
+  },
+  "peerDependencies": {
+    "guigo-voxel-character-creator": ">=0.4.0 <0.5.0",
+    "guigo-voxel-engine": ">=0.4.0 <0.5.0",
+    "guigo-voxel-rig": "^0.4.0",
+    "three": ">=0.170.0 <0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/three": "^0.187.0",
+    "guigo-voxel-character-creator": "github:guigospace/guigo-voxel-character-creator#v0.4.0",
+    "guigo-voxel-engine": "github:guigospace/guigo-voxel-engine#v0.4.1",
+    "guigo-voxel-rig": "github:guigospace/guigo-voxel-rig#v0.4.0",
+    "guigo-voxel-world-creator": "github:guigospace/guigo-voxel-world-creator#c362b35",
+    "three": "0.187.0",
+    "typescript": "~5.9.0",
+    "vitest": "^5.1.0"
+  },
+  "license": "MIT"
+}

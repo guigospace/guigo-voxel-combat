@@ -1,0 +1,137 @@
+# Plano
+
+Os números de equilíbrio deste documento são pontos de partida, para ajustar jogando.
+
+## 1. O que os packages já dão
+
+Medido com character-creator 0.4.0, rig 0.4.0, engine 0.4.1 e world-creator `c362b35`. Os pontos de que o plano depende são conferidos em
+`tests/packages.test.ts`.
+
+| Precisamos de | Já existe | Falta |
+|---|---|---|
+| Armas medievais | 10: adaga, espada, montante, lança, machado, arco, besta, cajado, varinha, escudo | nada para começar; armas novas entram por `registerWeapon` |
+| Combo | `Attack`, `Attack2`, `Attack3` por arma, com o contato em `userData.impact` | começo e fim da janela de acerto, janela de cancelamento |
+| Esquiva em pulo | `DodgeLeft` e `DodgeRight`, 0,6 s, com `userData.airborne` | para a frente e para trás |
+| Defesa | `Guard` em todas as armas, `Block` com escudo, versões andando e agachadas | parry, impacto na guarda, guarda quebrada |
+| Reações | um `Hit` de 0,6 s e `Death` | reação por direção e força, atordoado, derrubado, lançado |
+| Ataque no ar e agachado | `JumpAir`, `Crouch`, `CrouchWalk` | os ataques (agachado só existe para armas de fogo) |
+| Magia | ataque de cajado e de varinha | conjurar com qualquer arma |
+| Cenário | `CollisionWorld`: paredes, chão, teto, ponto dentro de sólido | linha de visão, para câmera, projéteis e inimigos |
+| Inimigos | humanoides; o creature-creator tem `Attack`, `Hit` e `Death` com `impact` | inteligência |
+
+**Três cuidados:**
+
+1. **Os golpes atuais são lentos para o ritmo pedido.** Do início ao contato: adaga 0,18 s, espada 0,41 s, montante 0,46 s, machado 0,58 s, arco
+   0,81 s. A meta é 0,12 a 0,20 s nas leves e 0,30 a 0,40 s nas pesadas, para o jogador. O inimigo pode manter a preparação longa: é o aviso do ataque.
+2. **O solucionador de braços não é exportado.** É ele que mantém as duas mãos na arma em qualquer altura de corpo (`animations/weapons.js`). O melhor é
+   exportá-lo numa versão nova do character-creator; copiá-lo criaria duas versões para manter.
+3. **O tamanho varia.** De 1,20 m (anão, fada) a 1,58 m (elfo, orc), e o mundo é feito para 1,75 m. Alcance e volume de acerto usam a escala do personagem.
+
+## 2. Arquitetura
+
+As regras não conhecem Three.js. Elas recebem intenções, avançam em passos fixos de 1/60 s e emitem eventos. Isso permite testar sem tela, simular
+lutas pelo MCP e trocar qualquer parte visual.
+
+```
+teclado/mouse, controle, toque ─► intenções ─► simulação ─► eventos ─► animação, câmera, efeitos, som, interface
+                      inteligência ─► intenções ─┘
+```
+
+| Entrada do package | Conteúdo |
+|---|---|
+| `guigo-voxel-combat` | regras: combatentes, armas, golpes, defesa, recursos, efeitos, magias, mira, furtividade, inteligência |
+| `/three` | clipes novos, mistura de animações, câmera, rastros, números de dano |
+| `/input` | teclado e mouse, controle, toque; todos produzem as mesmas intenções |
+| `/node` | servidor MCP e linha de comando |
+
+O cenário entra por uma interface pequena (`chão`, `empurrar para fora`, `linha de visão`). O world-creator ganha um adaptador pronto e outro cenário
+pode ter o seu.
+
+**Personalizar** tem três níveis: mudar dados (`weapons.extend('sword1H', { id: 'rapier', … })`), registrar peças novas (arma, golpe, efeito, magia,
+comportamento) ou ouvir eventos e trocar um módulo inteiro. `Registry` e `EventBus`, já no projeto, são a base disso.
+
+## 3. Regras do combate
+
+### Ritmo e proteção contra spam
+
+Cada golpe tem preparação, contato e recuperação. A esquiva cancela a recuperação, nunca o contato.
+
+- **Um só comando guardado.** Apertar dez vezes tem o mesmo efeito de apertar uma: o próximo golpe sai no fim da janela.
+- **Ritmo recompensa.** Apertar dentro da janela encadeia mais cedo; antes dela, o golpe sai no tempo normal.
+- **Stamina.** Bater, esquivar e defender gastam; a recuperação espera 0,6 s depois do último gasto. Zerada, o golpe sai fraco e lento.
+- **Final de combo** tem recuperação maior, então sempre há um momento de decisão.
+
+### Hierarquia e parry
+
+| Nível | Armas |
+|---|---|
+| 1 | adaga, varinha, arco, besta |
+| 2 | espada curta (`sword1H`), lança, cajado |
+| 3 | espada longa (`sword2H`) |
+| 4 | machado (`axe2H`) |
+
+| Quem defende | Dano evitado | Efeito no atacante |
+|---|---|---|
+| Escudo, contra qualquer arma | 100% | 100% |
+| Arma contra nível menor | 85% | 75% |
+| Arma contra o mesmo nível | 60% | 50% |
+| Arma contra nível maior | 30% | 20% |
+
+O **efeito** é o atordoamento do atacante e o dano na guarda dele. O parry vale nos primeiros 0,18 s ao levantar a guarda; repetir em menos de 0,5 s reduz a
+janela, para não virar spam. Manter a guarda depois disso é defesa comum: evita menos e gasta stamina. O nível é um atributo, então magias podem alterá-lo.
+
+### Quebra de guarda
+
+Todos têm uma barra de **guarda**. Ela cai com golpes pesados, parry, ataques aéreos e batidas contra a defesa, e volta depois de alguns segundos sem pressão.
+Zerada: guarda aberta por 2,5 s, com mais dano recebido e um golpe finalizador disponível.
+
+### Pulo, esquiva e furtividade
+
+- **Esquiva:** um salto curto na direção do comando, com invulnerabilidade só no trecho aéreo. Por um triz, dá mana e uma abertura para contra-atacar.
+- **No ar:** golpe leve segura o personagem por um instante; golpe pesado desce com impacto em área. Um conjunto por pulo.
+- **Furtividade:** inimigos têm visão, audição e um medidor de suspeita visível. Agachado, dano 1,5×; agachado e sem ser percebido, 2,5×; adaga, 3,5×.
+
+### Mira
+
+Sem trava, o golpe corrige um pouco a direção para o alvo mais provável. Com trava, a câmera enquadra os dois e o movimento passa a ser em volta do alvo. A
+troca de alvo é por direção. Paredes e distância soltam a trava.
+
+### Controles
+
+| Ação | Teclado e mouse | Controle | Celular |
+|---|---|---|---|
+| Mover / câmera | WASD / mouse | analógicos | analógico à esquerda / arrastar à direita |
+| Leve / pesado | clique / segurar clique | X / Y | botão grande: tocar / segurar |
+| Defesa e parry | botão direito | LB | botão |
+| Esquiva / pulo | Shift / Espaço | B / A | botões |
+| Agachar | Ctrl | analógico esquerdo | botão |
+| Travar / trocar alvo | botão do meio / roda | analógico direito | botão / deslizar nele |
+| Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
+
+Arco e besta miram com o botão de defesa. Tudo pode ser remapeado.
+
+### Animação e feedback
+
+- **Pernas separadas do tronco**, para atacar em movimento, e transições curtas a partir da pose atual.
+- **Mais movimento:** avanço real no golpe, peso no quadril, antecipação e continuação com curvas; capa e saia acompanham.
+- **Ao acertar:** pausa de 40 a 110 ms conforme o peso, rastro da lâmina, partículas, tremor leve da câmera, som e vibração.
+- **Ao receber:** reação conforme direção e força, clarão, empurrão, número de dano e barras de vida e guarda.
+- **Aviso do inimigo:** pose de preparação, brilho e som. Uma cor para o que aceita parry e outra, com formato diferente, para o que só se esquiva.
+- Tremor, clarões e números podem ser reduzidos ou desligados.
+
+## 4. Etapas
+
+Cada etapa termina com algo que se pode jogar.
+
+| # | Etapa | Pronto quando |
+|---|---|---|
+| 0 | Base do projeto e análise | feito |
+| 1 | **Duelo:** simulação, espada e escudo, stamina, esquiva, parry, trava, um inimigo, teclado e mouse | uma luta de 2 minutos é divertida só com isso |
+| 2 | **Movimento:** clipes novos, pernas separadas, pausa de impacto, rastros, câmera | dá para entender cada golpe sem interface |
+| 3 | **Arsenal:** as 10 armas, hierarquia, quebra de guarda, finalizador, projéteis | cada arma pede um jeito diferente de jogar |
+| 4 | **Ar e sombra:** ataques aéreos, furtividade, percepção, grupos de inimigos | dá para vencer um acampamento sem ser visto |
+| 5 | **Magia:** mana, efeitos e a primeira versão de [MAGIC.md](MAGIC.md) | uma magia muda a decisão da luta |
+| 6 | **Controle e celular** | a mesma luta funciona nos três |
+| 7 | **Skill e MCP:** consultar e criar armas, efeitos e magias; simular lutas para equilibrar | a IA cria uma arma nova equilibrada |
+
+As intenções do jogador nascem na etapa 1 independentes do aparelho, por isso controle e celular podem vir depois sem refazer nada.
