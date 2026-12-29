@@ -5,6 +5,8 @@ import type { Action, Bindings } from './bindings.js';
 export class ActionState {
   readonly commands: Command[] = [];
   crouching = false;
+  /** The weapon draws as soon as the button goes down (bows). */
+  draw = false;
   /** Action → what is holding it down (two keys can hold the same action). */
   private readonly held = new Map<Action, Set<string>>();
   private readonly time = new Map<Action, number>();
@@ -13,7 +15,9 @@ export class ActionState {
   constructor(private readonly bindings: Bindings) {}
 
   has(action: Action): boolean { return (this.held.get(action)?.size ?? 0) > 0; }
-  get sprinting(): boolean { return this.has('dodge') && (this.time.get('dodge') ?? 0) >= this.bindings.hold.sprint; }
+  /** Holding an attack that has a bar. */
+  get charging(): boolean { return this.has('light') || this.has('heavy'); }
+  get sprinting(): boolean { return this.has('sprint') || this.has('dodge') && (this.time.get('dodge') ?? 0) >= this.bindings.hold.sprint; }
 
   /** `quick`: the device has its own heavy button, so light does not wait to know if it is a hold. */
   down(action: Action, source: string, quick = false): void {
@@ -22,8 +26,9 @@ export class ActionState {
     if (!first) return;
     this.time.set(action, 0); this.spent.delete(action);
     switch (action) {
-      case 'light': if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
-      case 'heavy': this.commands.push({ type: 'heavy' }); break;
+      case 'light': if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
+      case 'heavy': this.commands.push({ type: 'charge', heavy: true }); break;
+      case 'sprint': if (this.bindings.crouchToggle) this.crouching = false; break;
       case 'dodge': case 'jump': this.commands.push({ type: action }); if (this.bindings.crouchToggle) this.crouching = false; break;
       case 'lock': this.commands.push({ type: 'lock' }); break;
       case 'next': this.commands.push({ type: 'lock', direction: 1 }); break;
@@ -44,7 +49,7 @@ export class ActionState {
       if (!set.size) continue;
       const t = (this.time.get(action) ?? 0) + dt; this.time.set(action, t);
       if (this.spent.has(action)) continue;
-      if (action === 'light' && t >= this.bindings.hold.heavy) { this.spent.add(action); this.commands.push({ type: 'heavy' }); }
+      if (action === 'light' && t >= this.bindings.hold.heavy) { this.spent.add(action); this.commands.push({ type: 'charge', heavy: true }); }
       const slot = slotOf(action); if (slot >= 0 && t >= this.bindings.hold.self) { this.spent.add(action); this.commands.push({ type: 'cast', slot, self: true }); }
     }
   }

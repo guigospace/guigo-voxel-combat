@@ -95,11 +95,11 @@ export class FighterBrain implements Brain {
     const next = this.style.phases[this.phase];
     if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; }
   }
-  private pause(world: CombatWorld): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * this.style.pause * this.style.phaseHaste ** this.phase; }
+  private pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
   private dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
   private afterAttack(world: CombatWorld, self: Combatant): void {
     this.wasAttacking = false; this.dropPlan(world, self);
-    this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world); this.retreat = this.style.hitAndRun;
+    this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world, self); this.retreat = this.style.hitAndRun;
   }
 
   // ---- fight -------------------------------------------------------------------------------------------------------
@@ -107,6 +107,8 @@ export class FighterBrain implements Brain {
     const s = this.style, d = flatDistance(self.position, target.position), yaw = yawTo(self.position, target.position), hive = hiveOf(world);
     if (this.ambushing) { if (d > s.ambush && !this.hurt(self)) { self.intent.crouch = true; return; } this.ambushing = false; this.wait = 0; }
     if (this.react(world, self, target, d)) return;
+    // parried: gives ground until it can attack again
+    if (self.offBalance > 0) { this.dropPlan(world, self); this.wait = Math.max(this.wait, self.offBalance + 0.15); this.hold(world, self, target, d, yaw); return; }
     if (this.phasePending && !self.exhausted) { this.phasePending = false; self.press({ type: 'attack', attack: s.phaseAttack }); return; }
     if (!this.plan && this.wait <= 0) this.makePlan(world, self, target);
     if (this.plan) {
@@ -114,14 +116,15 @@ export class FighterBrain implements Brain {
       if (world.time > this.plan.giveUp || !hive.acquire(self, target, tokenOf(attack))) { this.dropPlan(world, self); this.wait = 0.3; }
       else if (d > range.max || (ranged && !isSupport(attack) && !world.arena.clear(self.center, target.center))) { self.intent.sprint = s.sprint && d > range.max + 1.5; steer(world, self, yaw, 1, this.side); return; }
       else if (d < range.min) { this.dropPlan(world, self); this.wait = 0.15; }
-      else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
+      else if (!R.fromBehind && Math.abs(angleDelta(target.yaw, yaw + Math.PI)) > 1.4 && hive.crowd(self, target) > 1) { steer(world, self, yaw + (angleDelta(target.yaw, yaw + Math.PI) > 0 ? 1 : -1) * (Math.PI / 2), 1, this.side); return; }
+      else if (Math.abs(angleDelta(self.yaw, yaw)) < 0.5 || attack.tags?.includes('back')) { if (!hive.turn(target)) { this.hold(world, self, target, d, yaw); return; } this.picker.used(world, attack); self.press({ type: 'attack', attack: attack.id }); return; }
       else return;
     }
     this.hold(world, self, target, d, yaw);
   }
   private hurt(self: Combatant): boolean { return self.health < self.stat('maxHealth'); }
   private makePlan(world: CombatWorld, self: Combatant, target: Combatant): void {
-    if (self.spells.length && world.random() < this.style.spells && this.cast(world, self, target)) { this.wait = this.pause(world); return; }
+    if (self.spells.length && world.random() < this.style.spells && this.cast(world, self, target)) { this.wait = this.pause(world, self); return; }
     const attack = this.picker.pick(world, self, target);
     if (!attack || !hiveOf(world).acquire(self, target, tokenOf(attack))) { this.wait = 0.25; return; }
     this.plan = { attack, giveUp: world.time + 3.5 };
@@ -147,7 +150,7 @@ export class FighterBrain implements Brain {
   /** Sees an attack coming and maybe defends itself. Decides once per attack. */
   private react(world: CombatWorld, self: Combatant, target: Combatant, d: number): boolean {
     const s = this.style, run = target.attack;
-    if (run && run !== this.seen && run.time < -0.03 && d < 3.6 + self.radius && Math.abs(angleDelta(target.yaw, yawTo(target.position, self.position))) < 1) {
+    if (run && run !== this.seen && !run.charge && run.time < -0.03 && d < 3.6 + self.radius && Math.abs(angleDelta(target.yaw, yawTo(target.position, self.position))) < 1) {
       this.seen = run; const roll = world.random();
       this.reaction = roll < s.parry ? { type: 'parry', to: target, run } : roll < s.parry + s.dodge && !self.exhausted ? { type: 'dodge', to: target, run } : roll < s.parry + s.dodge + s.block ? { type: 'block', to: target, run } : null;
       if (this.reaction) this.dropPlan(world, self);

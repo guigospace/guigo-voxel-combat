@@ -12,7 +12,9 @@ export interface Arena {
 }
 
 export type Command =
+  /** `heavy` fills its bar and strikes by itself; `charge` waits until `intent.charge` is let go: the light attack of a bow, or the heavy one with `heavy`. */
   | { type: 'light' | 'heavy' | 'dodge' | 'jump' }
+  | { type: 'charge'; heavy?: boolean }
   /** Without direction: lock or release. With it: next target to the left (-1) or right (1). */
   | { type: 'lock'; direction?: -1 | 1 }
   /** Slot in `combatant.spells`. `self`: cast on yourself instead of on the target. */
@@ -27,10 +29,12 @@ export interface Intent {
   sprint: boolean; crouch: boolean;
   /** Raises the guard; with a ranged weapon, aims. */
   guard: boolean;
+  /** Holds the attack started with the `charge` command. */
+  charge: boolean;
   /** Where the camera (or the eyes) point: free aim and target choice. */
   aimYaw: number; aimPitch: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, guard: false, aimYaw: 0, aimPitch: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, guard: false, charge: false, aimYaw: 0, aimPitch: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';

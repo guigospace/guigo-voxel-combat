@@ -1,7 +1,7 @@
 /** Colours and symbols shared by effects and interface. Change the values here (or at run time) to restyle everything. */
 export const COMBAT_COLORS = {
   playerTrail: 0xdff3ff, enemyTrail: 0xffa27a, counterTrail: 0xffd24a,
-  hit: 0xffe9c4, hurt: 0xff5a48, block: 0x9fb4cc, parry: 0xffd24a, parryPerfect: 0xfff6d0, guardBreak: 0xff9d3c, stealth: 0xb58cff,
+  hit: 0xffe9c4, hurt: 0xff5a48, block: 0x9fb4cc, parry: 0xffd24a, charge: 0xff9a3d, chargeFull: 0xfff0a8, parryPerfect: 0xfff6d0, guardBreak: 0xff9d3c, stealth: 0xb58cff,
   telegraphParry: 0xffcf3f, telegraphDodge: 0xff3b3b, dodge: 0x8fe8ff, dust: 0xb9a88c, heal: 0x7be08a,
   health: 0xe2564a, stamina: 0x9fd356, mana: 0x5aa9f0, guard: 0xf0c04a,
 };

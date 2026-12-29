@@ -1,4 +1,4 @@
-export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'jump' | 'crouch' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
+export type Action = 'light' | 'heavy' | 'guard' | 'dodge' | 'sprint' | 'jump' | 'crouch' | 'lock' | 'next' | 'previous' | 'spell1' | 'spell2' | 'spell3' | 'spell4' | 'forward' | 'back' | 'left' | 'right';
 export type Device = 'keyboard' | 'gamepad' | 'touch';
 
 export interface Bindings {
@@ -8,7 +8,7 @@ export interface Bindings {
   gamepad: Partial<Record<Action, number>>;
   /** While `button` is held, these buttons do something else. */
   gamepadModifier: { button: number; actions: Partial<Record<Action, number>> };
-  /** Seconds that turn a tap into a hold: heavy attack, and casting on yourself. */
+  /** Seconds that turn a tap into a hold: heavy attack, casting on yourself, and running with the dodge button (gamepad and touch). */
   hold: { heavy: number; self: number; sprint: number };
   /** Radians per pixel, and per second for the stick. */
   mouse: number; stick: number; touch: number;
@@ -19,7 +19,7 @@ export interface Bindings {
 export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   keyboard: {
     forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    light: ['Mouse0'], heavy: ['KeyF'], guard: ['Mouse2'], dodge: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], crouch: ['ControlLeft', 'KeyC'],
+    light: ['Mouse0'], heavy: ['KeyF'], guard: ['Mouse2'], dodge: ['AltLeft', 'AltRight'], sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], crouch: ['ControlLeft', 'KeyC'],
     lock: ['Mouse1', 'KeyQ'], next: ['WheelDown'], previous: ['WheelUp'], spell1: ['Digit1'], spell2: ['Digit2'], spell3: ['Digit3'], spell4: ['Digit4'],
   },
   gamepad: { jump: 0, dodge: 1, light: 2, heavy: 3, guard: 4, crouch: 10, lock: 11, previous: 14, next: 15 },

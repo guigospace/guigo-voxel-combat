@@ -4,6 +4,7 @@ import type { ActiveEffect } from '../core/effect.js';
 import { spells } from '../core/spell.js';
 import { flatDistance } from '../core/types.js';
 import { STEP, type CombatWorld } from '../core/world.js';
+import { RULES } from '../core/hit.js';
 import { MAGIC_RULES as R } from './rules.js';
 import { defineThread } from './thread.js';
 import { alliesOf, moveTowards } from './tools.js';
@@ -134,7 +135,7 @@ defineThread({
   onTarget: {
     id: 'drained', name: 'Exausto', duration: 7, multiply: { staminaRegen: 0.5, guardRegen: 0.5 },
     // pays for the block a second time
-    onHurt({ world, owner }, hit) { if (hit.outcome === 'block') world.spendStamina(owner, (hit.spec.guard ?? 8) * 0.8 * owner.stat('staminaCost')); },
+    onHurt({ world, owner }, hit) { if (hit.outcome === 'block') world.spendStamina(owner, (hit.spec.guard ?? 8) * RULES.blockStamina * owner.stat('staminaCost')); },
   },
   onSelf: {
     id: 'fervor', name: 'Fervor', duration: 6,

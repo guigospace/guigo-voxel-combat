@@ -7,7 +7,7 @@ import { spells, type SpellDefinition } from './spell.js';
 import './steps.js';
 import { angleDelta, clamp, flatDistance, forward, STUN_LEVEL, yawTo, type Arena, type Command, type Stun, type Vec3 } from './types.js';
 
-export interface Projectile { id: number; owner: Combatant; definition: ProjectileDefinition; attack: AttackDefinition | null; position: Vec3; velocity: Vec3; age: number; hit: Set<number>; target: Combatant | null }
+export interface Projectile { id: number; owner: Combatant; definition: ProjectileDefinition; attack: AttackDefinition | null; /** Multiplies damage: how much it was drawn. */ power: number; position: Vec3; velocity: Vec3; age: number; hit: Set<number>; target: Combatant | null }
 export interface Zone { id: number; owner: Combatant; definition: ZoneDefinition; attack: AttackDefinition | null; position: Vec3; /** Counts from the warning: active after `definition.delay`. */ age: number; radius: number; hit: Map<number, number> }
 
 export interface CombatEvents {
@@ -32,7 +32,11 @@ export interface CombatEvents {
   alert: { combatant: Combatant; target: Combatant; noticed: boolean };
   lock: { combatant: Combatant; target: Combatant | null };
   /** The action was refused: the interface should say why. */
-  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' };
+  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' };
+  /** The bar of a held attack is full. */
+  charged: { combatant: Combatant; attack: AttackDefinition };
+  /** Was parried and cannot attack for a while. */
+  offBalance: { combatant: Combatant; by: Combatant; seconds: number };
 }
 /** Extra rules that run every step: brains, resonances, whatever the game needs. */
 export interface CombatSystem { start?(world: CombatWorld): void; update?(world: CombatWorld, dt: number): void }
@@ -226,14 +230,15 @@ export class CombatWorld {
   }
 
   // ---- projectiles and zones ---------------------------------------------------------------------------------------
-  aimOf(c: Combatant, p: ProjectileDefinition): { from: Vec3; yaw: number; pitch: number } {
+  /** `lift`: the most it raises the aim to make up for the fall, radians. */
+  aimOf(c: Combatant, p: ProjectileDefinition, lift = Infinity): { from: Vec3; yaw: number; pitch: number } {
     const [fx, fz] = forward(c.yaw), from = { x: c.position.x + fx * (c.radius + 0.25), y: c.position.y + c.height * 0.75, z: c.position.z + fz * (c.radius + 0.25) }, t = c.lock ?? (c.aiming ? null : this.targetOf(c, 14));
     if (!t) return { from, yaw: c.aiming ? c.intent.aimYaw : c.yaw, pitch: c.aiming ? c.intent.aimPitch : 0 };
     const at = t.center, d = Math.max(0.1, flatDistance(from, at)), time = d / p.speed;
-    return { from, yaw: yawTo(from, at), pitch: Math.atan2(at.y - from.y + 0.5 * (p.gravity ?? 0) * time * time, d) };
+    return { from, yaw: yawTo(from, at), pitch: Math.min(Math.atan2(at.y - from.y + 0.5 * (p.gravity ?? 0) * time * time, d), Math.atan2(at.y - from.y, d) + lift) };
   }
-  shoot(owner: Combatant, definition: ProjectileDefinition, from: Vec3, yaw: number, pitch: number, attack: AttackDefinition | null = null): Projectile {
-    const h = Math.cos(pitch) * definition.speed, p: Projectile = { id: this.nextId++, owner, definition, attack, position: { ...from }, velocity: { x: Math.sin(yaw) * h, y: Math.sin(pitch) * definition.speed, z: Math.cos(yaw) * h }, age: 0, hit: new Set(), target: owner.lock };
+  shoot(owner: Combatant, definition: ProjectileDefinition, from: Vec3, yaw: number, pitch: number, attack: AttackDefinition | null = null, power = 1): Projectile {
+    const h = Math.cos(pitch) * definition.speed, p: Projectile = { id: this.nextId++, owner, definition, attack, power, position: { ...from }, velocity: { x: Math.sin(yaw) * h, y: Math.sin(pitch) * definition.speed, z: Math.cos(yaw) * h }, age: 0, hit: new Set(), target: owner.lock };
     this.projectiles.push(p); this.events.emit('projectile', { projectile: p });
     return p;
   }
@@ -252,7 +257,7 @@ export class CombatWorld {
       const top = t.position.y + (t.crouching ? t.height * 0.7 : t.height);
       if (Math.hypot(x - t.position.x, z - t.position.z) > t.radius + d.radius || y < t.position.y - d.radius || y > top + d.radius) continue;
       p.hit.add(t.id);
-      const r = this.hit(p.owner, t, d.hit, { attack: p.attack, from: { x: from.x - v.x * 0.05, y, z: from.z - v.z * 0.05 } });
+      const r = this.hit(p.owner, t, d.hit, { attack: p.attack, power: p.power, from: { x: from.x - v.x * 0.05, y, z: from.z - v.z * 0.05 } });
       if (!r) continue;
       if (r.outcome === 'parry' && r.parryStrength >= 0.7) {
         // a shield, or a weapon of higher rank, sends it back
@@ -312,6 +317,7 @@ export class CombatWorld {
   private stepTimers(c: Combatant, dt: number): void {
     c.sinceDodge += dt; c.sinceGuard += dt; c.counter = Math.max(0, c.counter - dt); c.resilience = Math.max(0, c.resilience - dt);
     if ((c.stunChainTime -= dt) <= 0) c.stunChain = 0;
+    c.offBalance = Math.max(0, c.offBalance - dt);
     if (c.state === 'free' && (c.comboTime -= dt) <= 0) c.combo = 0;
     for (const [k, v] of c.cooldowns) if (v <= dt) c.cooldowns.delete(k); else c.cooldowns.set(k, v - dt);
     if (!c.alive) return;
@@ -340,6 +346,8 @@ export class CombatWorld {
     if (c.state === 'free') return true;
     const a = c.attack;
     if (!a || c.state !== 'attack') return false;
+    // what is being held can be given up at any moment
+    if (a.charge) return kind !== 'attack';
     const { active, recovery } = a.definition, into = (a.time - active) / recovery;
     // escapes: early in the windup or right after the dangerous part
     if (kind === 'escape') return into >= 0.05 || a.time < -a.definition.windup * 0.6;
@@ -367,10 +375,13 @@ export class CombatWorld {
         for (const e of [...c.effects]) e.definition.onDodge?.({ world: this, owner: c, effect: e }, false);
         this.events.emit('dodge', { combatant: c, attacker: null, perfect: false }); return true;
       }
-      case 'light': case 'heavy': case 'attack': {
+      case 'light': case 'heavy': case 'charge': case 'attack': {
         if (!this.ready(c, 'attack')) return false;
-        const id = command.type === 'attack' ? command.attack : this.chooseAttack(c, command.type);
-        if (id) this.startAttack(c, attacks.get(id));
+        if (c.offBalance > 0) { if (c.offBalance < 0.25) return false; this.events.emit('denied', { combatant: c, reason: 'offBalance' }); return true; }
+        // let go while it waited its turn: it was a tap
+        const held = command.type === 'charge' && c.intent.charge, type = command.type !== 'charge' ? command.type : held && command.heavy ? 'heavy' : 'light';
+        const id = type === 'attack' ? (command as { attack: string }).attack : this.chooseAttack(c, type);
+        if (id) this.startAttack(c, this.affordable(c, attacks.get(id)), held || (c.weapon?.draw === true && type === 'light') ? 'held' : 'auto');
         return true;
       }
       case 'cast': return this.ready(c, 'cast') ? (this.startCast(c, command.slot, command.self), true) : false;
@@ -386,24 +397,55 @@ export class CombatWorld {
     c.combo = type === 'light' ? (c.combo + 1) % m.light.length : 0;
     return id;
   }
-  startAttack(c: Combatant, definition: AttackDefinition): void {
+  /** The attack, or the one for when there is no mana left. */
+  private affordable(c: Combatant, a: AttackDefinition): AttackDefinition {
+    if (!a.mana || c.mana >= a.mana * c.stat('manaCost')) return a;
+    this.events.emit('denied', { combatant: c, reason: 'mana' });
+    const empty = c.weapon?.moves.empty; return empty && c.grounded ? attacks.get(empty) : { ...a, mana: 0, charge: undefined as never, steps: a.steps.filter((s) => s.do !== 'projectile') };
+  }
+  /** Pays for the attack. Held ones pay when they are let go. */
+  private commit(c: Combatant, d: AttackDefinition): void {
+    if (c.exhausted && !c.brain) this.events.emit('denied', { combatant: c, reason: 'stamina' });
+    if (!c.brain || d.stamina) this.spendStamina(c, d.stamina * c.stat('staminaCost'));
+    if (d.mana) c.mana = Math.max(0, c.mana - d.mana * c.stat('manaCost'));
+    for (const e of [...c.effects]) e.definition.onAttack?.({ world: this, owner: c, effect: e });
+  }
+  /** `held`: an attack with a bar waits for `intent.charge` to be let go; `auto` lets go when it is full. */
+  startAttack(c: Combatant, definition: AttackDefinition, mode: 'auto' | 'held' = 'auto'): void {
     if (c.attack) this.endAttack(c, false);
     const target = this.targetOf(c, 6);
-    if (c.exhausted && !c.brain) this.events.emit('denied', { combatant: c, reason: 'stamina' });
-    if (!c.brain || definition.stamina) this.spendStamina(c, definition.stamina * c.stat('staminaCost'));
-    c.guarding = false; c.sprinting = false;
-    c.attack = { definition, time: -definition.windup, running: new Map(), started: new Set(), finished: new Set(), rushed: false, contacted: false };
+    c.aimedShot = false; c.guarding = false; c.sprinting = false;
+    c.attack = { definition, time: -definition.windup, running: new Map(), started: new Set(), finished: new Set(), rushed: false, contacted: false, level: 1, power: 1,
+      ...(definition.charge ? { charge: { time: 0, seconds: definition.charge.seconds, auto: mode === 'auto', full: false, guard: c.intent.guard } } : {}) };
     if (target && !c.aiming) c.yaw += angleDelta(c.yaw, yawTo(c.position, target.position)) * 0.5;
     this.setState(c, 'attack');
-    for (const e of [...c.effects]) e.definition.onAttack?.({ world: this, owner: c, effect: e });
+    if (!definition.charge) this.commit(c, definition);
     this.events.emit('attackStart', { attacker: c, attack: definition });
   }
   private endAttack(c: Combatant, interrupted: boolean): void {
     const a = c.attack; if (!a) return;
-    c.attack = null; c.comboTime = 0.55;
+    c.attack = null; c.comboTime = 0.55; c.aimedShot = false;
     for (const ctx of a.running.values()) stepHandler(ctx.step.do).end?.(ctx);
     this.events.emit('attackEnd', { attacker: c, attack: a.definition, interrupted });
     if (!interrupted && c.state === 'attack') this.setState(c, 'free');
+  }
+  /** Holds the attack at the top of the windup. True while it is still held. */
+  private stepCharge(c: Combatant, dt: number): boolean {
+    const a = c.attack!, h = a.charge!, d = a.definition, draw = d.charge!.draw, i = c.intent; h.time += dt;
+    // enemies hesitate a beat longer, so that the blow can be read
+    a.time = Math.min(-(c.brain ? Math.min(0.4, d.windup * 0.7) : Math.min(0.15, d.windup * 0.5)), a.time + dt);
+    const level = Math.min(1, h.time / h.seconds);
+    if (level >= 1 && !h.full) { h.full = true; this.events.emit('charged', { combatant: c, attack: d }); }
+    if (!i.guard) h.guard = false;
+    // raising the guard gives it up, unless that button aims
+    if (!h.auto && !c.weapon?.ranged && i.guard && !h.guard) { this.endAttack(c, true); this.setState(c, 'free'); return true; }
+    if (h.auto ? level < 1 : i.charge) return true;
+    if (!draw && level < 0.92) {
+      this.endAttack(c, true); this.setState(c, 'free'); const id = this.chooseAttack(c, 'light'); if (id) this.startAttack(c, this.affordable(c, attacks.get(id)));
+      return true;
+    }
+    c.aimedShot = c.aiming && !c.intent.guard; a.charge = undefined; a.level = level; a.power = draw ? draw.damage + (1 - draw.damage) * level : 1; this.commit(c, d);
+    return false;
   }
   private stepAttack(c: Combatant, dt: number): void {
     const a = c.attack!, d = a.definition; let advance = dt * c.stat('attackSpeed') * (c.exhausted && !c.brain ? 0.7 : 1);
@@ -411,7 +453,7 @@ export class CombatWorld {
     if (d.air === 'plunge' && !c.grounded && a.time + advance >= 0 && !a.contacted) { advance = Math.max(0, -1e-3 - a.time); c.velocity.y = Math.min(c.velocity.y, -15); }
     const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
     const turn = angleDelta(c.yaw, wanted), max = ((rate * Math.PI) / 180) * advance; c.yaw += clamp(turn, -max, max);
-    a.time += advance;
+    if (a.charge) { if (this.stepCharge(c, advance)) return; } else a.time += advance;
     if (!a.contacted && a.time >= 0) { a.contacted = true; this.events.emit('attackContact', { attacker: c, attack: d }); if (d.noise ?? 5) this.events.emit('noise', { position: c.position, radius: d.noise ?? 5, by: c }); }
     for (const [i, step] of d.steps.entries()) {
       if (a.finished.has(i) || a.time < step.time) continue;
@@ -452,8 +494,8 @@ export class CombatWorld {
   private stepMotion(c: Combatant, dt: number): void {
     const p = c.position, v = c.velocity, i = c.intent, strength = Math.min(1, Math.hypot(i.x, i.z)), hover = c.attack?.definition.air === 'hover';
     let wx = 0, wz = 0;
-    if ((c.state === 'free' || c.state === 'cast') && strength > 0.05 && !c.forbids('noMove')) {
-      const speed = c.stat('moveSpeed') * (c.sprinting ? c.stat('sprint') : c.crouching ? 0.45 : c.guarding ? 0.5 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
+    if ((c.state === 'free' || c.state === 'cast' || c.attack?.charge) && strength > 0.05 && !c.forbids('noMove')) {
+      const speed = c.stat('moveSpeed') * (c.attack ? 0.45 : c.sprinting ? c.stat('sprint') : c.crouching ? 0.45 : c.guarding ? 0.5 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
       wx = (i.x / n) * speed; wz = (i.z / n) * speed;
     } else if (c.state === 'dodge') {
       const t = c.stateTime / DODGE_TIME, s = (c.stat('dodgeDistance') / DODGE_TIME) * (1.7 - 1.4 * t), [x, z] = forward(c.dodgeYaw); wx = x * s; wz = z * s;

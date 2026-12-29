@@ -45,6 +45,8 @@ export interface HitOptions {
   echo?: boolean;
   /** Projectiles pass through who dodges; areas do not count as a perfect dodge. */
   area?: boolean;
+  /** Multiplies damage and guard damage: how much a shot was drawn. */
+  power?: number;
 }
 
 /** Tunable numbers of the rules. Games change them directly: `RULES.parryWindow = 0.25`. */
@@ -53,6 +55,10 @@ export const RULES = {
   /** [damage stopped, effect on the attacker] of a parry with a weapon, by hierarchy. */
   parry: { lower: [0.85, 0.75], same: [0.6, 0.5], higher: [0.3, 0.2] } as Record<'lower' | 'same' | 'higher', [number, number]>,
   parryGuardDamage: 45, parryStun: 1.1,
+  /** Seconds without attacking for who is parried: the least, and what a perfect parry adds. */
+  offBalance: [0.8, 1.2] as [number, number],
+  /** Holding the guard: part of `block` that still works against heavy blows, stamina per point of guard damage, and part of it that reaches the guard. */
+  blockHeavy: 0.7, blockStamina: 1.3, blockGuard: 0.85, blockGuardTired: 1.8,
   /** Half angle of the guard, radians. */
   guardAngle: 1.2,
   brokenTime: 2.5, brokenDamage: 1.5, guardDelay: 3,
@@ -84,7 +90,7 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   const parried = raised && (spec.parryable ?? true) && target.guardTime <= target.parryWindow, blocked = !parried && raised && (spec.blockable ?? true);
   const unseen = !target.notices(attacker) && !options.echo, stealth = unseen ? 'unseen' : attacker.crouching && !options.echo && spec.kind !== 'magic' ? 'crouch' : 'none';
 
-  let damage = attacker.stat('power') * spec.damage * target.stat('damageTaken'), guardDamage = spec.guard ?? 8, stun = spec.stun ?? 'flinch', strength = 0;
+  let damage = attacker.stat('power') * spec.damage * (options.power ?? 1) * target.stat('damageTaken'), guardDamage = (spec.guard ?? 8) * (options.power ?? 1), stun = spec.stun ?? 'flinch', strength = 0;
   const counter = attacker.counter > 0 && !options.echo;
   if (counter) { damage *= RULES.counterDamage; attacker.counter = 0; }
   if (stealth === 'unseen') { damage *= attacker.stat('sneak'); guardDamage *= 2; } else if (stealth === 'crouch') damage *= RULES.crouchDamage;
@@ -96,15 +102,17 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
     target.counter = RULES.counterTime; world.addMana(target, RULES.mana.parry * (0.5 + effect / 2));
     // only who is close enough to be touched feels the parry
     if (Math.hypot(attacker.position.x - target.position.x, attacker.position.z - target.position.z) < 4 + attacker.radius && !options.from) {
-      const s: Stun = effect >= 0.7 ? 'stagger' : effect >= 0.4 ? 'flinch' : 'none';
+      const s: Stun = effect >= 0.7 ? 'stagger' : 'flinch', [least, more] = RULES.offBalance;
+      attacker.offBalance = Math.max(attacker.offBalance, least + more * effect); attacker.offBalanceTotal = attacker.offBalance;
+      world.events.emit('offBalance', { combatant: attacker, by: target, seconds: attacker.offBalance });
       world.damageGuard(attacker, RULES.parryGuardDamage * effect, target);
       if (attacker.state !== 'broken') world.stagger(attacker, s, yaw + Math.PI, 3 * effect, RULES.parryStun * effect, true);
     }
   } else if (blocked) {
-    const best = Math.max(target.shield?.block ?? 0, target.weapon?.block ?? 0.3), cost = guardDamage * 0.8 * target.stat('staminaCost');
-    damage *= 1 - best; stun = STUN_LEVEL[stun] >= 3 ? 'flinch' : 'none';
+    const best = Math.max(target.shield?.block ?? 0, target.weapon?.block ?? 0.3), heavy = spec.kind === 'heavy' || spec.kind === 'aerial' || spec.kind === 'finisher', cost = guardDamage * RULES.blockStamina * target.stat('staminaCost');
+    damage *= 1 - best * (heavy ? RULES.blockHeavy : 1); stun = STUN_LEVEL[stun] >= 3 ? 'flinch' : 'none';
     // out of breath, the whole blow goes to the guard
-    guardDamage *= target.stamina > cost ? 0.5 : 1.8; world.spendStamina(target, cost);
+    guardDamage *= target.stamina > cost ? RULES.blockGuard : RULES.blockGuardTired; world.spendStamina(target, cost);
   }
 
   const push = (spec.push ?? 1.5) * (parried ? 0.3 : blocked ? 0.5 : 1);
@@ -116,7 +124,8 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   if (!parried && !result.killed) { if (target.state !== 'broken' || STUN_LEVEL[stun] >= 3) world.stagger(target, stun, yaw, push); else { const [x, z] = forward(yaw); target.velocity.x += x * push * 0.4; target.velocity.z += z * push * 0.4; } }
   if (!options.echo) {
     const stop = spec.stop ?? 0.05; target.freeze = Math.max(target.freeze, stop); if (!options.from) attacker.freeze = Math.max(attacker.freeze, stop);
-    if (!parried && spec.kind !== 'magic') world.addMana(attacker, RULES.mana.hit);
+    // attacks paid with mana do not give it back
+    if (!parried && spec.kind !== 'magic' && !options.attack?.mana) world.addMana(attacker, RULES.mana.hit);
     if (!parried && !blocked) for (const e of spec.effects ?? []) if (e.chance === undefined || world.random() < e.chance) world.applyEffect(target, e.effect, attacker, e.seconds);
   }
   world.events.emit(result.outcome, result);

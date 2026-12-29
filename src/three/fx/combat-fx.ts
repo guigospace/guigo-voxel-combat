@@ -1,5 +1,5 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { effects, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { clamp, effects, timeToContact, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
@@ -45,6 +45,7 @@ export class CombatFx {
     this.off = [
       events.on('hit', (h) => this.onHit(h)), events.on('block', (h) => this.onBlock(h)), events.on('parry', (h) => this.onParry(h)),
       events.on('guardBreak', ({ combatant: c }) => this.onBreak(c)),
+      events.on('charged', ({ combatant: c }) => { this.ring(c.position.x, c.position.y + c.height * 0.5, c.position.z, 0.2, 1.3, 0.25, C.chargeFull, 0.08); if (this.options.flashes) this.actors(c)?.flash(C.chargeFull, 0.1); }),
       events.on('dodge', (e) => { const c = e.combatant; this.ghost(c, e.perfect ? C.parryPerfect : C.dodge, e.perfect ? 0.5 : 0.3); if (e.perfect) this.ring(c.position.x, c.position.y + 0.9, c.position.z, 0.3, 1.8, 0.35, C.dodge, 0.07); else this.puff(c, 5, 1.6); }),
       events.on('jump', ({ combatant: c }) => this.puff(c, 6, 1.4)), events.on('land', ({ combatant: c, speed }) => { if (speed > 3.5) this.puff(c, Math.min(22, speed * 1.4), Math.min(4, speed * 0.28)); }),
       events.on('attackStart', ({ attacker, attack }) => { if (attacker.brain && attack.telegraph && this.options.flashes) this.actors(attacker)?.flash(attack.telegraph === 'dodge' ? C.telegraphDodge : C.telegraphParry, 0.12); }),
@@ -66,7 +67,7 @@ export class CombatFx {
   update(seconds: number): void {
     const dt = Math.min(0.1, Math.max(0, seconds || 0)), { world } = this; this.time += dt; this.pulse += dt * 60;
     this.solid.begin(); this.glow.begin(); this.over.begin();
-    for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
+    for (const c of world.combatants) { if (!c.alive) continue; this.drawStatus(c); this.drawTelegraph(c); this.drawCharge(c); if (this.options.trails) this.feedTrail(c); if (c.attack?.definition.motion === 'breath') this.drawBreath(c, dt); this.drawVisibility(c); if (c.state === 'broken') this.drawBroken(c); }
     for (const t of this.trails) { const o = t.owner as Combatant | null; if (o && (!o.alive || !o.attack || !striking(o))) t.owner = null; t.update(o?.freeze ? dt * 0.15 : dt, this.trailColor.get(t) ?? C.playerTrail); }
     for (const z of world.zones) this.drawZone(z);
     for (const p of world.projectiles) this.drawProjectile(p, dt);
@@ -130,6 +131,13 @@ export class CombatFx {
     if (!trail) { for (const t of this.trails) if (!t.busy) { trail = t; break; } if (!trail) return; trail.start(c); this.trailColor.set(trail, c.counter > 0 ? C.counterTrail : c === this.options.player || c.team === this.options.player?.team ? C.playerTrail : C.enemyTrail); }
     trail.add(BASE, TIP);
   }
+  /** The bar of a held attack, in the world: a ring that closes around who holds it and shines when it is full. */
+  private drawCharge(c: Combatant): void {
+    const level = c.chargeLevel, h = c.attack?.charge; if (level === null || !h || h.time < 0.12) return;
+    const full = level >= 1, color = full ? C.chargeFull : C.charge, p = c.position, radius = c.radius + 0.12 + (1 - level) * 0.8;
+    this.circle(this.glow, p.x, p.y + 0.05, p.z, radius, full ? 0.11 : 0.05 + 0.04 * level, 0.04, color, 20, this.time * (1 + level * 3));
+    if (Math.random() < level * 0.5 * (this.options.density ?? 1) && this.actors(c)?.strikeSegment(BASE, TIP)) { const k = Math.random(); this.dust.emit(BASE.x + (TIP.x - BASE.x) * k, BASE.y + (TIP.y - BASE.y) * k, BASE.z + (TIP.z - BASE.z) * k, 0, 0.5, 0, 0.05, 0.3, color, -1); }
+  }
   /** Continuous cones: the edge of the area while it is coming, the flames while it hurts. */
   private drawBreath(c: Combatant, dt: number): void {
     const a = c.attack!, d = a.definition, step = d.steps.find((s) => s.do === 'strike'); if (step?.do !== 'strike' || step.shape.kind !== 'arc') return;
@@ -150,7 +158,7 @@ export class CombatFx {
   private breathing = 0;
   private drawTelegraph(c: Combatant): void {
     const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || a.contacted) return;
-    const left = -a.time, u = 1 - left / a.definition.windup, now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];
+    const left = timeToContact(a), u = clamp(1 - left / Math.max(a.definition.windup, (a.definition.charge?.seconds ?? 0) + 0.4), 0, 1), now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];
     const size = (0.028 + 0.02 * u) * (now && !this.options.reducedMotion ? 1.45 : 1) * Math.max(1, Math.sqrt(c.height / 1.6)), x = c.position.x, y = c.position.y + c.height + 0.45, z = c.position.z;
     this.glyph(rows, x, y, z, size, now ? 0xffffff : color, color);
     // the ground also tells the direction of what cannot be parried

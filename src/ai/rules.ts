@@ -21,6 +21,12 @@ export const BRAIN_RULES = {
   leash: 32,
   /** Simultaneous attackers on the same target. */
   meleeTokens: 2, rangedTokens: 1,
+  /** Seconds between the starts of two attacks on the same target, whoever makes them; 0 lets them overlap. */
+  attackGap: 0,
+  /** Longer pauses in a crowd: 0.4 adds 40% for each ally fighting the same target. */
+  crowdPause: 0,
+  /** Off: in a group, who is behind the target walks around to where it can be seen before attacking. */
+  fromBehind: true,
   /** Seconds between attacks of the same enemy, [min, max]. */
   pause: [0.7, 1.6] as [number, number],
   /** Multiplies every pause: above 1 is an easier game. */

@@ -13,7 +13,7 @@ const setup = (id: string, distance: number): { world: CombatWorld; a: Combatant
 /** Damage per second of the light combo pressed at the right moment, without the limit of the stamina. */
 function sustainedDps(id: string, distance: number): number {
   const { world, a, b } = setup(id, distance), seconds = 12;
-  for (let t = 0; t < seconds * 60; t++) { a.stamina = 100; if (!a.buffered && (!a.attack || a.attack.time > 0)) a.press({ type: 'light' }); world.step(); }
+  for (let t = 0; t < seconds * 60; t++) { a.stamina = 100; a.mana = 100; a.intent.charge = a.chargeLevel === null || a.chargeLevel < 1; if (!a.buffered && (!a.attack || a.attack.time > 0)) a.press({ type: 'charge' }); world.step(); }
   return (1e5 - b.health) / seconds;
 }
 const intended = (id: string, move: string): number => (FAR.includes(id) && attacks.get(move).steps.some((s) => s.do === 'projectile') ? 5 : id === 'spear' ? 2 : 1.4);
@@ -27,7 +27,7 @@ describe('arsenal', () => {
       for (const id of w.moves.light) { expect(attacks.get(id).windup, id).toBeGreaterThanOrEqual(0.12); expect(attacks.get(id).windup, id).toBeLessThanOrEqual(0.2); }
       for (const id of w.moves.heavy) { expect(attacks.get(id).windup, id).toBeGreaterThanOrEqual(0.3); expect(attacks.get(id).windup, id).toBeLessThanOrEqual(0.4); }
       const last = attacks.get(w.moves.light.at(-1)!), first = attacks.get(w.moves.light[0]!);
-      if (w.id !== 'crossbow') expect(last.recovery, w.id).toBeGreaterThan(first.recovery);
+      if (first !== last && w.id !== 'crossbow') expect(last.recovery, w.id).toBeGreaterThan(first.recovery);
       const average = w.moves.light.reduce((n, id) => n + attacks.get(id).stamina, 0) / w.moves.light.length, hits = 100 / average;
       expect(hits, w.id).toBeGreaterThan(w.id === 'axe2H' ? 4.5 : 6.9); expect(hits, w.id).toBeLessThan(w.id === 'axe2H' ? 6 : 10.1);
     }

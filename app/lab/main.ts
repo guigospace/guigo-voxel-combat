@@ -27,7 +27,7 @@ function take(o: Options): Take {
   const actor = createActor(c, body); stage.add(actor.group);
   if (o.motion) {
     const windup = o.windup ?? 0.4, active = o.active ?? 0.1, recovery = o.recovery ?? 0.45;
-    c.state = 'attack'; c.attack = { definition: { id: 'x', name: 'x', motion: o.motion, windup, active, recovery, steps: [], stamina: 0 }, time: -windup, running: new Map(), started: new Set(), finished: new Set(), rushed: false, contacted: false };
+    c.state = 'attack'; c.attack = { definition: { id: 'x', name: 'x', motion: o.motion, windup, active, recovery, steps: [], stamina: 0 }, time: -windup, running: new Map(), started: new Set(), finished: new Set(), rushed: false, contacted: false, level: 1, power: 1 };
     if (/air|plunge/i.test(o.motion)) { c.position.y = 0.6; c.grounded = false; }
     return { actor, world, c, start: -windup, end: active + recovery, at(t) { if (t > active + recovery) { c.attack = null; c.state = 'free'; } else c.attack!.time = t; if (o.motion === 'plunge') { c.position.y = Math.max(0, -t * 1.8); c.grounded = t >= 0; } } };
   }

@@ -5,7 +5,7 @@ import type { Action } from './bindings.js';
 interface ButtonSpec { action: Action; label: string; icon: string; right: number; bottom: number; size: number }
 /** Positions in units of `--u` (see CSS), from the bottom right corner. Edit to move the buttons. */
 export const TOUCH_LAYOUT: readonly ButtonSpec[] = [
-  { action: 'light', label: 'Atacar (segure: forte)', icon: '⚔', right: 5, bottom: 5, size: 21 },
+  { action: 'light', label: 'Atacar (segure até encher: pesado)', icon: '⚔', right: 5, bottom: 5, size: 21 },
   { action: 'dodge', label: 'Esquiva (segure: correr)', icon: '»', right: 29, bottom: 4, size: 14 },
   { action: 'jump', label: 'Pular', icon: '⤒', right: 5, bottom: 30, size: 13 },
   { action: 'guard', label: 'Defender ou mirar', icon: '⛨', right: 46, bottom: 4, size: 14 },

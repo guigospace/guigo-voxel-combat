@@ -6,7 +6,7 @@ import type { CombatWorld } from './world.js';
 
 /** Body movements an attack may ask for. Each body plays the closest one it has, so attacks work with people and creatures. */
 export const MOTIONS = [
-  'slashRight', 'slashLeft', 'spin', 'overhead', 'uppercut', 'thrust', 'stab', 'stabLeft', 'heavySlash', 'heavyThrust', 'bash', 'kick',
+  'slashRight', 'slashLeft', 'diagonalRight', 'diagonalLeft', 'risingRight', 'risingLeft', 'spinDown', 'spin', 'overhead', 'uppercut', 'thrust', 'stab', 'stabLeft', 'heavySlash', 'heavyThrust', 'bash', 'kick',
   'airSlash', 'plunge', 'sneak', 'finisher', 'dashSlash', 'shoot', 'shootAir', 'throw', 'cast', 'castHeavy',
   'bite', 'claw', 'pounce', 'charge', 'tail', 'breath', 'stomp', 'roar', 'lash', 'grab', 'peck', 'dive',
 ] as const;
@@ -73,6 +73,17 @@ export interface StepTypes {
 /** `time` in seconds from the moment of contact: negative happens during the windup. */
 export type AttackStep = { [K in keyof StepTypes]: { do: K; time: number; duration?: number } & StepTypes[K] }[keyof StepTypes];
 
+export interface ChargeDefinition {
+  /** Seconds to fill the bar. */
+  seconds: number;
+  /**
+   * With it, letting go early shoots anyway, weaker: parts of the damage and of the projectile speed with the bar empty.
+   * Without it, only a full bar gives this attack, and letting go early gives a light one.
+   */
+  draw?: { damage: number; speed: number };
+  /** Extra targets a projectile goes through with the bar full. */
+  pierce?: number;
+}
 /** An attack is a list of steps over a timeline. Damage and sizes are relative to who uses it, so anyone can use it. */
 export interface AttackDefinition extends Definition {
   name: string;
@@ -81,6 +92,10 @@ export interface AttackDefinition extends Definition {
   windup: number; active: number; recovery: number;
   steps: readonly AttackStep[];
   stamina: number;
+  /** Mana of those who fight with magic. Without enough, the weapon uses `moves.empty`. */
+  mana?: number;
+  /** Held at the top of the windup until the bar fills. Enemies let go by themselves when it is full. */
+  charge?: ChargeDefinition;
   /** Degrees per second it can turn: during the windup, and after it. */
   tracking?: number; trackingActive?: number;
   /** Reactions up to this level do not interrupt it. */

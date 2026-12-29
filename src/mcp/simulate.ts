@@ -1,6 +1,6 @@
 /** Headless fights between a scripted player and enemies, to balance numbers without playing. Free of Node imports. */
 import {
-  attacks, clamp, CombatWorld, enemies, flatArena, flatDistance, forward, idleIntent, shapeHits, spawnEnemy, spells as spellRegistry, weapons, yawTo, type AttackDefinition, type Combatant, type HitResult,
+  attacks, clamp, CombatWorld, enemies, flatArena, flatDistance, forward, idleIntent, timeToContact, shapeHits, spawnEnemy, spells as spellRegistry, weapons, yawTo, type AttackDefinition, type Combatant, type HitResult,
 } from '../core/index.js';
 import { prepareWorld } from './setup.js';
 
@@ -39,7 +39,7 @@ interface Threat { from: Combatant; attack: AttackDefinition; eta: number }
 /** Presses buttons like a person: it sees attacks late, and sometimes reads them wrong. */
 class Player {
   private seen = new Map<unknown, { plan: 'parry' | 'dodge' | 'none'; at: number }>();
-  private pressed: unknown = null; private next = 0; private guardUntil = -1; private acted = 0; private side: 1 | -1 = 1;
+  private pressed: unknown = null; private next = 0; private guardUntil = -1; private acted = 0; private hold = 0; private holdUntil = 0; private side: 1 | -1 = 1;
   constructor(private readonly world: CombatWorld, private readonly me: Combatant, private readonly policy: Policy, private readonly skill: number, private readonly random: () => number) {}
 
   /** Attacks and projectiles that will reach it soon. */
@@ -49,9 +49,10 @@ class Player {
       const a = e.attack; if (!a) continue;
       const last = a.definition.steps.reduce((m, s) => Math.max(m, s.time + (s.duration ?? 0)), 0);
       if (a.time > last) continue;
+      const now = a.charge ? -timeToContact(a) : a.time;
       for (const s of a.definition.steps) {
-        if (s.do !== 'strike' || s.time + (s.duration ?? 0) < a.time) continue;
-        const eta = Math.max(0, s.time - a.time) / Math.max(0.1, e.stat('attackSpeed'));
+        if (s.do !== 'strike' || s.time + (s.duration ?? 0) < now) continue;
+        const eta = Math.max(0, s.time - now) / Math.max(0.1, e.stat('attackSpeed'));
         // movement of the attack itself, counted generously
         const travel = a.definition.steps.reduce((m, x) => m + ((x.do === 'lunge' || x.do === 'leap') && x.distance > 0 ? x.distance : 0), 0), d = flatDistance(e.position, me.position), [x, z] = forward(yawTo(e.position, me.position)), step = Math.min(travel, Math.max(0, d - e.radius - me.radius));
         if (shapeHits(s.shape, { x: e.position.x + x * step, y: e.position.y, z: e.position.z + z * step }, e.yaw, e.stat('reach'), { ...me.position, y: Math.max(e.position.y, me.position.y), radius: me.radius + 0.3, height: me.height })) { list.push({ from: e, attack: a.definition, eta }); break; }
@@ -71,6 +72,8 @@ class Player {
     if (me.lock !== target) world.setLock(me, target);
     const d = flatDistance(me.position, target.position), gap = d - me.radius - target.radius, yaw = yawTo(me.position, target.position), [fx, fz] = forward(yaw), ranged = Boolean(me.weapon?.ranged);
     i.aimYaw = yaw;
+    // keeps the button down until the bar is where it wants
+    if (this.hold) { const level = me.chargeLevel; if (level !== null ? level >= this.hold : !me.buffered || world.time > this.holdUntil) this.hold = 0; else i.charge = true; }
     const go = (ahead: number, aside = 0): void => { i.x = fx * ahead + fz * aside; i.z = fz * ahead - fx * aside; };
 
     // ground: leave areas, jump rings
@@ -99,7 +102,7 @@ class Player {
     // position
     const reach = ranged ? 9 : this.reach();
     if (ranged) go(d > 11 ? 1 : d < 5 ? -1 : 0, 0.4 * this.side); else if (gap > reach) { go(1); i.sprint = gap > 4 && me.stamina > 50; } else go(0, 0.35 * this.side);
-    if (ranged) i.guard = d > 3;
+    if (ranged) i.guard = d > 3; if (me.chargeLevel !== null) return;
     if (world.time < this.next || threat && policy !== 'aggressive' && threat.eta < 0.5) return;
 
     // offence
@@ -114,7 +117,12 @@ class Player {
     // the one who parries lets the other start, but not forever
     const punish = open || me.counter > 0 || Boolean(target.attack && target.attack.time > target.attack.definition.active);
     if (policy === 'parry' && !ranged && !punish && !a && world.time - this.acted < 1.3) return;
-    me.press({ type: heavy ? 'heavy' : 'light' }); this.acted = world.time;
+    // holds only when there is room for it; a bow always draws
+    const room = open || !world.enemiesOf(me).some((e) => flatDistance(e.position, me.position) < 3 && e.attack && e.attack.time < 0), draw = me.weapon?.draw === true;
+    if (me.offBalance > 0) return;
+    if (draw || (heavy && target.state !== 'broken' && room)) { this.hold = draw && !open ? (gap > 3 ? 0.75 + 0.25 * skill : 0.4) : 1; this.holdUntil = world.time + 0.6; i.charge = true; me.press({ type: 'charge', heavy: !draw || (heavy && gap < 5) }); }
+    else me.press({ type: target.state === 'broken' ? 'heavy' : 'light' });
+    this.acted = world.time;
     // people hesitate a little, and careful ones stop after a couple of blows
     this.next = world.time + 0.05 + this.random() * 0.12 * (1.6 - skill);
     if (policy !== 'aggressive' && !open && me.combo >= (policy === 'parry' ? 1 : 2)) this.next = world.time + 0.6 + this.random() * 0.4;

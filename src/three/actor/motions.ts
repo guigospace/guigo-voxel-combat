@@ -108,11 +108,11 @@ const ONE: Motions = {
     key(1, endR(0.9), { R: [0.05, -0.36, 0.92], tipR: [0.8, -0.15, 0.55], edgeR: [0.55, 0, -0.8], ...back, spin: 360 }, true),
   ],
   heavySlash: [
-    key(-0.35, { ...windR(1.25), hip: [-1.6, -2.8, -3] }, { R: [-1.2, 0.42, -0.35], tipR: [-0.25, 0.62, -0.78], edgeR: [-0.7, 0.4, 0.5], L: [0.35, -0.05, 0.85] }, true),
-    key(-0.12, windR(0.4), { R: [-1.15, 0.38, 0.42], tipR: [-0.72, 0.68, 0], edgeR: [0.1, -0.1, 1], ...front }),
-    key(0, hitR(1.2), { R: [-0.5, -0.12, 0.98], tipR: [-0.3, 0.2, 0.93], edgeR: [0.75, -0.6, 0.35], ...front }),
+    key(-0.35, { ...windR(1.25), hip: [-1.6, -2.8, -3] }, { R: [-1.05, 0.78, -0.24], tipR: [-0.12, 0.72, -0.72], edgeR: [-0.6, 0.5, 0.6], L: [0.35, -0.05, 0.85] }, true),
+    key(-0.12, windR(0.4), { R: [-1, 0.66, 0.44], tipR: [-0.55, 0.85, 0], edgeR: [0.1, -0.1, 1], ...front }),
+    key(0, hitR(1.2), { R: [-0.5, 0, 1], tipR: [-0.25, 0.34, 0.92], edgeR: [0.65, -0.75, 0.4], ...front }),
     key(0.45, endR(1.1), { R: [0.1, -0.5, 0.88], tipR: [0.7, -0.4, 0.6], edgeR: [0.5, -0.6, -0.6], ...back }),
-    key(1, endR(1.2), { R: [0.26, -0.68, 0.62], tipR: [0.88, -0.42, -0.22], edgeR: [-0.1, -0.5, -0.85], ...back }, true),
+    key(1, endR(1.2), { R: [0.24, -0.8, 0.56], tipR: [0.76, -0.64, -0.12], edgeR: [-0.1, -0.5, -0.85], ...back }, true),
     key(1.4, endR(0.8), { R: [0.05, -0.62, 0.7], tipR: [0.85, 0, 0.45], edgeR: [0.4, -0.5, -0.75], L: [0.85, -0.5, 0] }),
   ],
   dashSlash: [
@@ -122,9 +122,9 @@ const ONE: Motions = {
     key(1, endL(1.2), { R: [-1.36, -0.08, 0], tipR: [-0.8, 0.3, -0.52], edgeR: [0.5, 0, -0.85], ...front }, true),
   ],
   airSlash: [
-    key(-0.35, { ...windR(1), footR: [-1, 5, -4], footL: [1, 8, 2], hip: [0, 0, 0] }, { R: [-1.25, 0.2, -0.1], tipR: [-0.6, 0.65, -0.5], edgeR: [-0.7, -0.1, 0.55], ...front }, true),
+    key(-0.35, { ...windR(1), footR: [-1, 5, -4], footL: [1, 8, 2], hip: [0, 0, 0] }, { R: [-1.1, 0.62, -0.05], tipR: [-0.45, 0.8, -0.45], edgeR: [-0.7, -0.1, 0.55], ...front }, true),
     key(0, { ...hitR(1), footR: [-1, 6, 1], footL: [1, 4, -5], hip: [0, 0, 1] }, { R: [-0.45, -0.18, 0.98], tipR: [-0.35, 0.05, 0.94], edgeR: [0.94, -0.15, 0.35], ...front }),
-    key(1, { ...endR(1.1), footR: [-1, 7, 3], footL: [1, 3, -7], hip: [0, 0, 1] }, { R: [0.3, -0.42, 0.76], tipR: [0.98, -0.2, -0.1], edgeR: [-0.1, -0.1, -1], ...back }, true),
+    key(1, { ...endR(1.1), footR: [-1, 7, 3], footL: [1, 3, -7], hip: [0, 0, 1] }, { R: [0.26, -0.7, 0.66], tipR: [0.8, -0.55, -0.05], edgeR: [-0.1, -0.2, -0.95], ...back }, true),
   ],
   plunge: [
     key(-0.35, { ...downWind(1.2), footR: [-1, 6, -5], footL: [1, 9, 1], hip: [0, 0, 0] }, { R: [-0.85, 0.72, 0.25], tipR: [-0.05, 0.85, -0.5], edgeR: [0, 0.5, 0.85], L: [0.55, 0.25, 0.75] }, true),
@@ -191,6 +191,46 @@ const ONE: Motions = {
     key(1, { hip: [0, -4.4, 2], chest: [26, 0, 0], footR: [-2, 0, -4], footL: [2, 0, 4], cape: 34 }, { L: [0.6, -0.5, 0.88], R: [-0.62, -0.35, 0.9], tipR: [0, 0.75, 0.6], edgeR: [0, -0.6, 0.75] }, true),
   ],
 };
+// ---- diagonals: from high to low and back up, each one starting where the other ends ----
+Object.assign(ONE, {
+  diagonalRight: [
+    key(-0.35, { ...windR(1.1), chest: [-12, -52, -6] }, { R: [-1.08, 0.72, -0.1], tipR: [-0.3, 0.85, -0.5], edgeR: [-0.6, 0.35, 0.75], ...front }, true),
+    key(-0.12, windR(0.4), { R: [-1.02, 0.58, 0.5], tipR: [-0.62, 0.8, 0.12], edgeR: [0.25, -0.1, 1], ...front }),
+    key(0, hitR(1.1), { R: [-0.5, 0, 1], tipR: [-0.28, 0.32, 0.92], edgeR: [0.68, -0.72, 0.4], ...front }),
+    key(0.45, { ...endR(1), chest: [20, 38, 6] }, { R: [0.06, -0.52, 0.88], tipR: [0.56, -0.56, 0.62], edgeR: [0.5, -0.65, -0.55], ...back }),
+    key(1, { ...endR(1.1), chest: [24, 46, 8] }, { R: [0.24, -0.78, 0.56], tipR: [0.76, -0.66, -0.08], edgeR: [-0.1, -0.2, -0.95], ...back }, true),
+    key(1.4, endR(0.7), { R: [0, -0.62, 0.74], tipR: [0.7, 0, 0.6], edgeR: [0.4, -0.6, -0.6], L: [0.85, -0.5, 0.05] }),
+  ],
+  diagonalLeft: [
+    key(-0.35, { ...windL(1.1), chest: [-8, 48, 6] }, { R: [0.24, 0.5, 0.66], tipR: [0.52, 0.8, -0.35], edgeR: [0.3, 0.3, 0.9], ...back }, true),
+    key(-0.12, windL(0.4), { R: [0.06, 0.42, 0.88], tipR: [0.62, 0.78, 0.18], edgeR: [-0.25, -0.1, 1], ...back }),
+    key(0, hitL(1.1), { R: [-0.36, -0.02, 1], tipR: [0.24, 0.3, 0.93], edgeR: [-0.7, -0.7, 0.4], ...back }),
+    key(0.45, { ...endL(0.9), chest: [18, -38, -6] }, { R: [-0.9, -0.5, 0.72], tipR: [-0.58, -0.52, 0.62], edgeR: [-0.5, -0.65, -0.55], ...front }),
+    key(1, { ...endL(1), chest: [20, -46, -8] }, { R: [-1.15, -0.76, 0.08], tipR: [-0.76, -0.6, -0.2], edgeR: [0.1, -0.2, -0.95], ...front }, true),
+    key(1.4, endL(0.6), { R: [-1, -0.62, 0.35], tipR: [-0.5, 0.1, 0.75], edgeR: [-0.3, -0.8, 0.1], ...front }),
+  ],
+  risingRight: [
+    key(-0.35, { ...windR(1), hip: [-1.2, -4.2, -1.4], chest: [18, -46, -6] }, { R: [-1.08, -0.76, -0.1], tipR: [-0.62, -0.55, -0.5], edgeR: [-0.4, -0.1, 0.9], ...front }, true),
+    key(-0.12, { ...windR(0.4), hip: [-0.5, -3.6, 0.6], chest: [16, -20, 0] }, { R: [-0.95, -0.7, 0.5], tipR: [-0.76, -0.56, 0.3], edgeR: [0.3, 0.2, 0.95], ...front }),
+    key(0, hitR(0.9), { R: [-0.5, -0.3, 1], tipR: [-0.32, 0, 0.95], edgeR: [0.7, 0.7, 0.25], ...front }),
+    key(0.45, { ...endR(0.8), chest: [-4, 30, 0] }, { R: [0, 0.28, 0.94], tipR: [0.54, 0.6, 0.58], edgeR: [0.5, 0.5, -0.7], ...back }),
+    key(1, { ...endR(0.9), hip: [1, 0.4, 2.6], chest: [-10, 42, -4] }, { R: [0.16, 0.56, 0.68], tipR: [0.62, 0.76, -0.2], edgeR: [-0.1, 0.2, -0.95], ...back }, true),
+  ],
+  risingLeft: [
+    key(-0.35, { ...windL(1), hip: [1, -4, -1], chest: [20, 44, 6] }, { R: [0.26, -0.72, 0.56], tipR: [0.76, -0.55, -0.32], edgeR: [0.3, 0, 0.95], ...back }, true),
+    key(-0.12, { ...windL(0.4), hip: [0.4, -3.4, 0.6], chest: [16, 18, 0] }, { R: [0.06, -0.64, 0.82], tipR: [0.78, -0.5, 0.36], edgeR: [-0.3, 0.2, 0.95], ...back }),
+    key(0, hitL(0.9), { R: [-0.36, -0.26, 1], tipR: [0.28, 0, 0.95], edgeR: [-0.7, 0.7, 0.25], ...back }),
+    key(0.45, { ...endL(0.8), chest: [-4, -30, 0] }, { R: [-0.92, 0.32, 0.76], tipR: [-0.54, 0.62, 0.56], edgeR: [-0.5, 0.5, -0.65], ...front }),
+    key(1, { ...endL(0.9), hip: [-1, 0.4, 2.4], chest: [-10, -44, 4] }, { R: [-1.14, 0.62, 0.16], tipR: [-0.56, 0.78, -0.28], edgeR: [0.3, 0.1, -0.95], ...front }, true),
+    key(1.4, endL(0.6), { R: [-1, 0, 0.5], tipR: [-0.35, 0.65, 0.55], edgeR: [-0.2, -0.7, 0.6], ...front }),
+  ],
+  spinDown: [
+    key(-0.35, { ...windR(1.15), chest: [-10, -56, -6] }, { R: [-1.08, 0.66, -0.12], tipR: [-0.5, 0.75, -0.42], edgeR: [-0.55, 0.1, 0.8], ...front, spin: -30 }, true),
+    key(0, { ...hitR(0.6), hip: [0, 1.4, 0], footR: [-0.5, 2, 1], footL: [0.5, 1.2, -1], chest: [2, 0, -6] }, { R: [-0.86, 0.3, 0.8], tipR: [-0.62, 0.42, 0.66], edgeR: [0.65, -0.35, 0.65], L: [0.95, -0.2, -0.2], spin: 70 }),
+    key(0.55, { ...hitR(0.7), hip: [0, 0.4, 0], footR: [-0.5, 1.2, 1], footL: [0.5, 1.6, -1], chest: [12, 6, 2] }, { R: [-0.76, -0.14, 0.9], tipR: [-0.5, 0, 0.86], edgeR: [0.75, -0.5, 0.45], L: [0.95, -0.2, -0.2], spin: 250 }),
+    key(1, { ...endR(1.1), chest: [24, 40, 6] }, { R: [0.08, -0.72, 0.76], tipR: [0.66, -0.62, 0.42], edgeR: [0.4, -0.5, -0.75], ...back, spin: 360 }, true),
+  ],
+} satisfies Motions);
 ONE['heavyThrust'] = ONE['thrust']!.map((k) => (k.hip ? { ...k, hip: [k.hip[0], k.hip[1] * 1.5, k.hip[2] * 1.4] as V3 } : k));
 
 const STAB: readonly MotionKey[] = [
@@ -210,6 +250,7 @@ const DAGGER: Motions = {
     key(1.1, { ...endL(0.6) }, { R: [-0.8, -0.25, 0.7], tipR: [-0.5, 0.2, 0.8], edgeR: [-0.5, -0.8, 0], ...front }),
   ],
 };
+for (const n of ['diagonalRight', 'diagonalLeft', 'risingRight', 'risingLeft', 'spinDown']) DAGGER[n] = ONE[n]!;
 ONE['stab'] = STAB; ONE['stabLeft'] = DAGGER['stabLeft']!; ONE['sneak'] = DAGGER['sneak']!;
 
 /** Two hands on the handle: the hands stay near the middle, the chest and the blade do the travelling. */
@@ -259,6 +300,8 @@ const TWO: Motions = {
 };
 TWO['thrust'] = TWO['stab'] = TWO['stabLeft'] = TWO['sneak'] = TWO['finisher'] = TWO['charge'] = TWO['heavyThrust']!;
 TWO['heavySlash'] = TWO['slashRight']!.map((k, i) => (i === 0 ? { ...k, R: [-0.72, 0.34, 0.42] as V3, tipR: [-0.42, 0.55, -0.72] as V3, edgeR: [-0.6, 0.5, 0.6] as V3 } : i === 1 ? { ...k, R: [-0.68, 0.2, 0.68] as V3, tipR: [-0.7, 0.7, 0.1] as V3 } : i >= 3 && k.at <= 1 && k.R ? { ...k, R: [k.R[0], k.R[1] - 0.16, k.R[2]] as V3, tipR: [k.tipR![0], -0.32, k.tipR![2]] as V3 } : k));
+// the same diagonals, with both hands near the middle
+for (const n of ['diagonalRight', 'diagonalLeft', 'risingRight', 'risingLeft', 'spinDown']) TWO[n] = ONE[n]!.map(({ L: _, ...k }) => (k.R ? { ...k, R: [Math.max(-0.86, Math.min(0.42, k.R[0] * 0.74 + 0.08)), k.R[1] * 0.66 - 0.06, Math.max(0.36, k.R[2] * 0.92)] as V3 } : k));
 TWO['dashSlash'] = TWO['slashLeft']!.map((k) => (k.at < 0 && k.hip ? { ...k, hip: [0, -4, 1] as V3, chest: [20, 44, 0] as V3 } : k));
 const airborne = (keys: readonly MotionKey[]): MotionKey[] => keys.map((k) => (k.at < 1.1 ? { ...k, hip: [0, 0, 1] as V3, footR: [-1, 6, k.at < 0 ? -4 : 3] as V3, footL: [1, k.at < 0 ? 8 : 4, k.at < 0 ? 2 : -6] as V3 } : k));
 TWO['airSlash'] = airborne(TWO['slashRight']!);

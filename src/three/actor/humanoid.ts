@@ -52,7 +52,7 @@ export class Humanoid {
   private readonly target: Pose; private readonly shown: Pose; private readonly out = new Float64Array(CHANNELS); private readonly scratch = new Float64Array(CHANNELS);
   private readonly inertia = new Inertia();
   private mode: Mode = Mode.Free; private token: unknown = null; private time = 0; private phase = 0;
-  private guardK = 0; private crouchK = 0; private moveK = 0; private sprintK = 0; private vx = 0; private vz = 0; private release = 9; private castMotion = 'cast';
+  private guardK = 0; private offK = 0; private crouchK = 0; private moveK = 0; private sprintK = 0; private vx = 0; private vz = 0; private release = 9; private castMotion = 'cast';
   private readonly bounce = new Spring(420, 24); private readonly recoil = new Spring(300, 20); private readonly leanX = new Spring(120, 13); private readonly leanZ = new Spring(120, 13); private readonly cloth = new Spring(60, 7);
   private grounded = true; private wasFrozen = false; private lastCounter = 0; private fallSpeed = 0; private lastYaw = 0; private lastHealth = 1;
   private readonly rightMesh: Mesh | null; private readonly leftMesh: Mesh | null;
@@ -104,8 +104,9 @@ export class Humanoid {
     // ---- pose ----
     switch (mode) {
       case Mode.Attack: {
-        const d = run!.definition; sampleMotion(this.motion(d.motion), attackPhase(run!.time, d.windup, d.active, d.recovery), p);
-        if (run!.time < -0.2) { const s = Math.sin(this.time * 38) * 0.004; p[CH.handR]! += s; p[CH.handR + 1]! += s; }
+        const d = run!.definition; sampleMotion(this.motion(d.motion), this.drawn(run!) ?? attackPhase(run!.time, d.windup, d.active, d.recovery), p);
+        if (run!.charge && Math.hypot(this.vx, this.vz) > 0.3) this.legs(p, this.vz, this.vx, Math.hypot(this.vx, this.vz), dt, 0.8);
+        if (run!.time < -0.2 || run!.charge) { const s = Math.sin(this.time * 38) * (0.004 + 0.014 * (c.chargeLevel ?? 0) ** 2); p[CH.handR]! += s; p[CH.handR + 1]! += s; }
         if (d.motion === 'charge' && run!.time > 0) this.legs(p, 1, 0, 5.5 / 1, dt);
         break;
       }
@@ -134,6 +135,13 @@ export class Humanoid {
     this.skeleton.apply(o, this.time);
   }
 
+  private bowAt = -1; private bowTime = -0.1;
+  /** The string follows the bar, and lets go from wherever it was. Null for everything that is not drawn. */
+  private drawn(run: NonNullable<Combatant['attack']>): number | null {
+    if (this.style !== 'bow' || !run.definition.charge) return null;
+    if (run.charge) { this.bowAt = -1 + 0.65 * (0.25 + 0.75 * this.c.chargeLevel!) * Math.min(1, run.charge.time / 0.12); this.bowTime = Math.min(-0.02, run.time); return this.bowAt; }
+    return run.time < 0 ? this.bowAt * (run.time / this.bowTime) : null;
+  }
   /** Springs set in motion by landings, blows and changes of speed. */
   private react(dt: number, frozen: boolean): void {
     const c = this.c, step = Math.min(dt, 1 / 30);
@@ -152,6 +160,8 @@ export class Humanoid {
     const c = this.c, speed = Math.hypot(this.vx, this.vz), near = (now: number, to: number, rate: number): number => now + (to - now) * (1 - Math.exp(-dt * rate));
     this.guardK = near(this.guardK, c.guarding ? 1 : 0, 22); this.crouchK = near(this.crouchK, c.crouching ? 1 : 0, 13); this.sprintK = near(this.sprintK, c.sprinting ? 1 : 0, 9);
     mixPose(this.stance, this.sprint, this.sprintK, p); if (this.guardK > 0.001) mixPose(p, this.guard, this.guardK, p);
+    // parried: the weapon hangs until it can attack again
+    this.offK = near(this.offK, c.offBalance > 0.12 && !c.guarding ? 0.55 : 0, 12); if (this.offK > 0.01) mixPose(p, this.broken, this.offK, p);
     if (mode === Mode.Cast || mode === Mode.Release) {
       const at = mode === Mode.Cast ? -1 + 0.72 * smooth(c.stateTime / Math.max(0.05, c.stateDuration)) : 1.5 * outCubic(this.release / 0.34);
       sampleMotion(this.motion(this.castMotion), at, this.scratch); mixPose(p, this.scratch, 1, p);

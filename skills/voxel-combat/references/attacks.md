@@ -4,6 +4,8 @@ An attack is a list of steps over a timeline. Time 0 is the moment of contact: n
 
 Phases: windup (warning) - active (dangerous) - recovery (exposed). Players: light windup 0.12-0.2 s, heavy 0.3-0.4. Enemies: 0.4 or more, longer when stronger. `telegraph`: "parry" or "dodge" (then set `parryable: false`). Enemy attacks need `ai: { min, max, cooldown, weight?, below? }`: distances in metres, `below` = only under this part of the health.
 
+Held attacks: `charge: { seconds, draw?: { damage, speed }, pierce? }` (in `extra` for molds) waits at the top of the windup until the bar fills. Players hold the button (0.6-1.1 s) and let go; before it is full they get a light attack, unless `draw` says how weak an early shot is (bows). Enemies let go by themselves and the contact comes at least 0.4 s after the bar is full: use 1 s or more, `armor` 1 and a recovery above 1. `mana`: cost for weapons of magic; without enough, `moves.empty` of the weapon is used.
+
 ## Molds
 
 `create_attack({ id, mold, params })`. Common parameters (! = required):
@@ -23,7 +25,7 @@ blockable: boolean
 parryable: boolean
 effects: [{ effect!: id, seconds: number 0.05..600, chance: number 0..1 }]
 stamina: number 0..1000
-extra: { tracking: number 0..3600, trackingActive: number 0..3600, armor: number 0..9, telegraph: parry|dodge, air: hover|plunge, noise: number 0..100, tags: [text], ai: { min!: number 0..100, max!: number 0..100, cooldown!: number 0..600, weight: number 0..100, below: number 0..1 } }
+extra: { mana: number 0..1000, charge: { seconds!: number 0.1..10, draw: { damage!: number 0..1, speed!: number 0.05..1 }, pierce: number 0..50 }, tracking: number 0..3600, trackingActive: number 0..3600, armor: number 0..9, telegraph: parry|dodge, air: hover|plunge, noise: number 0..100, tags: [text], ai: { min!: number 0..100, max!: number 0..100, cooldown!: number 0..600, weight: number 0..100, below: number 0..1 } }
 
 Own parameters:
 - **swing**: range!: number 0..60; angle!: number 1..360; turn: number -360..360; lunge: number -20..20; low: number -20..20; high: number -20..40
@@ -61,7 +63,7 @@ Example, a bite with a small lunge: `{ "id": "rat_bite", "mold": "swing", "param
 Shapes of a strike: arc (range!: number 0..60; angle!: number 1..360; turn: number -360..360; low: number -20..20; high: number -20..40); line (length!: number 0..60; width!: number 0..60; low: number -20..20; high: number -20..40); circle (radius!: number 0..60; forward: number -60..60; inner: number 0..60; low: number -20..20; high: number -20..40). `low` and `high` are heights from the feet: a high of 0.35 can be jumped.
 Hit: damage!: number 0..100; guard: number 0..1000; stun: none|flinch|stagger|knockdown|launch; push: number -40..40; blockable: boolean; parryable: boolean; tier: number 0..10; kind: light|heavy|aerial|finisher|ranged|magic; stop: number 0..0.5; effects: [{ effect!: id, seconds: number 0.05..600, chance: number 0..1 }].
 
-Motions, played by each body with the closest clip it has: slashRight, slashLeft, spin, overhead, uppercut, thrust, stab, stabLeft, heavySlash, heavyThrust, bash, kick, airSlash, plunge, sneak, finisher, dashSlash, shoot, shootAir, throw, cast, castHeavy, bite, claw, pounce, charge, tail, breath, stomp, roar, lash, grab, peck, dive.
+Motions, played by each body with the closest clip it has: slashRight, slashLeft, diagonalRight, diagonalLeft, risingRight, risingLeft, spinDown, spin, overhead, uppercut, thrust, stab, stabLeft, heavySlash, heavyThrust, bash, kick, airSlash, plunge, sneak, finisher, dashSlash, shoot, shootAir, throw, cast, castHeavy, bite, claw, pounce, charge, tail, breath, stomp, roar, lash, grab, peck, dive.
 
 ## In code
 

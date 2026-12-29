@@ -11,7 +11,7 @@ registerStep('strike', {
       if (!shapeHits(step.shape, attacker.position, attacker.yaw, attacker.stat('reach'), { ...target.position, radius: target.radius, height: target.crouching ? target.height * 0.7 : target.height })) continue;
       if (!world.arena.clear(attacker.center, target.center)) continue;
       memory.hit.add(target.id);
-      world.hit(attacker, target, step.hit, { attack });
+      world.hit(attacker, target, step.hit, { attack, power: attacker.attack?.power ?? 1 });
     }
   },
 });
@@ -43,12 +43,13 @@ registerStep('leap', {
 });
 registerStep('projectile', {
   start({ world, attacker, attack, step }) {
-    const n = step.count ?? 1, target = attacker.lock, aim = world.aimOf(attacker, step.projectile);
+    const n = step.count ?? 1, target = attacker.lock, draw = attack.charge?.draw, level = attacker.attack?.level ?? 1, power = attacker.attack?.power ?? 1;
+    const projectile = attack.charge ? { ...step.projectile, speed: step.projectile.speed * (draw ? draw.speed + (1 - draw.speed) * level : 1), pierce: (step.projectile.pierce ?? 0) + (level >= 1 ? attack.charge.pierce ?? 0 : 0) } : step.projectile, aim = world.aimOf(attacker, projectile, draw ? 0.12 : Infinity);
     for (let i = 0; i < n; i++) {
       if (step.sky) {
         const centre = target?.position ?? { x: attacker.position.x + forward(attacker.yaw)[0] * 6, y: attacker.position.y, z: attacker.position.z + forward(attacker.yaw)[1] * 6 }, a = world.random() * Math.PI * 2, r = Math.sqrt(world.random()) * (step.scatter ?? 2);
-        world.shoot(attacker, step.projectile, { x: centre.x + Math.cos(a) * r, y: centre.y + 9 + i * 1.2, z: centre.z + Math.sin(a) * r }, 0, -Math.PI / 2, attack);
-      } else world.shoot(attacker, step.projectile, aim.from, aim.yaw + (((i - (n - 1) / 2) * (step.spread ?? 0)) * Math.PI) / 180, aim.pitch, attack);
+        world.shoot(attacker, projectile, { x: centre.x + Math.cos(a) * r, y: centre.y + 9 + i * 1.2, z: centre.z + Math.sin(a) * r }, 0, -Math.PI / 2, attack, power);
+      } else world.shoot(attacker, projectile, aim.from, aim.yaw + (((i - (n - 1) / 2) * (step.spread ?? 0)) * Math.PI) / 180, aim.pitch, attack, power);
     }
   },
 });

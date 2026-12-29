@@ -40,6 +40,11 @@ position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:10;color:v
 .gvh-hit{font-weight:800;font-size:1.25em;margin:-.6em 0 0 -1em;white-space:nowrap;color:var(--c);text-shadow:0 2px 0 var(--ink),0 0 3px var(--ink),1px 0 0 var(--ink),-1px 0 0 var(--ink)}
 .gvh-hit.big{font-size:1.75em}.gvh-hit.small{font-size:.95em}
 .gvh-cross{position:absolute;left:50%;top:50%;width:1.7em;height:1.7em;margin:-.85em;background:linear-gradient(var(--paper),var(--paper)) 50% 0/2px 32%,linear-gradient(var(--paper),var(--paper)) 50% 100%/2px 32%,linear-gradient(var(--paper),var(--paper)) 0 50%/32% 2px,linear-gradient(var(--paper),var(--paper)) 100% 50%/32% 2px;background-repeat:no-repeat;filter:drop-shadow(0 0 1px #000)}
+.gvh-charge{position:relative;height:.55em;margin-top:.15em;background:rgba(18,21,28,.8);clip-path:var(--cut);overflow:hidden}
+.gvh-charge i{position:absolute;inset:.12em;transform-origin:0 50%;transform:scaleX(var(--v,0));background:#ff9a3d}
+.gvh-charge[data-kind=full] i{background:#fff0a8;animation:gvh-blink .25s steps(2) infinite}
+.gvh-charge[data-kind=off] i{background:#c4302b}
+.gvh-charge.self{position:absolute;left:50%;top:62%;width:11em;height:.85em;margin:0 0 0 -5.5em}
 .gvh-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:.35em .9em;background:rgba(18,21,28,.8);clip-path:var(--cut);opacity:0;transition:opacity .15s}
 .gvh-banner{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:1.9em;font-weight:800;letter-spacing:.04em;opacity:0;transition:opacity .2s;text-shadow:0 2px 0 var(--ink),0 0 6px #000}
 .gvh-low{position:absolute;inset:0;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 18vmin 2vmin rgba(196,48,43,.75)}

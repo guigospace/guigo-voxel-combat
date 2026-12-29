@@ -1,7 +1,8 @@
 # Plano
 
 > **Situação:** as etapas 0 a 7 estão implementadas, com inimigos feitos também no creature-creator. O critério de cada etapa ("é divertido", "dá para
-> entender") ainda depende de pessoas jogando. Este é o plano original: os números que valem estão no código (`RULES`, armas e ataques).
+> entender") ainda depende de pessoas jogando. Este é o plano original, com as regras atualizadas depois dos primeiros testes: os números que valem estão no
+> código (`RULES`, armas e ataques).
 
 **O que falta melhorar:** o pé de algumas criaturas desliza ao andar; a corda do arco cruza o rosto na puxada máxima; o agarrão do kraken é discreto;
 controle físico e celular de verdade ainda não foram testados.
@@ -65,6 +66,10 @@ Cada golpe tem preparação, contato e recuperação. A esquiva cancela a recupe
 - **Um só comando guardado.** Apertar dez vezes tem o mesmo efeito de apertar uma: o próximo golpe sai no fim da janela.
 - **Ritmo recompensa.** Apertar dentro da janela encadeia mais cedo; antes dela, o golpe sai no tempo normal.
 - **Stamina.** Bater, esquivar e defender gastam; a recuperação espera 0,6 s depois do último gasto. Zerada, o golpe sai fraco e lento.
+- **Golpe pesado tem barra.** Segure até encher e solte. Soltar antes dá um golpe leve; esquivar ou levantar a guarda desiste; levar um golpe que interrompe
+  também acaba com ele. A stamina só é gasta quando o golpe sai. Todos os inimigos têm um golpe assim, com a barra acima da cabeça.
+- **Arco:** a barra decide a força e o alcance. Um toque dá 28% do dano e a flecha cai perto; cheia, vai longe e atravessa um alvo.
+- **Cajado e varinha gastam mana.** Sem mana, batem com a própria arma, e esses golpes devolvem um pouco.
 - **Final de combo** tem recuperação maior, então sempre há um momento de decisão.
 
 ### Hierarquia e parry
@@ -85,6 +90,15 @@ Cada golpe tem preparação, contato e recuperação. A esquiva cancela a recupe
 
 O **efeito** é o atordoamento do atacante e o dano na guarda dele. O parry vale nos primeiros 0,18 s ao levantar a guarda; repetir em menos de 0,5 s reduz a
 janela, para não virar spam. Manter a guarda depois disso é defesa comum: evita menos e gasta stamina. O nível é um atributo, então magias podem alterá-lo.
+
+Quem é aparado fica **desequilibrado**: não ataca por 0,8 s mais até 1,2 s, conforme a força do parry. Pode andar, defender e esquivar. Vale para os dois lados.
+
+A guarda mantida com escudo evita 65% de um golpe leve e 45% de um pesado; com arma, de 25% a 50%. Só o parry com escudo evita tudo.
+
+### Vários inimigos
+
+`BRAIN_RULES` decide quantos atacam ao mesmo tempo (`meleeTokens`, `rangedTokens`), o intervalo mínimo entre dois ataques no mesmo alvo (`attackGap`), a pausa
+extra em grupo (`crowdPause`) e se quem está pelas costas pode começar um ataque (`fromBehind`). Os três últimos vêm desligados.
 
 ### Quebra de guarda
 
@@ -107,14 +121,15 @@ troca de alvo é por direção. Paredes e distância soltam a trava.
 | Ação | Teclado e mouse | Controle | Celular |
 |---|---|---|---|
 | Mover / câmera | WASD / mouse | analógicos | analógico à esquerda / arrastar à direita |
-| Leve / pesado | clique / segurar clique | X / Y | botão grande: tocar / segurar |
+| Leve / pesado (ou puxar o arco) | clique / segurar clique | X / segurar Y | botão grande: tocar / segurar |
 | Defesa e parry | botão direito | LB | botão |
-| Esquiva / pulo | Shift / Espaço | B / A | botões |
+| Esquiva / pulo | Alt / Espaço | B / A | botões |
+| Correr | Shift | segurar B | segurar a esquiva |
 | Agachar | Ctrl | analógico esquerdo | botão |
 | Travar / trocar alvo | botão do meio / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
 
-Arco e besta miram com o botão de defesa. Tudo pode ser remapeado.
+Arco e besta miram com o botão de defesa; o arco também mira enquanto é puxado. Tudo pode ser remapeado.
 
 ### Animação e feedback
 

@@ -18,6 +18,10 @@ export interface AttackRun {
   /** Pressed too early: the next attack comes out later. This is what makes mashing pointless. */
   rushed: boolean;
   contacted: boolean;
+  /** While the bar fills. `auto`: lets go by itself. */
+  charge?: { time: number; seconds: number; auto: boolean; full: boolean; guard: boolean } | undefined;
+  /** How full the bar was, 0 to 1, and what it does to the damage. */
+  level: number; power: number;
 }
 /** Decides what a combatant without a player does. */
 export interface Brain { think(world: CombatWorld, self: Combatant, dt: number): void }
@@ -67,6 +71,8 @@ export class Combatant {
   /** Next attack within this time hits harder (after a perfect dodge or a parry). */
   counter = 0;
   attack: AttackRun | null = null;
+  /** Seconds it still cannot attack after being parried, and how long that was. It can move, defend and dodge. */
+  offBalance = 0; offBalanceTotal = 1;
   /** Place in the light combo. */
   combo = 0; comboTime = 0;
   dodgeYaw = 0; dodgePerfect = false;
@@ -97,10 +103,14 @@ export class Combatant {
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
   }
 
+  /** The shot being released was aimed. */
+  aimedShot = false;
+  /** Bar of the attack being held, 0 to 1; null when there is none. */
+  get chargeLevel(): number | null { const h = this.attack?.charge; return h ? Math.min(1, h.time / h.seconds) : null; }
   get alive(): boolean { return this.state !== 'dead'; }
   /** A shield in either hand. */
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
-  get aiming(): boolean { return (this.guarding || (this.attack !== null && this.intent.guard)) && Boolean(this.weapon?.ranged); }
+  get aiming(): boolean { return (this.guarding || (this.attack !== null && (this.intent.guard || (this.attack.charge?.auto === false && this.attack.charge.time > 0.25 && !this.lock)) || this.aimedShot)) && Boolean(this.weapon?.ranged); }
   /** Middle of the body. */
   get center(): Vec3 { return { x: this.position.x, y: this.position.y + this.height * 0.55, z: this.position.z }; }
 
@@ -125,9 +135,11 @@ export class Combatant {
   /** Asks for an action. It happens now or as soon as the current one allows. */
   press(command: Command): void {
     if (command.type === 'lock') { if (this.lockCommands.length < 4) this.lockCommands.push(command); return; }
-    if ((command.type === 'light' || command.type === 'heavy') && this.attack && this.attack.time < 0 && this.brain === null) this.attack.rushed = true;
+    if ((command.type === 'light' || command.type === 'heavy' || command.type === 'charge') && this.attack && !this.attack.charge && this.attack.time < 0 && this.brain === null) this.attack.rushed = true;
     this.buffered = { command, age: 0 };
   }
   /** Is it aware of `other`? Players always are. */
   notices(other: Combatant): boolean { return this.brain === null || (this.awareness.get(other.id) ?? 0) >= 1; }
 }
+/** Seconds until the contact of an attack, counting the bar it still has to fill. Infinity while someone holds it. */
+export function timeToContact(run: AttackRun): number { const h = run.charge; return h ? (h.auto ? Math.max(0, h.seconds - h.time) : Infinity) + Math.min(-run.time, 0.4) : -run.time; }

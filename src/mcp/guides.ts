@@ -31,6 +31,8 @@ An attack is a list of steps over a timeline. Time 0 is the moment of contact: n
 
 Phases: windup (warning) - active (dangerous) - recovery (exposed). Players: light windup 0.12-0.2 s, heavy 0.3-0.4. Enemies: 0.4 or more, longer when stronger. \`telegraph\`: "parry" or "dodge" (then set \`parryable: false\`). Enemy attacks need \`ai: { min, max, cooldown, weight?, below? }\`: distances in metres, \`below\` = only under this part of the health.
 
+Held attacks: \`charge: { seconds, draw?: { damage, speed }, pierce? }\` (in \`extra\` for molds) waits at the top of the windup until the bar fills. Players hold the button (0.6-1.1 s) and let go; before it is full they get a light attack, unless \`draw\` says how weak an early shot is (bows). Enemies let go by themselves and the contact comes at least 0.4 s after the bar is full: use 1 s or more, \`armor\` 1 and a recovery above 1. \`mana\`: cost for weapons of magic; without enough, \`moves.empty\` of the weapon is used.
+
 ## Molds
 
 \`create_attack({ id, mold, params })\`. Common parameters (! = required):
@@ -75,6 +77,8 @@ ${describeFields(contentFields.enemies)}
 - \`brain\`: ${Object.keys(BEHAVIOURS).join(', ')}, or one registered by the game. \`brainOptions\` adjusts it: ${describeFields(BRAIN).replaceAll('\n', '; ')}.
 - Base stats, change only what differs: ${statList}.
 
+Groups: \`BRAIN_RULES.meleeTokens\` and \`rangedTokens\` limit simultaneous attackers, \`attackGap\` spaces the starts, \`crowdPause\` lengthens pauses per ally, \`fromBehind: false\` makes them come into view first. Who is parried cannot attack for \`RULES.offBalance\` seconds.
+
 A good enemy asks one question of the player (can you parry? can you close the distance?) and answers with 2 to 4 attacks of different ranges and timings, at least one that can be parried and one to dodge. Prefer attacks that already exist: change \`power\`, \`reach\` and \`attackSpeed\` before writing a new attack.
 
 In code: \`enemies.register({...})\`, \`spawnEnemy(world, 'wolf', { x: 3, z: 5 })\`, \`registerBrain('my_brain', (definition) => ({ think(world, self, dt) { ... } }))\`. A brain only sets \`self.intent\`, \`world.setLock(self, target)\` and \`self.press({ type: 'attack', attack: id })\`: the rules are the same as the player's.`,
@@ -87,7 +91,7 @@ ${describeFields(contentFields.weapons)}
 - \`stats\` replaces the base of who holds it (base player: ${statList}). An enemy with half the base power hits half as hard with any weapon.
 - \`tier\` is the parry hierarchy: 1 dagger, 2 sword, 3 greatsword, 4 axe. A parry stops 85% of the damage of a lower tier, 60% of the same, 30% of a higher one; a shield stops everything.
 - \`block\`: part stopped by holding the guard. \`ranged\`: the guard button aims.
-- \`moves\`: attack ids. \`light\` is the combo in order; \`airHeavy\` normally uses \`air: "plunge"\`; \`finisher\` is used on who has the guard broken.
+- \`moves\`: attack ids. The \`heavy\` ones should have \`charge\`. \`light\` is the combo in order; \`airHeavy\` normally uses \`air: "plunge"\`; \`finisher\` is used on who has the guard broken.
 
 Balance: tier and damage up, speed down. Compare \`secondsToWin\` between weapons with \`simulate\`, same enemies and seed; 25% apart is personality, 60% is a problem.
 

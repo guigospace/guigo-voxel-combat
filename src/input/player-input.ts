@@ -46,8 +46,10 @@ export class PlayerInput {
       if (down) { if (!this.enabled) return false; this.setDevice('keyboard'); this.actions.down(action, code, this.bindings.hold.heavy <= 0); } else this.actions.up(action, code);
       return true;
     };
-    on(win, 'keydown', (e: KeyboardEvent) => { if (e.repeat || typing(e.target)) return; if (key(e.code, true)) e.preventDefault(); }, false);
-    on(win, 'keyup', (e: KeyboardEvent) => { key(e.code, false); });
+    // repeats too: Alt held together with D or the arrows is a shortcut of the browser
+    on(win, 'keydown', (e: KeyboardEvent) => { if (typing(e.target)) return; if (e.repeat ? this.enabled && this.keys.has(e.code) : key(e.code, true)) e.preventDefault(); }, false);
+    // letting go of Alt would open the menu of the browser
+    on(win, 'keyup', (e: KeyboardEvent) => { if (key(e.code, false) && !typing(e.target)) e.preventDefault(); }, false);
     const capture = options.pointerLock !== false && typeof element.requestPointerLock === 'function', captured = (): boolean => !capture || this.lockFailed || doc.pointerLockElement === element;
     on(element, 'mousedown', (e: MouseEvent) => {
       if (this.current === 'touch' && (e as { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents) return;
@@ -104,7 +106,7 @@ export class PlayerInput {
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
-    i.guard = a.has('guard'); i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint;
+    i.guard = a.has('guard'); i.charge = a.charging; a.draw = c.weapon?.draw ?? false; i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint;
     // flicking the right stick changes target
     if (c.lock && Math.abs(this.flickX) > 0.8) { if (!this.flicked) c.press({ type: 'lock', direction: this.flickX > 0 ? 1 : -1 }); this.flicked = true; } else if (Math.abs(this.flickX) < 0.4) this.flicked = false;
     for (const command of a.commands) c.press(command);

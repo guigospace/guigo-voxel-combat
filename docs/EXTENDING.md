@@ -45,6 +45,9 @@ attacks.register(combine(
 ));
 ```
 
+**Um golpe com barra:** acrescente `charge: { seconds: 0.8 }` em `extra`. Com `draw: { damage: 0.3, speed: 0.4 }`, soltar antes também dispara, com essa parte do
+dano e da velocidade quando a barra está vazia. `mana: 5` faz o golpe gastar mana. Inimigos soltam sozinhos quando a barra enche.
+
 **Um passo novo**, que qualquer ataque passa a poder usar:
 
 ```ts
@@ -80,7 +83,8 @@ effects.register({
 
 ## 3. Módulos
 
-- **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, tempos).
+- **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, desequilíbrio, guarda, tempos).
+- **Lutas em grupo:** mude `BRAIN_RULES` (`meleeTokens`, `attackGap`, `crowdPause`, `fromBehind`).
 - **Regras extras:** `world.use({ start(world) { … }, update(world, dt) { … } })`.
 - **Aparência e som:** ouça `world.events` (`hit`, `parry`, `guardBreak`, `resonance`…). Nada visual precisa mexer na simulação.
 - **Cenário:** qualquer objeto com `floor`, `pushOut` e `clear` serve de arena.

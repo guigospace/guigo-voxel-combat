@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CombatWorld, flatArena, type Combatant, type Command } from '../src/index.js';
+import { CombatWorld, flatArena, weapons, type Combatant, type Command } from '../src/index.js';
 import { createPlayerInput, type PlayerInput } from '../src/input/index.js';
 
 const fire = (target: EventTarget, type: string, fields: object = {}): void => { target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), fields)); };
@@ -18,8 +18,8 @@ describe('keyboard and mouse', () => {
   it('tells a tap from a hold', () => {
     fire(element, 'mousedown', { button: 0 }); frame(0.1); fire(win, 'mouseup', { button: 0 }); frame();
     expect(commands).toEqual([{ type: 'light' }]);
-    fire(element, 'mousedown', { button: 0 }); frame(0.4); fire(win, 'mouseup', { button: 0 }); frame();
-    expect(commands.slice(1)).toEqual([{ type: 'heavy' }]);
+    fire(element, 'mousedown', { button: 0 }); frame(0.4); expect(player.intent.charge).toBe(true); fire(win, 'mouseup', { button: 0 }); frame();
+    expect(commands.slice(1)).toEqual([{ type: 'charge', heavy: true }]);
   });
   it('casts on the target with a tap and on yourself with a hold', () => {
     press('Digit2'); frame(0.1); release('Digit2'); frame(); press('Digit3'); frame(0.4); release('Digit3'); frame();
@@ -31,7 +31,18 @@ describe('keyboard and mouse', () => {
     press('KeyW'); frame(); expect(Math.hypot(player.intent.x, player.intent.z)).toBeCloseTo(1);
   });
   it('turns the camera: right lowers the yaw, up raises the pitch', () => { fire(win, 'mousemove', { movementX: 10, movementY: -10 }); input.update(1 / 60); expect(input.look.yaw).toBeLessThan(0); expect(input.look.pitch).toBeGreaterThan(0); input.update(1 / 60); expect(input.look.yaw).toBeCloseTo(0); });
-  it('dodges at once and runs while held', () => { press('ShiftLeft'); frame(); expect(commands).toEqual([{ type: 'dodge' }]); expect(player.intent.sprint).toBe(false); frame(0.4); expect(player.intent.sprint).toBe(true); });
+  it('dodges with Alt and runs with Shift, at once', () => {
+    press('AltLeft'); frame(); expect(commands).toEqual([{ type: 'dodge' }]); expect(player.intent.sprint).toBe(false); release('AltLeft');
+    press('ShiftLeft'); frame(); expect(commands).toHaveLength(1); expect(player.intent.sprint).toBe(true); release('ShiftLeft'); frame(); expect(player.intent.sprint).toBe(false);
+  });
+  it('does not let Alt open the menu of the browser', () => {
+    for (const type of ['keydown', 'keyup']) { const e = Object.assign(new Event(type, { cancelable: true }), { code: 'AltLeft' }); win.dispatchEvent(e); expect(e.defaultPrevented, type).toBe(true); }
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyD', repeat: true }); win.dispatchEvent(e); expect(e.defaultPrevented).toBe(true); frame(); expect(player.intent.x).toBeCloseTo(0);
+  });
+  it('draws the bow as soon as the button goes down', () => {
+    player.weapon = weapons.get('bow'); frame(); fire(element, 'mousedown', { button: 0 }); frame(); expect(commands).toEqual([{ type: 'charge' }]); expect(player.intent.charge).toBe(true);
+    fire(win, 'mouseup', { button: 0 }); frame(); expect(commands).toHaveLength(1); expect(player.intent.charge).toBe(false);
+  });
   it('changes target with the wheel', () => { fire(element, 'wheel', { deltaY: 5 }); frame(); expect(commands).toEqual([{ type: 'lock', direction: 1 }]); });
   it('lets go of everything when the window loses focus', () => { press('KeyW'); fire(element, 'mousedown', { button: 2 }); press('Digit1'); frame(); expect(player.intent.guard).toBe(true); fire(win, 'blur'); frame(0.5); expect(player.intent.guard).toBe(false); expect(player.intent.z).toBeCloseTo(0); expect(commands).toEqual([]); });
 });

@@ -12,6 +12,8 @@ export interface Moveset {
   dash: string;
   /** On someone with the guard broken. */
   finisher: string;
+  /** Without mana for the chosen attack. */
+  empty?: string;
 }
 export interface WeaponDefinition {
   id: string; name: string;
@@ -27,5 +29,7 @@ export interface WeaponDefinition {
   shield?: boolean;
   /** The guard button aims. */
   ranged?: boolean;
+  /** Holding the attack button draws at once, without waiting to know if it is a tap (bows). */
+  draw?: boolean;
 }
 export const weapons = new Registry<WeaponDefinition>('weapon');

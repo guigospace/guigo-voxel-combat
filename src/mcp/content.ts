@@ -57,7 +57,8 @@ const STEPS: Record<string, Fields> = {
   blink: { 'behind!': num(-20, 20), 'range!': size },
 };
 const AI = obj({ 'min!': num(0, 100), 'max!': num(0, 100), 'cooldown!': num(0, 600), weight: num(0, 100), below: num(0, 1) });
-const attackOptions: Fields = { tracking: num(0, 3600), trackingActive: num(0, 3600), armor: num(0, 9), telegraph: one('parry', 'dodge'), air: one('hover', 'plunge'), noise: num(0, 100), tags: arr(str(40), 0, 20), ai: AI };
+const CHARGE = obj({ 'seconds!': num(0.1, 10), draw: obj({ 'damage!': num(0, 1), 'speed!': num(0.05, 1) }), pierce: int(0, 50) });
+const attackOptions: Fields = { mana: num(0, 1000), charge: CHARGE, tracking: num(0, 3600), trackingActive: num(0, 3600), armor: num(0, 9), telegraph: one('parry', 'dodge'), air: one('hover', 'plunge'), noise: num(0, 100), tags: arr(str(40), 0, 20), ai: AI };
 const ATTACK: Fields = { 'id!': id, 'name!': str(80), 'motion!': str(40), 'windup!': time, 'active!': time, 'recovery!': time, 'steps!': arr(free, 1, 64), 'stamina!': num(0, 1000), ...attackOptions };
 const stats = (rule: Rule): Rule => obj(Object.fromEntries(Object.keys(BASE_STATS).map((k) => [k, rule])));
 const EFFECT: Fields = {
@@ -67,8 +68,8 @@ const EFFECT: Fields = {
 };
 const ids = (min: number): Rule => arr(id, min, 24);
 const WEAPON: Fields = {
-  'id!': id, 'name!': str(80), 'model!': str(64), 'hands!': one('one', 'two', 'left'), 'stats!': stats(num(-1e4, 1e5)), 'block!': num(0, 1), shield: bool, ranged: bool,
-  'moves!': obj({ 'light!': ids(1), 'heavy!': ids(1), 'airLight!': id, 'airHeavy!': id, 'sneak!': id, 'dash!': id, 'finisher!': id }),
+  'id!': id, 'name!': str(80), 'model!': str(64), 'hands!': one('one', 'two', 'left'), 'stats!': stats(num(-1e4, 1e5)), 'block!': num(0, 1), shield: bool, ranged: bool, draw: bool,
+  'moves!': obj({ 'light!': ids(1), 'heavy!': ids(1), 'airLight!': id, 'airHeavy!': id, 'sneak!': id, 'dash!': id, 'finisher!': id, empty: id }),
 };
 const ENEMY: Fields = {
   'id!': id, 'name!': str(80), 'description!': str(600), 'body!': free, 'height!': num(0.1, 30), 'radius!': num(0.05, 15), flying: num(0, 30), 'stats!': stats(num(-1e4, 1e6)),

@@ -4,7 +4,7 @@ import { angleDelta, clamp, flatDistance, yawTo, type Arena, type CombatWorld, t
 /** Everything adjustable. Metres, radians, seconds. */
 export const CAMERA_DEFAULTS = {
   distance: 5, height: 0.92, shoulder: 0.35, fov: 55,
-  aimDistance: 2, aimShoulder: 0.55, aimFov: 42,
+  aimDistance: 2.7, aimShoulder: 0.65, aimFov: 42,
   /** With a locked target: extra distance per metre between both, and the most it can add. */
   lockShoulder: 0.95, lockSpread: 0.28, lockMax: 2.8, lockPitch: -0.36, lockTurn: 6,
   minPitch: -1.25, maxPitch: 0.75,

@@ -23,6 +23,14 @@ export class Hive {
     this.release(holder); this.tokens.push({ holder, target, kind, until: this.world.time + 0.25 });
     return true;
   }
+  private readonly next = new Map<number, number>();
+  /** True when nobody else has just started an attack on it. Taking the turn starts the next gap. */
+  turn(target: Combatant): boolean {
+    if ((this.next.get(target.id) ?? 0) > this.world.time) return false;
+    this.next.set(target.id, this.world.time + BRAIN_RULES.attackGap); return true;
+  }
+  /** How many are fighting the same target as this one, itself included. */
+  crowd(self: Combatant, target: Combatant): number { return this.world.combatants.filter((c) => c.alive && c.brain && c.team === self.team && (c === self || c.lock === target)).length; }
   release(holder: Combatant): void { this.tokens = this.tokens.filter((t) => t.holder !== holder); }
   count(target: Combatant, kind: TokenKind): number { return this.tokens.filter((t) => t.target === target && t.kind === kind && t.until > this.world.time).length; }
 }

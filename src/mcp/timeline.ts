@@ -41,7 +41,7 @@ export function timeline(a: AttackDefinition, side = sideOf(a), width = 60): str
   const label = 12, rows = a.steps.map((x) => { const from = at(x.time), to = Math.max(from, at(x.time + (x.duration ?? 0))); return `${x.do.padEnd(label).slice(0, label)}|${' '.repeat(from)}${'='.repeat(to - from + 1)}${' '.repeat(width - 1 - to)}| ${s(x.time)}${x.duration ? ` +${s(x.duration)}` : ''} ${what(x)}`; });
   const problems = fairness(a, side);
   return [
-    `${a.id} (${a.name}) motion ${a.motion}, stamina ${a.stamina}${a.telegraph ? `, warns ${a.telegraph}` : ''}${a.armor ? `, armor ${a.armor}` : ''}${a.air ? `, air ${a.air}` : ''}`,
+    `${a.id} (${a.name}) motion ${a.motion}, stamina ${a.stamina}${a.mana ? `, mana ${a.mana}` : ''}${a.charge ? `, held ${s(a.charge.seconds)}${a.charge.draw ? ' (any level shoots)' : ''}` : ''}${a.telegraph ? `, warns ${a.telegraph}` : ''}${a.armor ? `, armor ${a.armor}` : ''}${a.air ? `, air ${a.air}` : ''}`,
     `windup ${s(a.windup)} - contact ! - active ${s(a.active)} # - recovery ${s(a.recovery)} . (total ${s(a.windup + a.active + a.recovery)}, at attack speed 1)`,
     `${'phases'.padEnd(label)}|${bar.join('')}|`, ...rows,
     problems.length ? `Check (as ${side}):\n${problems.map((p) => `- ${p}`).join('\n')}` : `Check (as ${side}): fine`,
