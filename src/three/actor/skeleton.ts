@@ -1,11 +1,12 @@
 /** Turns a pose into the bones of guigo-voxel-character-creator: two-bone arms and legs that reach where the pose asks, whatever the size of the body. */
 import { Euler, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
+import { limitLegQuaternion, skirtInfo, type SkirtInfo } from 'guigo-voxel-character-creator';
 import { CH, type Pose } from './pose.js';
 
 export const VOXEL = 0.025;
 const D2R = Math.PI / 180;
 interface Arm { upper: Object3D; fore: Object3D; wrist: Object3D | null; shoulder: Vector3; elbow: Vector3; fist: Vector3; l1: number; l2: number; length: number; mount: Quaternion; side: number; ease: Vector3; toEase: Quaternion }
-interface Leg { thigh: Object3D; shin: Object3D; root: Vector3; l1: number; l2: number; a1: number; a2: number; heel: number; toe: number; drop: number; side: number }
+interface Leg { thigh: Object3D; shin: Object3D; root: Vector3; knee: Vector3; l1: number; l2: number; a1: number; a2: number; heel: number; toe: number; drop: number; side: number }
 /** Where the second hand holds, in voxels of the weapon. */
 export interface SecondHand { point: Vector3; bow: boolean }
 
@@ -30,6 +31,13 @@ export class Skeleton {
   /** 0 upright, 1 lying face down: where the elbows go. */
   prone = 0;
 
+  /** Walking or running upright, 0 to 1: the skirt hangs still and only the legs move. */
+  stepping = 0;
+  /** How far the legs swing inside the skirt, degrees; null when nothing holds them. */
+  readonly limits: SkirtInfo['limits'] = null; private readonly bell: SkirtInfo | null = null;
+  /** Length of a leg, voxels. */
+  get legLength(): number { return this.legs[0].l1 + this.legs[0].l2; }
+
   constructor(readonly root: Object3D) {
     const get = (name: string): Object3D | undefined => root.getObjectByName(name), need = (name: string): Object3D => { const o = get(name); if (!o) throw new Error(`The body has no bone "${name}"`); return o; };
     this.hip = need('Quadril'); this.chest = need('Tronco'); this.head = need('Cabeca'); this.hipHeight = this.hip.position.y / VOXEL;
@@ -42,10 +50,10 @@ export class Skeleton {
     const leg = (L: 'D' | 'E'): Leg => {
       const thigh = need('Perna' + L), shin = need('Canela' + L), k = shin.position.clone().divideScalar(VOXEL), below = this.hipHeight + k.y; let heel = -2.5, toe = 3;
       for (const o of shin.children) if ((o as Mesh).isMesh) { const g = (o as Mesh).geometry; g.computeBoundingBox(); heel = Math.min(heel, g.boundingBox!.min.z / VOXEL + k.z); toe = Math.max(toe, g.boundingBox!.max.z / VOXEL + k.z); }
-      return { thigh, shin, root: thigh.position.clone().divideScalar(VOXEL), l1: Math.hypot(k.y, k.z), l2: Math.hypot(below, k.z), a1: Math.atan2(k.z, -k.y), a2: Math.atan2(k.z, below), heel, toe, drop: below, side: L === 'D' ? -1 : 1 };
+      return { thigh, shin, root: thigh.position.clone().divideScalar(VOXEL), knee: k, l1: Math.hypot(k.y, k.z), l2: Math.hypot(below, k.z), a1: Math.atan2(k.z, -k.y), a2: Math.atan2(k.z, below), heel, toe, drop: below, side: L === 'D' ? -1 : 1 };
     };
     this.legs = [leg('D'), leg('E')];
-    this.cape = get('Capa'); this.skirt = get('Saia'); this.tail = get('Rabo'); this.wings = [get('AsaD'), get('AsaE')];
+    this.cape = get('Capa'); this.skirt = get('Saia'); if (this.skirt) { this.bell = skirtInfo(root) as SkirtInfo | null; this.limits = this.bell?.limits ?? null; } this.tail = get('Rabo'); this.wings = [get('AsaD'), get('AsaE')];
     this.stringTop = get('CordaSup'); this.stringBottom = get('CordaInf'); this.arrow = get('Flecha'); if (this.arrow) this.nock.copy(this.arrow.position);
   }
 
@@ -73,13 +81,29 @@ export class Skeleton {
     this.leg(this.legs[0], p, CH.footR, p[CH.toeR]!); this.leg(this.legs[1], p, CH.footL, p[CH.toeL]!);
     if (seat) for (const l of this.legs) { const w = seat.legs[l.side < 0 ? 'D' : 'E']; l.thigh.quaternion.slerp(w.thigh, this.sitK); l.shin.rotation.x += (w.bend * D2R - l.shin.rotation.x) * this.sitK; }
     if (this.skirt && seat?.lap) { this.skirt.quaternion.slerp(seat.lap.rotation, this.sitK); this.skirt.scale.set(1, 1, 1).lerp(v.fromArray(seat.lap.scale), this.sitK); }
-    else if (this.skirt) {
-      const a = this.legs[0].thigh.rotation.x, b = this.legs[1].thigh.rotation.x, m = (a + b) / 2, open = Math.abs(a - b);
-      this.skirt.rotation.x = m * 0.75; this.skirt.scale.set(1 + 0.08 * open, 1, 1 + 0.55 * Math.min(1, open)); this.skirt.scale.z += 0.25 * Math.min(1, Math.abs(m));
-    }
+    else if (this.skirt) this.drape(p);
     if (this.cape) this.cape.rotation.set(Math.max(2, p[CH.cape]!) * D2R, 0, -p[CH.chest + 1]! * 0.15 * D2R);
     if (this.tail) this.tail.rotation.set((8 * Math.sin(time * 2.1) + 5) * D2R, (16 * Math.sin(time * 1.7) - p[CH.chest + 1]! * 0.4) * D2R, 0);
     if (this.wings[0] && this.wings[1]) { const a = (12 + Math.sin(time * 9) * 18) * D2R; this.wings[0].rotation.y = -a; this.wings[1].rotation.y = a; }
+  }
+
+  /** The skirt keeps its shape and the legs stay inside it, as in the clips of the character package; it only turns when both thighs go the same way. */
+  private drape(p: Pose): void {
+    const skirt = this.skirt!, lim = this.limits, bell = this.bell; if (!lim || !bell) return;
+    const [r, l] = this.legs, a = -r.thigh.rotation.x, b = -l.thigh.rotation.x, lap = (a > 0 && b > 0 ? Math.min(a, b) : a < 0 && b < 0 ? Math.max(a, b) : 0) * (1 - 0.85 * this.stepping), folded = Math.min(1, Math.abs(lap) / 0.8);
+    skirt.rotation.set(-lap, 0, 0); let lift = 0, open = 0, apart = 0;
+    for (const leg of this.legs) {
+      const { thigh, shin } = leg; qi.copy(skirt.quaternion).invert(); q.multiplyQuaternions(qi, thigh.quaternion); limitLegQuaternion(q, leg.side, lim); thigh.quaternion.multiplyQuaternions(skirt.quaternion, q);
+      v.set(0, -1, 0).applyQuaternion(q); const ahead = Math.atan2(v.z, -v.y); open = Math.max(open, leg.side * v.x); apart = Math.max(apart, Math.abs(ahead));
+      // what the skirt covers of the shin does not go out behind it
+      const hem = bell.len - 1, under = hem - leg.l1; if (under > 0.5) { const most = Math.max(0, ahead + Math.atan((leg.l1 * Math.sin(ahead) + hem * Math.tan(Math.min(80, lim.back) * D2R)) / under)); if (shin.rotation.x > most) shin.rotation.x = most + (shin.rotation.x - most) * folded; }
+      // a leg that could not bend as asked holds the body higher
+      let low = Infinity; for (const z of [leg.heel, leg.toe]) { w.set(0, -leg.drop, z - leg.knee.z).applyQuaternion(shin.quaternion).add(leg.knee).applyQuaternion(thigh.quaternion).add(leg.root).applyQuaternion(this.hip.quaternion); low = Math.min(low, w.y); }
+      lift = Math.max(lift, -(low + this.hip.position.y / VOXEL));
+    }
+    if (lift > 0) this.hip.position.y += lift * VOXEL;
+    const [, , x1, , z1] = bell.rows[0] as number[], fit = (want: number, have: number, least: number): number => 1 + (Math.min(1, Math.max(least, want / have)) - 1) * folded, reach = Math.min(r.l1, bell.len);
+    skirt.scale.set(fit(Math.abs(r.root.x) + 5 + reach * open, x1!, 0.75), fit(r.l1 + 1, bell.len, 0.3), fit(4.5 + reach * Math.sin(apart), z1!, 0.6));
   }
 
   /** Hands that go from one side to the other pass in front of the head, not through it. */

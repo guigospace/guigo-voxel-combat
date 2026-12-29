@@ -58,6 +58,7 @@ export const SOUNDS: Record<string, readonly Part[]> = {
   breath: [{ noise: { from: 500, to: 1100, q: 1.6, time: 0.5, gain: 0.25, attack: 0.2 } }, { tone: { wave: 'sine', from: 392, to: 588, time: 0.45, gain: 0.14, attack: 0.1 } }],
   magic: [{ tone: { wave: 'triangle', from: 520, to: 880, time: 0.3, gain: 0.18 } }],
   resonance: [{ tone: { wave: 'sine', from: 90, to: 40, time: 0.8, gain: 0.8 } }, { tone: { wave: 'triangle', from: 523, time: 0.7, gain: 0.18 } }, { tone: { wave: 'triangle', from: 784, time: 0.7, gain: 0.16, delay: 0.05 } }, { tone: { wave: 'triangle', from: 1175, time: 0.8, gain: 0.12, delay: 0.1 } }, { noise: { from: 2000, to: 200, q: 0.6, time: 0.6, gain: 0.35 } }],
+  tactic: [{ tone: { wave: 'triangle', from: 520, to: 520, time: 0.09, gain: 0.14 } }, { tone: { wave: 'triangle', from: 780, to: 780, time: 0.16, gain: 0.14, delay: 0.1 } }],
   control: [{ tone: { wave: 'sine', from: 380, to: 760, time: 0.22, gain: 0.14 } }, { noise: { from: 500, to: 2400, q: 0.8, time: 0.3, gain: 0.08, attack: 0.08 } }],
   death: [{ tone: { wave: 'sawtooth', from: 200, to: 45, time: 0.5, gain: 0.2 } }, { noise: { from: 700, to: 100, q: 0.6, time: 0.5, gain: 0.35, attack: 0.05 } }],
   heal: [{ tone: { wave: 'sine', from: 660, time: 0.2, gain: 0.12 } }, { tone: { wave: 'sine', from: 990, time: 0.3, gain: 0.1, delay: 0.08 } }],
@@ -95,6 +96,7 @@ export class CombatSound {
       events.on('zone', ({ zone }) => this.play(zone.definition.look === 'explosion' ? 'explosion' : zone.definition.band ? 'wave' : zone.definition.delay ? 'warn' : 'whooshHeavy', zone.position)),
       events.on('castStart', (e) => this.play('castStart', at(e.caster))), events.on('castEnd', (e) => { if (!e.interrupted) { const id = e.self ? e.spell.onSelf?.effect : e.spell.onTarget?.effect; this.play(threadIn(e.spell.id, id ? [...e.caster.effects, ...e.target?.effects ?? []].find((x) => x.definition.id === id)?.definition.tags : undefined), at(e.target ?? e.caster)); } }),
       events.on('resonance', (e) => this.play('resonance', at(e.target))), events.on('death', (e) => this.play('death', at(e.combatant), 1, e.combatant.height)),
+      events.on('tactic', (e) => { if (e.tactic) this.play('tactic', at(e.leader)); }),
       events.on('control', (e) => this.play('control', at(e.combatant))),
       events.on('heal', (e) => { if (e.amount >= 4) this.play('heal', at(e.combatant)); }), events.on('alert', (e) => { if (e.noticed) this.play('alert', at(e.combatant)); }), events.on('denied', (e) => { if (mine(e.combatant)) this.play('denied', at(e.combatant)); }),
     ];

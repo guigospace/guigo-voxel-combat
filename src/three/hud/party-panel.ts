@@ -12,7 +12,7 @@ export interface PartyHost {
   touchButton(action: Action): HTMLElement | null;
   place(el: HTMLElement, x: number, y: number, z: number): boolean;
 }
-export const PARTY_TEXT = { fallen: 'Caído', lifting: 'Sendo levantado', busy: 'Indo usar a habilidade', helping: 'Levantando', down: 'Você caiu', wait: 'O controle vai passar para outra pessoa do grupo', playing: 'Você está aqui', coming: 'está levantando você', lift: 'Levantar', you: 'você' };
+export const PARTY_TEXT = { fallen: 'Caído', lifting: 'Sendo levantado', busy: 'Indo usar a habilidade', helping: 'Levantando', down: 'Você caiu', wait: 'O controle vai passar para outra pessoa do grupo', playing: 'Você está aqui', stop: 'Em uso: escolha de novo para parar', coming: 'está levantando você', lift: 'Levantar', you: 'você' };
 export const iconOf = (role: string): string => (roles.has(role) ? roles.get(role).icon : '✦');
 const text = (el: HTMLElement, v: string): void => { if (el.textContent !== v) el.textContent = v; }, flag = (el: HTMLElement, name: string, on: boolean): void => { if (el.classList.contains(name) !== on) el.classList.toggle(name, on); }, value = (el: HTMLElement, name: string, v: number): void => { const s = v.toFixed(2); if (el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s); };
 /** Part of the pause still to go. */
@@ -23,19 +23,24 @@ interface Row { root: HTMLElement; card: HTMLElement; key: HTMLElement; icon: HT
 export class PartyPanel {
   private readonly rows = new Map<Combatant, Row>(); private readonly root: HTMLElement; private readonly down: HTMLElement; private readonly downText: HTMLElement; private readonly downBar: HTMLElement;
   constructor(private readonly host: PartyHost, parent: HTMLElement, private readonly over: HTMLElement, private readonly party: Party, private readonly switcher?: PartySwitcher) {
-    this.root = host.el('gvh-party', parent); this.down = host.el('gvh-down', over); this.down.hidden = true; const title = host.el('title', this.down); title.textContent = PARTY_TEXT.down; this.downText = host.el('what', this.down); this.downBar = host.el('gvh-charge', this.down); this.downBar.append(parent.ownerDocument.createElement('i'));
+    this.line = host.el('gvh-tactic', parent); this.line.hidden = true; this.root = host.el('gvh-party', parent); this.down = host.el('gvh-down', over); this.down.hidden = true; const title = host.el('title', this.down); title.textContent = PARTY_TEXT.down; this.downText = host.el('what', this.down); this.downBar = host.el('gvh-charge', this.down); this.downBar.append(parent.ownerDocument.createElement('i'));
     this.tint = host.el('gvh-slow', over); this.wheel = host.el('gvh-wheel', over); this.wheel.hidden = true; const bar = this.slow = host.el('gvh-bar gvh-time', over); bar.append(parent.ownerDocument.createElement('i')); bar.hidden = true;
   }
   private readonly tint: HTMLElement; private readonly wheel: HTMLElement; private readonly slow: HTMLElement; private readonly choices: { root: HTMLElement; icon: HTMLElement; name: HTMLElement; what: HTMLElement; bar: HTMLElement }[] = []; private leader: Combatant | null = null;
+  private readonly line: HTMLElement;
   private updateChoice(): void {
-    const s = this.switcher, { party, host } = this; if (!s) return; const on = s.choosing, dim = s.slow.scale < 1 ? 1 - s.slow.scale : 0;
+    const s = this.switcher, { party } = this; if (!s) return; const kind = s.choosing ? 'people' : s.tactics.choosing ? 'tactics' : '', dim = s.slow.scale < 1 ? 1 - s.slow.scale : 0;
     if (this.tint.style.opacity !== dim.toFixed(2)) this.tint.style.opacity = dim.toFixed(2);
     const full = s.slow.share >= 0.999; if (this.slow.hidden !== full) this.slow.hidden = full; if (!full) { value(this.slow.firstChild as HTMLElement, '--v', s.slow.share); flag(this.slow, 'low', s.slow.left <= 0); }
-    if (this.wheel.hidden === on) this.wheel.hidden = !on; if (!on) return;
-    for (const [n, c] of party.members.entries()) {
-      let r = this.choices[n]; if (!r) { const root = host.el(`pick at${n}`, this.wheel), key = host.el('key', root); key.textContent = `${n + 1}`; const icon = host.el('icon', root), name = host.el('who', root), what = host.el('what', root), bar = host.el('gvh-bar', root), fill = root.ownerDocument.createElement('i'); bar.append(fill); this.choices[n] = r = { root, icon, name, what, bar: fill }; }
+    if (this.wheel.hidden !== !kind) this.wheel.hidden = !kind; if (!kind) return;
+    if (kind === 'tactics') { const list = s.tactics.options; for (let n = 0; n < Math.max(list.length, this.choices.length); n++) { const t = list[n], r = this.choice(n), now = party.tactic?.definition === t; r.root.hidden = !t; if (!t) continue; text(r.icon, t.icon); text(r.name, t.name); text(r.what, now ? PARTY_TEXT.stop : t.description); (r.bar.parentElement!).hidden = true; flag(r.root, 'marked', s.tactics.marked === t); flag(r.root, 'fallen', false); flag(r.root, 'now', false); flag(r.root, 'using', now); } return; }
+    for (let n = 0; n < Math.max(party.members.length, this.choices.length); n++) {
+      const c = party.members[n], r = this.choice(n); r.root.hidden = !c; if (!c) continue; r.bar.parentElement!.hidden = false; flag(r.root, 'using', false);
       text(r.icon, iconOf(c.role)); text(r.name, c.name); text(r.what, c === party.leader ? PARTY_TEXT.playing : c.fallen ? PARTY_TEXT.fallen : c.weapon?.name ?? ''); value(r.bar, '--v', c.health / c.stat('maxHealth')); flag(r.root, 'marked', s.marked === c); flag(r.root, 'fallen', c.fallen); flag(r.root, 'now', c === party.leader);
     }
+  }
+  private choice(n: number): (typeof this.choices)[number] {
+    let r = this.choices[n]; if (r) return r; const { host } = this, root = host.el(`pick at${n}`, this.wheel), key = host.el('key', root); key.textContent = `${n + 1}`; const icon = host.el('icon', root), name = host.el('who', root), what = host.el('what', root), bar = host.el('gvh-bar', root), fill = root.ownerDocument.createElement('i'); bar.append(fill); return this.choices[n] = r = { root, icon, name, what, bar: fill };
   }
   private row(c: Combatant, n: number): Row {
     let r = this.rows.get(c); if (r) return r; const h = this.host, root = h.el('ally', this.root), card = h.el('card', root), body = h.el('body', root), top = h.el('top', body), name = h.el('who', top), ability = h.el('ability', top), bar = h.el('gvh-bar', body), health = root.ownerDocument.createElement('i'), over = h.el('gvh-at', this.over), box = h.el('gvh-ally', over), tag = h.el('name', box), small = h.el('gvh-bar', box), fill = root.ownerDocument.createElement('i');
@@ -43,6 +48,7 @@ export class PartyPanel {
     const b = h.touchButton(`ability${n + 2}` as Action); if (b) b.hidden = false; return r;
   }
   update(): void {
+    const t = this.party.tactic; if (this.line.hidden !== !t) this.line.hidden = !t; if (t) text(this.line, `${t.definition.icon} ${t.definition.name}${t.target ? `: ${t.target.name}` : ''}`);
     this.updateChoice(); if (this.leader !== this.party.leader) { this.leader = this.party.leader; for (const r of this.rows.values()) { r.root.remove(); r.over.remove(); } this.rows.clear(); }
     const { party, host } = this, { leader } = party, helper = (c: Combatant): Combatant | undefined => party.all.find((o) => o.helping?.target === c);
     for (const [n, c] of party.companions.entries()) {

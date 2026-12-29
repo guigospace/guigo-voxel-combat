@@ -16,6 +16,8 @@ export interface Actor {
   offHand?(out: Vector3): Vector3;
   /** Tints the body for a moment. */
   flash(color: number, seconds: number): void;
+  /** A line of this colour around the body; null takes it away. */
+  outline?(color: number | null): void;
   /** 1 is solid; lower is see-through (hidden allies, dissolving corpses). */
   setOpacity(value: number): void;
   dispose(): void;

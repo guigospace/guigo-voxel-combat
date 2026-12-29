@@ -31,6 +31,8 @@ export interface CombatEvents {
   revive: { combatant: Combatant; by: Combatant | null };
   /** The player passed from one character to another. */
   control: { combatant: Combatant; from: Combatant };
+  /** The group was told to fight in some way; `tactic` is null when it goes back to each one by itself. */
+  tactic: { leader: Combatant; tactic: string | null; target: Combatant | null; place: Vec3 | null; range: number };
   effectStart: { owner: Combatant; effect: ActiveEffect }; effectEnd: { owner: Combatant; effect: ActiveEffect };
   castStart: { caster: Combatant; spell: SpellDefinition; self: boolean }; castEnd: { caster: Combatant; spell: SpellDefinition; self: boolean; target: Combatant | null; interrupted: boolean };
   resonance: { target: Combatant; by: Combatant; id: string; name: string };

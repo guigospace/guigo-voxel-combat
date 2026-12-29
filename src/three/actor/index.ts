@@ -7,6 +7,7 @@ import type { Actor } from '../contracts.js';
 import { CreatureBody } from './creature.js';
 import { HorseBody, type Steed } from './horse.js';
 import { Humanoid } from './humanoid.js';
+import { Outline } from './outline.js';
 import { Tint } from './tint.js';
 
 /** Bodies by combatant: a rider moves with the back of what it rides, already placed in this frame. */
@@ -25,16 +26,16 @@ function motionsOf(c: Combatant): string[] {
 export function createActor(combatant: Combatant, body: BodySpec): Actor {
   if (body.kind !== 'character') return single(combatant, body);
   // one body per set of weapons, made before the fight: changing weapons only shows another one
-  const key = (w: Combatant['weapon'], o: Combatant['offhand']): string => `${w?.id ?? ''}/${o?.id ?? ''}`, bodies = new Map<string, Single>(), group = new Group(), start = { weapon: combatant.weapon, offhand: combatant.offhand }; let shown = '', opacity = 1;
+  const key = (w: Combatant['weapon'], o: Combatant['offhand']): string => `${w?.id ?? ''}/${o?.id ?? ''}`, bodies = new Map<string, Single>(), group = new Group(), start = { weapon: combatant.weapon, offhand: combatant.offhand }; let shown = '', opacity = 1, line: number | null = null;
   const bodyFor = (id: string): Single => { let b = bodies.get(id); if (!b) { b = single(combatant, body); bodies.set(id, b); b.group.visible = false; group.add(b.group); } return b; };
-  const show = (id: string, drawn: boolean): Single => { const old = bodies.get(shown), b = bodyFor(id); if (old) { old.group.visible = false; b.group.position.copy(old.group.position); b.group.rotation.copy(old.group.rotation); } shown = id; b.setOpacity(opacity); if (drawn) b.drawn(); return b; };
+  const show = (id: string, drawn: boolean): Single => { const old = bodies.get(shown), b = bodyFor(id); if (old) { old.group.visible = false; b.group.position.copy(old.group.position); b.group.rotation.copy(old.group.rotation); } shown = id; b.setOpacity(opacity); b.outline!(line); if (drawn) b.drawn(); return b; };
   for (const set of combatant.loadout) { combatant.weapon = set.weapon; combatant.offhand = set.offhand ?? null; bodyFor(key(set.weapon, set.offhand ?? null)); }
   combatant.weapon = start.weapon; combatant.offhand = start.offhand; show(key(start.weapon, start.offhand), false);
   riders.add(combatant);
   const now = (): Single => { const id = key(combatant.weapon, combatant.offhand); return id === shown ? bodies.get(id)! : show(id, true); };
   return {
     combatant, group, update: (s) => now().update(s), strikeSegment: (b, t) => now().strikeSegment(b, t), muzzle: (o) => now().muzzle(o), offHand: (o) => now().offHand?.(o) ?? now().muzzle(o), flash: (c, s) => now().flash(c, s),
-    setOpacity(v) { opacity = v; now().setOpacity(v); }, dispose() { riders.delete(combatant); group.removeFromParent(); for (const b of bodies.values()) b.dispose(); },
+    outline(v) { if (v !== line) { line = v; now().outline!(v); } }, setOpacity(v) { opacity = v; now().setOpacity(v); }, dispose() { riders.delete(combatant); group.removeFromParent(); for (const b of bodies.values()) b.dispose(); },
   };
 }
 interface Single extends Actor { drawn(): void }
@@ -49,7 +50,7 @@ function single(combatant: Combatant, body: BodySpec): Single {
     natural = creature.heightMeters; inner = creature.group; dispose = () => creature.dispose(); moving = body.type === 'horse' ? new HorseBody(combatant, inner, body.scale ?? combatant.height / natural) : new CreatureBody(combatant, creature, body.scale ?? combatant.height / natural);
   }
   const scale = body.scale ?? combatant.height / natural, holder = new Group(); holder.scale.setScalar(scale); holder.add(inner); group.add(holder); moving.prepare(motionsOf(combatant)); const person = moving instanceof Humanoid ? moving : null;
-  const tint = new Tint(inner), at = combatant.seen; group.position.set(at.x, at.y, at.z); group.rotation.y = combatant.yaw;
+  const tint = new Tint(inner), outline = new Outline(inner), at = combatant.seen; group.position.set(at.x, at.y, at.z); group.rotation.y = combatant.yaw;
   const place = (seconds: number): void => {
     const under = combatant.mount ? ridden.get(combatant.mount) : undefined; if (person) person.steed = under?.steed ?? null;
     if (under && person) {
@@ -67,11 +68,12 @@ function single(combatant: Combatant, body: BodySpec): Single {
   };
   if (combatant.ride && (moving instanceof CreatureBody || moving instanceof HorseBody)) ridden.set(combatant, { advance, steed: moving });
   return {
+    outline: (color) => outline.set(color),
     combatant, group, drawn: () => moving.drawWeapon?.(),
     // whoever rides it already moved it
     update(seconds) { if (!(combatant.rider && riders.has(combatant.rider))) advance(seconds); },
     strikeSegment: (base, tip) => moving.strikeSegment(base, tip), muzzle: (out) => moving.muzzle(out), offHand: (out) => moving.offHand?.(out) ?? moving.muzzle(out),
     flash: (color, seconds) => tint.flash(color, seconds), setOpacity: (v) => { tint.setOpacity(v); group.visible = v > 0.01; },
-    dispose() { group.removeFromParent(); moving.dispose?.(); tint.dispose(); dispose(); },
+    dispose() { group.removeFromParent(); moving.dispose?.(); outline.dispose(); tint.dispose(); dispose(); },
   };
 }

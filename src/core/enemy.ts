@@ -28,7 +28,8 @@ export interface EnemyDefinition {
   spells?: readonly string[];
   /** Behaviour id and its settings. */
   brain: string; brainOptions?: Record<string, unknown>;
-  boss?: boolean;
+  /** Grows with the size of the group it faces: see `PARTY_RULES.boss`, that `group` changes for this one. */
+  boss?: boolean; group?: Partial<Record<'health' | 'guard' | 'power', number>>;
 }
 export const enemies = new Registry<EnemyDefinition>('enemy');
 

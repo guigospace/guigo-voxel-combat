@@ -17,7 +17,7 @@ export const DEFAULT_ACCESSIBILITY: AccessibilityOptions = { shake: true, flashe
 export interface HudOptions { world: CombatWorld; player: Combatant; camera: Camera; actors: ActorLookup; container: HTMLElement; input?: HudInput; accessibility?: Partial<AccessibilityOptions>; /** Shows the companions of the player. */ party?: Party; /** Shows the choice of character and the bar of slow motion. */ switcher?: PartySwitcher }
 
 /** Texts, to translate or rename. */
-export const HUD_TEXT = {
+export const HUD_TEXT = { chosen: '◎ alvo do grupo',
   denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição', cover: 'Nada para se proteger aqui', grenade: 'Sem granadas', mount: 'Nenhum cavalo por perto', hold: 'Segure para mirar a granada', ability: 'Não dá para usar a habilidade agora' },
   charge: 'Carga', offBalance: 'Desequilibrado', broken: 'Guarda quebrada', counter: 'Contra-ataque', unseen: 'Furtivo', parry: 'Aparado', block: 'Defendido', perfect: 'Esquiva perfeita', spellTip: 'toque: no inimigo · segure: em você',
   head: 'Cabeça', crouching: 'Agachado', cover: 'Protegido', takeCover: 'Proteger-se', grenades: 'Granadas', letGo: 'Solte', throws: 'para lançar · defesa ou mira cancela', reloads: 'Recarregando', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
@@ -25,7 +25,7 @@ export const HUD_TEXT = {
 };
 /** Buttons and what they do. In the ones of the keyboard, `{lock}` becomes the keys of that action, whatever the player chose. */
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
-  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:switch}', 'trocar de personagem (segure: escolher)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
+  keyboard: [['{1:forward} {1:left} {1:back} {1:right}', 'mover'], ['{1:light}', 'atacar'], ['Segurar {1:light}', 'encher a barra: golpe pesado ou arco'], ['{1:guard}', 'defender, aparar ou mirar'], ['{1:dodge}', 'esquivar'], ['{1:sprint}', 'correr'], ['{1:jump}', 'pular'], ['{crouch}', 'agachar'], ['{lock}', 'travar alvo'], ['Roda', 'trocar de alvo'], ['Segurar {1:grenade}', 'mirar granada (solte: lançar)'], ['{1:spell1} {1:spell2} {1:spell3} {1:spell4}', 'magias (segure: em você)'], ['{1:switch}', 'trocar de personagem (segure: escolher)'], ['{1:tactics}', 'táticas (segure: escolher)'], ['{1:arsenal}', 'escolher armas'], ['{1:camera}', 'ajustar a câmera']],
   gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)'], ['RB + segurar RT', 'mirar granada (solte: lançar)']],
   touch: [],
 };
@@ -91,7 +91,7 @@ export class CombatHud {
   private readonly party: PartyPanel | null = null;
   /** The player passed to another character. */
   follow(player: Combatant): void { this.o.player = player; this.spellKey = '-'; this.root.classList.remove('riding'); this.steed.hidden = true; }
-  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
+  private keyOf(action: Action): string { const pad: Partial<Record<Action, string>> = { ability1: 'RB ↑', ability2: 'RB ←', ability3: 'RB ↓', ability4: 'RB →', switch: 'RB + LB', tactics: 'RB + LT' }; return this.device === 'gamepad' ? pad[action] ?? '' : this.keys(`{1:${action}}`); }
   private ability: { root: HTMLElement; button: HTMLElement | null } | null = null;
   private updateAbility(): void {
     const p = this.o.player, a = p.ability; if (!this.ability || !a) return; const wait = Math.round(waitOf(p, a) * 50) / 50, far = !p.alive || p.mount !== null || (a.aim === 'enemy' && this.o.world.abilityTarget(p) === null);
@@ -202,7 +202,7 @@ export class CombatHud {
   private updateFoe(c: Combatant, dt: number): void {
     const p = this.o.player, f = this.foe(c), d = Math.hypot(c.position.x - p.position.x, c.position.z - p.position.z); f.alert = Math.max(0, f.alert - dt); f.hurt = Math.max(0, f.hurt - dt); if (!c.alive) f.dead += dt;
     const seen = c.awareness.get(p.id) ?? 0, sneaking = c.brain !== null && seen < 1, boss = c.id === this.bossId && !this.boss.root.hidden, bars = !boss && (p.lock === c || f.hurt > 0 || (d < 14 && seen >= 1)), eye = c.alive && (f.alert > 0 || (sneaking && (seen > 0.02 || p.crouching) && d < 20));
-    if (this.party) { const to = c.lock, who = c.alive && to ? (to === p ? PARTY_TEXT.you : this.o.party!.companions.includes(to) ? to.name : '') : ''; text(f.after, who ? `▸ ${who}` : ''); f.after.classList.toggle('me', to === p); }
+    if (this.party) { const to = c.lock, who = c.alive && to ? (to === p ? PARTY_TEXT.you : this.o.party!.companions.includes(to) ? to.name : '') : ''; text(f.after, who ? `▸ ${who}` : ''); f.after.classList.toggle('me', to === p); const known = p.lock === c, chosen = this.o.party!.tactic?.target === c; if (chosen) text(f.after, HUD_TEXT.chosen); f.after.classList.toggle('chosen', chosen); f.name.hidden = !known; f.after.hidden = !known && !chosen && to !== p; }
     if (!f.charge.firstChild) f.charge.append(this.doc.createElement('i')); const charging = c.alive && d < 22 && showCharge(f.charge, c);
     const visible = (charging || bars || eye || (!boss && c.effects.length > 0 && d < 20)) && f.dead < 0.7 && c.stat('visibility') > 0.05 && this.place(f.root, c.position.x, c.position.y + c.height + (c.attack?.definition.telegraph ? (charging ? 1.2 : 0.95) : 0.55), c.position.z);
     if (f.root.hidden === visible) f.root.hidden = !visible; if (!visible) return;
@@ -225,6 +225,8 @@ export class CombatHud {
       this.sums.set(r.target, { n, total, head, label }); return;
     }
     if (amount < 1) return;
+    // what companions do is there, but does not shout
+    if (r.attacker !== p && r.target.team !== p.team) { this.number(r.target, `${amount}`, C.ally, 'small', 0.5); return; }
     const label = r.stealth === 'unseen' ? `${HUD_TEXT.unseen} ${amount}` : r.counter ? `${HUD_TEXT.counter} ${amount}` : `${amount}`;
     this.number(r.target, label, mine ? C.hurt : r.stealth !== 'none' ? C.stealth : r.counter ? C.counterTrail : r.spec.damage === 0 ? 0xe8a0ff : 0xffffff, r.stealth === 'unseen' || r.counter || r.spec.damage >= 1.8 ? 'big' : r.spec.damage === 0 ? 'small' : '');
   }

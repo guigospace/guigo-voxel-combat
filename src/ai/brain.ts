@@ -35,6 +35,8 @@ export interface BrainStyle {
   phases: number[]; phaseAttack: string;
   /** Pause multiplier per phase already started. */
   phaseHaste: number;
+  /** Against a group, for who fights it alone: how much shorter the pauses get for each opponent after the first; the chance of going after someone else after an attack; and the attack that brings help at each phase. */
+  outnumbered: number; restless: number; reinforce: string;
   /** Points to walk between, relative to where it was born. Without them, wanders this many metres. */
   patrol: { x: number; z: number }[]; wander: number;
   /** Gunners: seconds at a cover before looking for a better one, how much they try to surround the target, and the chance of shooting at where it hid. */
@@ -42,7 +44,7 @@ export interface BrainStyle {
 }
 export const DEFAULT_STYLE: BrainStyle = {
   distance: [2.6, 4], circle: 0.6, pause: 1, parry: 0, block: 0, dodge: 0, retreat: false, hitAndRun: 0, chain: 0, sprint: false, ambush: 0, spells: 0,
-  phases: [], phaseAttack: '', phaseHaste: 0.8, patrol: [], wander: 2.5, stay: 7, flank: 0.7, suppress: 0.3,
+  phases: [], phaseAttack: '', phaseHaste: 0.8, outnumbered: 0, restless: 0, reinforce: '', patrol: [], wander: 2.5, stay: 7, flank: 0.7, suppress: 0.3,
 };
 export type BrainMode = 'idle' | 'search' | 'fight' | 'return';
 export interface Plan { attack: AttackDefinition; giveUp: number }
@@ -57,7 +59,7 @@ export class FighterBrain implements Brain {
   protected home: Vec3 | null = null; private homeYaw = 0;
   protected plan: Plan | null = null;
   protected wait = 0.4; protected side = 1; protected searching = 0; private retreat = 0; private sideTime = 0; private rest = 2; private goal: Vec3 | null = null; private leg = 0;
-  private seen: object | null = null; private reaction: Reaction | null = null; private wasAttacking = false; private ambushing: boolean; private phasePending = false;
+  private seen: object | null = null; private reaction: Reaction | null = null; private wasAttacking = false; private ambushing: boolean; private phasePending = false; private calling = false; private prey: { who: Combatant; until: number } | null = null;
 
   constructor(attackIds: readonly string[], readonly style: BrainStyle) { this.picker = new AttackPicker(attackIds); this.ambushing = style.ambush > 0; }
 
@@ -95,19 +97,22 @@ export class FighterBrain implements Brain {
     let best: Combatant | null = null, score = Infinity, most = 10; for (const v of self.threat.values()) most = Math.max(most, v);
     for (const o of world.enemiesOf(self)) {
       if (!self.notices(o) || o.stat('visibility') <= 0 || self.stat('sight') <= 0) continue;
-      const s = flatDistance(self.position, o.position) - (o === this.target ? 2 : 0) - (R.threatMetres * (self.threat.get(o.id) ?? 0)) / most; if (s < score) { score = s; best = o; }
+      const s = flatDistance(self.position, o.position) - (o === this.target ? 2 : 0) - (R.threatMetres * (self.threat.get(o.id) ?? 0)) / most - (this.prey?.who === o && this.prey.until > world.time ? 14 : 0); if (s < score) { score = s; best = o; }
     }
     return best;
   }
   private suspicious(world: CombatWorld, self: Combatant): boolean { return this.senses.lastKnown !== null && this.mode !== 'return' && world.enemiesOf(self).some((o) => (self.awareness.get(o.id) ?? 0) > 0.45); }
   private checkPhase(self: Combatant): void {
     const next = this.style.phases[this.phase];
-    if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; }
+    if (next !== undefined && self.health / self.stat('maxHealth') <= next) { this.phase++; this.phasePending = this.style.phaseAttack !== ''; this.calling = this.style.reinforce !== ''; }
   }
-  protected pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target && !self.party ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase; }
+  protected pause(world: CombatWorld, self: Combatant): number { const [a, b] = R.pause; return (a + world.random() * (b - a)) * R.pauseScale * (this.target && !self.party ? 1 + R.crowdPause * (hiveOf(world).crowd(self, this.target) - 1) : 1) * this.style.pause * this.style.phaseHaste ** this.phase / (1 + this.style.outnumbered * Math.max(0, this.opponents(world, self) - 1)); }
+  /** How many stand against it. */
+  private opponents(world: CombatWorld, self: Combatant): number { let n = 0; for (const o of world.enemiesOf(self)) if (o.lock === self || (o.party && flatDistance(o.position, self.position) < 14)) n++; return n; }
   protected dropPlan(world: CombatWorld, self: Combatant): void { if (this.plan) { this.plan = null; hiveOf(world).release(self); } }
   protected afterAttack(world: CombatWorld, self: Combatant): void {
     this.wasAttacking = false; this.dropPlan(world, self);
+    if (this.style.restless > 0 && world.random() < this.style.restless) { const others = world.enemiesOf(self).filter((o) => o !== this.target && self.notices(o) && o.stat('visibility') > 0 && flatDistance(o.position, self.position) < 16); const who = others[Math.floor(world.random() * others.length)]; if (who) this.prey = { who, until: world.time + 5 }; }
     this.wait = world.random() < this.style.chain ? 0.12 : this.pause(world, self); this.retreat = this.style.hitAndRun;
   }
 
@@ -119,6 +124,7 @@ export class FighterBrain implements Brain {
     // parried: gives ground until it can attack again
     if (self.offBalance > 0) { this.dropPlan(world, self); this.wait = Math.max(this.wait, self.offBalance + 0.15); this.hold(world, self, target, d, yaw); return; }
     if (this.phasePending && !self.exhausted) { this.phasePending = false; self.press({ type: 'attack', attack: s.phaseAttack }); return; }
+    if (this.calling && !self.exhausted) { this.calling = false; if (this.opponents(world, self) > 1) { self.press({ type: 'attack', attack: s.reinforce }); return; } }
     if (!this.plan && this.wait <= 0) this.makePlan(world, self, target);
     if (this.plan) {
       const { attack } = this.plan, range = rangeOf(self, target, attack), ranged = tokenOf(attack) === 'ranged';

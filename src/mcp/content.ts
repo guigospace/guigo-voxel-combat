@@ -79,7 +79,7 @@ const WEAPON: Fields = {
 };
 const ENEMY: Fields = {
   'id!': id, 'name!': str(80), 'description!': str(600), 'body!': free, 'height!': num(0.1, 30), 'radius!': num(0.05, 15), flying: num(0, 30), 'stats!': stats(num(-1e4, 1e6)),
-  weapon: id, offhand: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool,
+  weapon: id, offhand: id, 'attacks!': ids(1), spells: ids(0), 'brain!': id, brainOptions: free, boss: bool, group: obj({ health: num(-0.3, 5), guard: num(-0.3, 5), power: num(-0.3, 5) }),
 };
 /** Settings of the ready behaviours, checked against the type of their defaults. */
 const range = { t: 'arr', of: num(0, 100), min: 2, max: 2 } as const;

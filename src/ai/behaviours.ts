@@ -21,7 +21,7 @@ export const BEHAVIOURS: Readonly<Record<string, Partial<BrainStyle>>> = {
   /** Spells and support from afar. */
   caster: { distance: [6, 9.5], circle: 0.4, retreat: true, spells: 0.35, dodge: 0.1 },
   /** Gets faster at each phase. */
-  boss: { distance: [2.8, 4.2], circle: 0.4, pause: 0.9, chain: 0.3, phases: [0.66, 0.33], spells: 0.2, wander: 0 },
+  boss: { distance: [2.8, 4.2], circle: 0.4, pause: 0.9, chain: 0.3, phases: [0.66, 0.33], spells: 0.2, wander: 0, outnumbered: 0.2, restless: 0.35 },
 };
 /** For targets: does nothing and heals when nobody hits it for a moment. */
 registerBrain('dummy', () => { let last = 0, calm = 0; return { think(_world, self, dt) { calm = self.health < last ? 0 : calm + dt; if (calm > 2.5) self.health = Math.min(self.stat('maxHealth'), self.health + 120 * dt); last = self.health; } }; });

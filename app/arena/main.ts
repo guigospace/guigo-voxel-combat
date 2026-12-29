@@ -55,7 +55,15 @@ let choice: Choice = { role: 'duelist', ability: 'duelist_flash', posture: 'bala
 interface Fight { world: CombatWorld; /** Who is being played now, and who the menu calls "você". */ player: Combatant; hero: Combatant; party: Party; switcher: PartySwitcher; follow: FollowCamera; fx: CombatFx; hud: CombatHud; sound: CombatSound; actors: Map<Combatant, Actor>; gone: { actor: Actor; age: number }[]; over: number; }
 let fight: Fight | null = null;
 const CAMERA_KEY = 'gvc-arena-camera'; let tuner: CameraTuner | null = null;
-const makeTuner = (follow: FollowCamera): CameraTuner => new CameraTuner(follow, { container: document.body, storage: CAMERA_KEY, onOpen(open) { document.body.classList.toggle('tuning', open); if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (fight && menu.hidden && !PHONE) input.capture(); } });
+/** How the sides are told apart, kept in the browser. */
+const LOOK_KEY = 'gvc-arena-look', look = { outline: true, softness: 35, marks: true }; try { const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<typeof look>; if (typeof v.outline === 'boolean') look.outline = v.outline; if (typeof v.marks === 'boolean') look.marks = v.marks; if (typeof v.softness === 'number' && v.softness >= 0 && v.softness <= 100) look.softness = v.softness; } catch { /* nothing saved */ }
+const setLook = (change: Partial<typeof look>): void => { Object.assign(look, change); if (fight) Object.assign(fight.fx.options, { outline: look.outline, marks: look.marks, softness: look.softness / 100 }); try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch { /* private window */ } };
+const LOOK_PANEL = { name: 'Aliados e inimigos', settings: [
+  { label: 'Linha em volta dos personagens', get: () => look.outline, set: (v: number | boolean) => setLook({ outline: Boolean(v) }) },
+  { label: 'Suavidade da linha', min: 0, max: 100, step: 5, unit: '%', get: () => look.softness, set: (v: number | boolean) => setLook({ softness: Number(v) }) },
+  { label: 'Marcas no chão', get: () => look.marks, set: (v: number | boolean) => setLook({ marks: Boolean(v) }) },
+] };
+const makeTuner = (follow: FollowCamera): CameraTuner => new CameraTuner(follow, { container: document.body, storage: CAMERA_KEY, extra: LOOK_PANEL, onOpen(open) { document.body.classList.toggle('tuning', open); if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (fight && menu.hidden && !PHONE) input.capture(); } });
 input.onOrder = (n) => { if (fight && !fight.over) fight.party.order(n); };
 input.onView = (action) => { if (!fight || !tuner) return; if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else { fight.follow.options.side *= -1; tuner.refresh(); } };
 
@@ -84,7 +92,7 @@ function begin(): void {
   spawnEncounter(world, choice.encounter, { x: 0, y: 5, z: 4 });
   world.events.on('death', ({ combatant }) => { if (combatant !== player && !combatant.party) world.after(4, () => world.remove(combatant)); });
   const follow = new FollowCamera(camera, arena, { ...loadCameraOptions(CAMERA_KEY), reducedMotion }); tuner ? tuner.attach(follow) : tuner = makeTuner(follow); follow.snap(player); follow.listen(world, player);
-  const fx = new CombatFx(world, scene, lookup, { camera, player, reducedMotion });
+  const fx = new CombatFx(world, scene, lookup, { camera, player, reducedMotion, outline: look.outline, marks: look.marks, softness: look.softness / 100 });
   const hud = new CombatHud({ world, player, camera, actors: lookup, container: game, input, party, switcher, accessibility: { reducedMotion } });
   const sound = new CombatSound(world, () => { const c = fight?.player ?? player; return { position: c.position, yaw: follow.yaw, combatant: c }; }, { muted: choice.mute });
   fight = { world, player, hero: player, party, switcher, follow, fx, hud, sound, actors, gone, over: 0 };
@@ -112,7 +120,7 @@ function showMenu(title = 'Arena', lead = 'Escolha como lutar.', paused = false)
     <fieldset><legend>Montaria</legend>${pick('radio', 'mount', [{ id: '', name: 'Nenhuma' }, ...mounts.list()], (id) => id === choice.mount)}</fieldset>
     <fieldset class="team"><legend>Você e o grupo</legend>${member(HERO_NAME, choice.role, choice.ability, choice.posture)}${choice.allies.map((a, i) => member(`Aliado ${i + 1}`, a.role, a.ability, a.posture, paused, true)).join('')}</fieldset>
     <fieldset><legend>Adversários</legend>${pick('radio', 'encounter', encounters.list(), (id) => id === choice.encounter)}</fieldset>
-    <div class="row">${paused ? '<button type="button" class="resume">Continuar</button>' : ''}<button type="submit">${paused ? 'Nova luta' : 'Lutar'}</button><button type="button" class="keys">Configurar botões</button><button type="button" class="camera">Ajustar câmera</button><label><input type="checkbox" name="mute"${choice.mute ? ' checked' : ''}> Sem som</label></div></form>`;
+    <div class="row">${paused ? '<button type="button" class="resume">Continuar</button>' : ''}<button type="submit">${paused ? 'Nova luta' : 'Lutar'}</button><button type="button" class="keys">Configurar botões</button><button type="button" class="camera">Ajustar câmera e linha</button><label><input type="checkbox" name="mute"${choice.mute ? ' checked' : ''}> Sem som</label></div></form>`;
   menu.hidden = false;
   const form = menu.querySelector('form')!;
   form.querySelector('.resume')?.addEventListener('click', () => { apply(); menu.hidden = true; input.enabled = true; if (!PHONE) input.capture(); });
@@ -173,7 +181,7 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 const pause = document.createElement('button'); pause.id = 'pause'; pause.type = 'button'; pause.setAttribute('aria-label', 'Pausar'); pause.textContent = 'II'; document.body.append(pause);
 const arms = document.createElement('button'); arms.id = 'arms'; arms.type = 'button'; arms.textContent = 'Armas'; document.body.append(arms); arms.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) arsenal.open = true; });
 pause.addEventListener('click', () => { if (fight && !fight.over && menu.hidden) showMenu('Pausa', 'Troque armas, magias, habilidades e posturas e continue. Montaria, aliados e adversários mudam em uma nova luta.', true); });
-const tune = document.createElement('button'); tune.id = 'tune'; tune.type = 'button'; const nameTune = (): void => { const k = keyName(input.bindings.keyboard.camera?.[0] ?? ''); tune.textContent = PHONE || !k ? 'Câmera' : `Câmera (${k})`; const a = keyName(input.bindings.keyboard.arsenal?.[0] ?? ''); arms.textContent = PHONE || !a ? 'Armas' : `Armas (${a})`; }; document.body.append(tune); tune.addEventListener('click', () => { if (fight && menu.hidden && tuner) tuner.open = !tuner.open; });
+const tune = document.createElement('button'); tune.id = 'tune'; tune.type = 'button'; const nameTune = (): void => { const k = keyName(input.bindings.keyboard.camera?.[0] ?? ''); tune.textContent = PHONE || !k ? 'Visual' : `Visual (${k})`; const a = keyName(input.bindings.keyboard.arsenal?.[0] ?? ''); arms.textContent = PHONE || !a ? 'Armas' : `Armas (${a})`; }; document.body.append(tune); tune.addEventListener('click', () => { if (fight && menu.hidden && tuner) tuner.open = !tuner.open; });
 nameTune(); keys.onSave = nameTune;
 let last = performance.now();
 renderer.setAnimationLoop((now) => { frame(Math.min((now - last) / 1000, 0.1)); last = now; });
