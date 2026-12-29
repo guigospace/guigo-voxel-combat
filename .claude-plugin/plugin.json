@@ -1,0 +1,8 @@
+{
+  "name": "guigo-voxel-combat",
+  "version": "0.0.0",
+  "description": "Create and balance third-person action combat for voxel games: attacks, weapons, enemies, effects and magic. Skill + MCP server.",
+  "author": { "name": "guigospace" },
+  "license": "MIT",
+  "keywords": ["voxel", "three.js", "combat", "gamedev"]
+}

@@ -1,0 +1,105 @@
+# Como estender
+
+Há três níveis, do mais simples ao mais livre. Comece pelo primeiro que resolver.
+
+| Nível | Para quê | Onde |
+|---|---|---|
+| 1. Dados | ataques, armas, efeitos e inimigos sem código | `combat-content.json`, pelo MCP ou à mão |
+| 2. Registros | reações, magias, comportamentos e passos novos | TypeScript, com `register` |
+| 3. Módulos | trocar câmera, interface, animação ou regras | ouvir `world.events` ou usar seu próprio módulo |
+
+## 1. Dados
+
+```json
+{
+  "version": 1,
+  "attacks": [
+    { "id": "mordida_rato", "mold": "swing", "params": {
+      "motion": "bite", "windup": 0.45, "recovery": 0.5, "range": 1.2, "angle": 70, "damage": 0.8, "lunge": 0.6,
+      "extra": { "telegraph": "parry", "ai": { "min": 0, "max": 1.6, "cooldown": 1.5 } } } }
+  ]
+}
+```
+
+```ts
+import { loadContent } from 'guigo-voxel-combat';
+import content from './combat-content.json';
+loadContent(content);   // confere tudo antes; se houver erro, nada é registrado e a mensagem lista cada problema
+```
+
+Usar um id que já existe troca a definição do pacote só no seu jogo.
+
+**Moldes de ataque:** `swing`, `thrust`, `flurry`, `slam`, `charge`, `leap`, `shot`, `barrage`, `breath`, `quake`, `ground`, `vortex`. Os
+parâmetros de cada um estão em [attacks.md](../skills/voxel-combat/references/attacks.md).
+
+## 2. Registros
+
+**Combinar um ataque pronto com outro passo:**
+
+```ts
+import { attacks, combine, leap, shockwaveStep } from 'guigo-voxel-combat';
+
+attacks.register(combine(
+  leap('salto_sismico', { windup: 1, air: 0.7, height: 2.5, distance: 7, radius: 2, damage: 2 }),
+  shockwaveStep({ damage: 1, radius: 6, speed: 7 }),
+));
+```
+
+**Um passo novo**, que qualquer ataque passa a poder usar:
+
+```ts
+import { registerStep } from 'guigo-voxel-combat';
+
+declare module 'guigo-voxel-combat' {
+  interface StepTypes { roubarMana: { amount: number; range: number } }
+}
+registerStep('roubarMana', {
+  start({ world, attacker, step }) {
+    const alvo = attacker.lock;
+    if (!alvo) return;
+    const levou = Math.min(alvo.mana, step.amount);
+    alvo.mana -= levou; world.addMana(attacker, levou);
+  },
+});
+```
+
+**Um efeito com reação:**
+
+```ts
+effects.register({
+  id: 'espinhos', name: 'Espinhos', kind: 'buff', tags: ['espinhos'], duration: 8,
+  onHurt: ({ world, owner }, golpe) => world.damage(golpe.attacker, golpe.damage * 0.3, owner),
+});
+```
+
+**Um comportamento:** `registerBrain('meu', (definicao) => ({ think(world, eu, dt) { … } }))`. Ele só escreve em `eu.intent`, trava a mira com
+`world.setLock` e chama `eu.press`. Assim segue as mesmas regras do jogador. Para ajustar um que já existe, use `brainOptions`.
+
+**Uma arma a partir de outra:** `weapons.extend('sword1H', { id: 'florete', name: 'Florete', stats: { tier: 1, power: 9, reach: 1.2 } })`. O campo
+`stats` é trocado inteiro, então repita o que quiser manter.
+
+## 3. Módulos
+
+- **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, tempos).
+- **Regras extras:** `world.use({ start(world) { … }, update(world, dt) { … } })`.
+- **Aparência e som:** ouça `world.events` (`hit`, `parry`, `guardBreak`, `resonance`…). Nada visual precisa mexer na simulação.
+- **Cenário:** qualquer objeto com `floor`, `pushOut` e `clear` serve de arena.
+
+## Conferir e equilibrar
+
+```powershell
+npx guigo-voxel-combat simulate wolf:2 --weapon sword1H --policy defensive
+```
+
+O resultado traz vitórias, tempo, dano e o desempenho de cada ataque. O jogador simulado é simples e a arena é plana: serve para comparar números, e a
+diversão se confere jogando. Com a mesma semente (`--seed`), o resultado é o mesmo.
+
+## Usar com a IA
+
+O plugin junta a skill e o servidor MCP num arquivo só (`bundle/cli.mjs`), sem `npm install`:
+
+```powershell
+claude --plugin-dir caminho\para\guigo-voxel-combat
+```
+
+O conteúdo criado fica em `combat-content.json`, na pasta do jogo. Depois de mudar o código do pacote, gere tudo de novo com `npm run build:bundle`.

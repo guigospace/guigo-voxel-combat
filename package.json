@@ -17,10 +17,25 @@
     "./input": {
       "types": "./dist/input/index.d.ts",
       "default": "./dist/input/index.js"
+    },
+    "./scenery": {
+      "types": "./dist/scenery/index.d.ts",
+      "default": "./dist/scenery/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
     }
   },
+  "bin": {
+    "guigo-voxel-combat": "dist/mcp/cli.js"
+  },
   "files": [
-    "dist"
+    "dist",
+    "bundle",
+    "skills",
+    ".claude-plugin",
+    ".mcp.json"
   ],
   "engines": {
     "node": ">=20"
@@ -30,7 +45,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prepare": "npm run build",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "build:bundle": "node scripts/build-bundle.mjs",
+    "mcp": "node dist/mcp/cli.js mcp"
   },
   "peerDependencies": {
     "guigo-voxel-character-creator": ">=0.4.0 <0.5.0",
@@ -38,6 +55,10 @@
     "guigo-voxel-engine": ">=0.4.0 <0.5.0",
     "guigo-voxel-rig": "^0.4.0",
     "three": ">=0.170.0 <0.188.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
