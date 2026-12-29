@@ -2,9 +2,11 @@ import { attacks, stepHandler, type AttackDefinition, type ProjectileDefinition,
 import { Combatant, type CombatantOptions, type CombatState } from './combatant.js';
 import { effects, type ActiveEffect } from './effect.js';
 import { EventBus } from './events.js';
+import { addAmmo, GUN_RULES, startReload, stepGun } from './firearm.js';
 import { dealHit, RULES, type HitOptions, type HitResult, type HitSpec } from './hit.js';
 import { spells, type SpellDefinition } from './spell.js';
 import './steps.js';
+import type { WeaponDefinition } from './weapon.js';
 import { angleDelta, clamp, flatDistance, forward, STUN_LEVEL, yawTo, type Arena, type Command, type Stun, type Vec3 } from './types.js';
 
 export interface Projectile { id: number; owner: Combatant; definition: ProjectileDefinition; attack: AttackDefinition | null; /** Multiplies damage: how much it was drawn. */ power: number; position: Vec3; velocity: Vec3; age: number; hit: Set<number>; target: Combatant | null }
@@ -32,9 +34,20 @@ export interface CombatEvents {
   alert: { combatant: Combatant; target: Combatant; noticed: boolean };
   lock: { combatant: Combatant; target: Combatant | null };
   /** The action was refused: the interface should say why. */
-  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' };
+  denied: { combatant: Combatant; reason: 'stamina' | 'mana' | 'cooldown' | 'target' | 'offBalance' | 'ammo' };
   /** The bar of a held attack is full. */
   charged: { combatant: Combatant; attack: AttackDefinition };
+  /** A firearm shot: degrees the view climbs and turns. */
+  shot: { combatant: Combatant; weapon: WeaponDefinition; up: number; side: number };
+  /** Trigger pulled with nothing left. */
+  dryFire: { combatant: Combatant };
+  /** round: one more went in, in guns that take one at a time, and the next is on its way. */
+  reload: { combatant: Combatant; phase: 'start' | 'round' | 'end' | 'cancel'; seconds: number };
+  ammo: { combatant: Combatant; weapon: WeaponDefinition; amount: number };
+  sight: { combatant: Combatant; sight: string };
+  swap: { combatant: Combatant; from: WeaponDefinition | null; to: WeaponDefinition | null };
+  /** Started to lie down or to get up. */
+  prone: { combatant: Combatant; down: boolean };
   /** Was parried and cannot attack for a while. */
   offBalance: { combatant: Combatant; by: Combatant; seconds: number };
 }
@@ -123,7 +136,7 @@ export class CombatWorld {
   damage(target: Combatant, amount: number, by: Combatant | null): void {
     if (!target.alive || amount <= 0) return;
     target.health = Math.max(0, target.health - amount);
-    if (by) this.events.emit('hit', { attacker: by, target, spec: { damage: 0, kind: 'magic', stop: 0 }, attack: null, outcome: 'hit', damage: amount, guardDamage: 0, stun: 'none', stealth: 'none', counter: false, parryStrength: 0, killed: target.health <= 0, yaw: yawTo(by.position, target.position), point: target.center });
+    if (by) this.events.emit('hit', { attacker: by, target, spec: { damage: 0, kind: 'magic', stop: 0 }, attack: null, outcome: 'hit', damage: amount, guardDamage: 0, stun: 'none', stealth: 'none', counter: false, head: false, parryStrength: 0, killed: target.health <= 0, yaw: yawTo(by.position, target.position), point: target.center });
     if (target.health <= 0) this.kill(target, by);
   }
   kill(c: Combatant, by: Combatant | null): void {
@@ -132,6 +145,7 @@ export class CombatWorld {
     this.setState(c, 'dead', Infinity); c.guarding = false; c.buffered = null;
     for (const o of this.combatants) if (o.lock === c) this.setLock(o, null);
     this.events.emit('death', { combatant: c, by });
+    if (by?.alive && by.team !== c.team) for (const weapon of new Set([by.weapon, ...by.loadout.map((l) => l.weapon)])) if (weapon?.gun) addAmmo(this, by, Math.ceil(weapon.gun.magazine * GUN_RULES.ammoOnKill), weapon);
   }
 
   // ---- effects ---------------------------------------------------------------------------------------------------
@@ -159,7 +173,7 @@ export class CombatWorld {
   // ---- reactions -------------------------------------------------------------------------------------------------
   /** Interrupts and pushes, unless poise, armor or resilience hold. `force` ignores them. */
   stagger(c: Combatant, stun: Stun, yaw: number, push = 0, seconds?: number, force = false): boolean {
-    const level = STUN_LEVEL[stun], poise = c.stat('poise') + (c.attack?.definition.armor ?? 0) + (c.resilience > 0 ? 1 : 0), [x, z] = forward(yaw), k = push / Math.max(0.2, c.stat('weight')), resisted = !force && level <= poise;
+    const level = STUN_LEVEL[stun], poise = c.stat('poise') + (c.attack?.definition.armor ?? 0) + (c.resilience > 0 ? 1 : 0) + (c.prone ? 1 : 0), [x, z] = forward(yaw), k = push / Math.max(0.2, c.stat('weight')), resisted = !force && level <= poise;
     c.velocity.x += x * k * (resisted ? 0.35 : 1); c.velocity.z += z * k * (resisted ? 0.35 : 1);
     if (level === 0 || !c.alive || resisted || c.state === 'broken') return false;
     this.interrupt(c); c.stun = stun; c.stunYaw = yaw; c.guarding = false; c.buffered = null;
@@ -229,6 +243,19 @@ export class CombatWorld {
     if (best) this.setLock(c, best);
   }
 
+  /** Metres to the first enemy of `c` or wall in a direction, at most `max`. For crosshairs. */
+  raycast(c: Combatant, from: Vec3, yaw: number, pitch: number, max: number): number {
+    const flat = Math.cos(pitch), dx = Math.sin(yaw) * flat, dy = Math.sin(pitch), dz = Math.cos(yaw) * flat, at = (t: number): Vec3 => ({ x: from.x + dx * t, y: from.y + dy * t, z: from.z + dz * t }); let best = max;
+    for (const o of this.enemiesOf(c)) {
+      const x = o.position.x - from.x, z = o.position.z - from.z, along = (x * dx + z * dz) / Math.max(1e-6, flat * flat), miss = Math.hypot(x - dx * along, z - dz * along), r = o.prone ? 0.6 : o.radius;
+      if (miss >= r) continue;
+      const t = along - Math.sqrt(r * r - miss * miss) / Math.max(1e-3, flat), y = from.y + dy * t - o.position.y; if (t > 0 && t < best && y > -0.05 && y < o.top + 0.05) best = t;
+    }
+    if (this.arena.clear(from, at(best))) return best;
+    let low = 0, high = best; for (let i = 0; i < 9; i++) { const mid = (low + high) / 2; if (this.arena.clear(from, at(mid))) low = mid; else high = mid; }
+    return high;
+  }
+
   // ---- projectiles and zones ---------------------------------------------------------------------------------------
   /** `lift`: the most it raises the aim to make up for the fall, radians. */
   aimOf(c: Combatant, p: ProjectileDefinition, lift = Infinity): { from: Vec3; yaw: number; pitch: number } {
@@ -254,10 +281,11 @@ export class CombatWorld {
       if (p.hit.has(t.id)) continue;
       // closest point of the path to the axis of the target
       const lx = to.x - from.x, lz = to.z - from.z, l2 = lx * lx + lz * lz, u = l2 ? clamp(((t.position.x - from.x) * lx + (t.position.z - from.z) * lz) / l2, 0, 1) : 1, x = from.x + lx * u, y = from.y + (to.y - from.y) * u, z = from.z + lz * u;
-      const top = t.position.y + (t.crouching ? t.height * 0.7 : t.height);
-      if (Math.hypot(x - t.position.x, z - t.position.z) > t.radius + d.radius || y < t.position.y - d.radius || y > top + d.radius) continue;
+      const top = t.position.y + t.top;
+      if (Math.hypot(x - t.position.x, z - t.position.z) > (t.prone ? 0.6 : t.radius) + d.radius || y < t.position.y - d.radius || y > top + d.radius) continue;
       p.hit.add(t.id);
-      const r = this.hit(p.owner, t, d.hit, { attack: p.attack, power: p.power, from: { x: from.x - v.x * 0.05, y, z: from.z - v.z * 0.05 } });
+      const head = d.head !== undefined && !t.prone && t.height > t.radius * 3 && y - t.position.y > t.top * 0.8, far = d.falloff ? clamp((p.age * d.speed - d.falloff[0]) / (d.falloff[1] - d.falloff[0]), 0, 1) * (1 - d.falloff[2]) : 0;
+      const r = this.hit(p.owner, t, d.hit, { attack: p.attack, head, power: p.power * (1 - far) * (head ? d.head! : 1), from: { x: from.x - v.x * 0.05, y, z: from.z - v.z * 0.05 } });
       if (!r) continue;
       if (r.outcome === 'parry' && r.parryStrength >= 0.7) {
         // a shield, or a weapon of higher rank, sends it back
@@ -306,6 +334,7 @@ export class CombatWorld {
     if (c.lockCommands.length) { for (const command of c.lockCommands) this.tryCommand(c, command); c.lockCommands.length = 0; }
     if (c.buffered) { c.buffered.age += dt; if (this.tryCommand(c, c.buffered.command)) c.buffered = null; else if (c.buffered && c.buffered.age > 0.9) c.buffered = null; }
     if (c.attack) this.stepAttack(c, dt);
+    stepGun(this, c, dt);
     if (c.casting && c.stateTime >= c.stateDuration) this.finishCast(c);
     this.stepMotion(c, dt);
     for (const e of [...c.effects]) {
@@ -317,7 +346,7 @@ export class CombatWorld {
   private stepTimers(c: Combatant, dt: number): void {
     c.sinceDodge += dt; c.sinceGuard += dt; c.counter = Math.max(0, c.counter - dt); c.resilience = Math.max(0, c.resilience - dt);
     if ((c.stunChainTime -= dt) <= 0) c.stunChain = 0;
-    c.offBalance = Math.max(0, c.offBalance - dt);
+    c.offBalance = Math.max(0, c.offBalance - dt); c.swapTime = Math.max(0, c.swapTime - dt); c.postureTime = Math.max(0, c.postureTime - dt);
     if (c.state === 'free' && (c.comboTime -= dt) <= 0) c.combo = 0;
     for (const [k, v] of c.cooldowns) if (v <= dt) c.cooldowns.delete(k); else c.cooldowns.set(k, v - dt);
     if (!c.alive) return;
@@ -331,14 +360,16 @@ export class CombatWorld {
     }
   }
   private stepPosture(c: Combatant, dt: number): void {
-    const free = c.state === 'free', wants = free && c.intent.guard && c.grounded;
+    const free = c.state === 'free', down = free && c.intent.prone && c.grounded && !c.flying;
+    if (!free) { c.prone = false; c.postureTime = 0; } else if (down !== c.prone && c.postureTime <= 0) { c.prone = down; c.postureTime = down ? GUN_RULES.proneDown : GUN_RULES.proneUp; this.events.emit('prone', { combatant: c, down }); }
+    const wants = free && c.intent.guard && c.grounded && c.swapTime <= 0 && c.postureTime <= 0 && (!c.prone || c.weapon?.gun !== undefined);
     if (wants && !c.guarding) {
       c.guarding = true; c.guardTime = 0; c.parryWindow = c.sinceGuard < RULES.parryHurry ? RULES.parryWindowHurried : RULES.parryWindow; c.sinceGuard = 0;
       this.events.emit('guardRaise', { combatant: c });
     } else if (!wants) c.guarding = false; else { c.guardTime += dt; c.sinceGuard = 0; }
-    if (free) c.crouching = c.intent.crouch && c.grounded && !c.intent.sprint;
+    if (free) c.crouching = c.intent.crouch && c.grounded && !c.intent.sprint && !c.prone;
     const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2;
-    c.sprinting = free && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted;
+    c.sprinting = free && c.grounded && c.intent.sprint && moving && !c.guarding && !c.exhausted && !c.prone && c.postureTime <= 0 && !(c.gun && (c.gun.reload >= 0 || c.gun.hot > 0.4 || c.intent.trigger));
     if (c.sprinting) { this.spendStamina(c, 11 * c.stat('staminaCost') * dt); if (Math.floor(c.stateTime * 3) !== Math.floor((c.stateTime - dt) * 3)) this.events.emit('noise', { position: c.position, radius: 7 * c.stat('visibility'), by: c }); }
   }
   /** Can it start something new now? After contact, attacks open a window; pressing before contact makes it open later. */
@@ -355,7 +386,21 @@ export class CombatWorld {
     return into >= (a.rushed ? 0.8 : 0.3);
   }
   private tryCommand(c: Combatant, command: Command): boolean {
+    const type = command.type;
+    if (type === 'reload') { if (c.gun && c.swapTime > 0) return false; startReload(this, c); return true; }
+    if (type === 'sight') { const g = c.gun, d = c.weapon?.gun; if (g && d && d.sights.length > 1) { g.sight = (g.sight + 1) % d.sights.length; g.aimed = 0; this.events.emit('sight', { combatant: c, sight: d.sights[g.sight]! }); } return true; }
+    // the trigger works in any posture
+    if (type === 'light' && c.gun) { c.gun.wanted = Math.max(c.gun.wanted, 0.18); return true; }
+    if (type !== 'lock' && (c.prone || c.postureTime > 0 || c.swapTime > 0) && !(type === 'swap' && c.prone)) return type === 'jump' && !c.swapTime;   // jumping only gets up
     switch (command.type) {
+      case 'swap': {
+        if (!this.ready(c, 'attack')) return false;
+        const n = c.loadout.length, to = command.slot ?? (c.slot + 1) % n, set = c.loadout[to]; if (!set || to === c.slot) return true;
+        if (c.attack) this.endAttack(c, false);
+        const from = c.weapon, g = c.gun; if (g) { g.reload = -1; g.aimed = g.spin = 0; }
+        c.slot = to; c.weapon = set.weapon; c.offhand = set.offhand ?? null; c.combo = 0; c.guarding = false; c.swapTime = GUN_RULES.swapTime;
+        this.events.emit('swap', { combatant: c, from, to: c.weapon }); return true;
+      }
       case 'lock': if (command.direction) this.switchLock(c, command.direction); else this.setLock(c, c.lock ? null : this.pickTarget(c, c.intent.aimYaw, LOCK_RANGE, 1.2) ?? this.pickTarget(c, c.intent.aimYaw)); return true;
       case 'jump': {
         if (!this.ready(c, 'escape') || !c.grounded || c.forbids('noJump') || c.flying) return false;
@@ -385,6 +430,7 @@ export class CombatWorld {
         return true;
       }
       case 'cast': return this.ready(c, 'cast') ? (this.startCast(c, command.slot, command.self), true) : false;
+      default: return true;
     }
   }
   private chooseAttack(c: Combatant, type: 'light' | 'heavy'): string | null {
@@ -495,7 +541,7 @@ export class CombatWorld {
     const p = c.position, v = c.velocity, i = c.intent, strength = Math.min(1, Math.hypot(i.x, i.z)), hover = c.attack?.definition.air === 'hover';
     let wx = 0, wz = 0;
     if ((c.state === 'free' || c.state === 'cast' || c.attack?.charge) && strength > 0.05 && !c.forbids('noMove')) {
-      const speed = c.stat('moveSpeed') * (c.attack ? 0.45 : c.sprinting ? c.stat('sprint') : c.crouching ? 0.45 : c.guarding ? 0.5 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
+      const speed = c.stat('moveSpeed') * (c.attack ? 0.45 : c.postureTime > 0 ? 0 : c.prone ? GUN_RULES.proneSpeed * (c.guarding ? 0.5 : 1) : c.sprinting ? c.stat('sprint') : c.crouching ? (c.guarding && c.gun ? 0.35 : 0.45) : c.guarding ? c.weapon?.gun ? c.weapon.gun.aimSpeed ?? 0.55 : 0.5 : c.gun && c.gun.reload >= 0 ? 0.75 : c.state === 'cast' ? 0.4 : 1), n = Math.max(1, Math.hypot(i.x, i.z));
       wx = (i.x / n) * speed; wz = (i.z / n) * speed;
     } else if (c.state === 'dodge') {
       const t = c.stateTime / DODGE_TIME, s = (c.stat('dodgeDistance') / DODGE_TIME) * (1.7 - 1.4 * t), [x, z] = forward(c.dodgeYaw); wx = x * s; wz = z * s;
@@ -503,8 +549,8 @@ export class CombatWorld {
     const grip = c.state === 'dodge' ? 40 : !c.grounded ? 3.5 : c.state === 'stun' || c.state === 'broken' || c.state === 'dead' ? 6 : 14, k = 1 - Math.exp(-dt * grip);
     v.x += (wx - v.x) * k; v.z += (wz - v.z) * k;
     if (c.state === 'free' || c.state === 'cast') {
-      const wanted = c.aiming ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
-      c.yaw += angleDelta(c.yaw, wanted) * (1 - Math.exp(-dt * 14));
+      const wanted = c.gun && (c.aiming || c.gun.hot > 0 || c.prone) && !c.sprinting ? (c.lock && !c.aiming ? yawTo(p, c.lock.position) : i.aimYaw) : c.aiming ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
+      c.yaw += angleDelta(c.yaw, wanted) * (1 - Math.exp(-dt * (c.prone ? 6 : c.gun ? 22 : 14)));
     }
     if (Math.abs(v.x) + Math.abs(v.z) > 1e-4) this.move(c, v.x * dt, v.z * dt);
     if (c.attack && [...c.attack.running.values()].some((s) => s.step.do === 'leap')) return;

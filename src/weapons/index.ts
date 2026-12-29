@@ -1,7 +1,8 @@
-/** The ten medieval weapons. Importing this registers them and their attacks. */
+/** The ten medieval weapons and the seven firearms. Importing this registers them and their attacks. */
 import { attacks } from '../core/attack.js';
 import type { Stats } from '../core/stats.js';
 import { weapons, type Moveset, type WeaponDefinition } from '../core/weapon.js';
+import { ENEMY_SHOTS, FIREARM_ATTACKS, FIREARMS } from './firearms.js';
 import { MELEE_ATTACKS } from './melee.js';
 import { RANGED_ATTACKS } from './ranged.js';
 
@@ -26,5 +27,6 @@ export const WEAPONS: readonly WeaponDefinition[] = [
   weapon('wand', 'Varinha', 'one', 0.25, { tier: 1, power: 7.5, castSpeed: 1.6, manaCost: 0.75, manaRegen: 3.5 }, { lights: 4, empty: true }),
   weapon('shield', 'Escudo', 'left', 0.65, { tier: 2, power: 9, moveSpeed: 3.5 }, { shield: true }),
 ];
-for (const a of [...MELEE_ATTACKS, ...RANGED_ATTACKS]) attacks.register(a);
-for (const w of WEAPONS) weapons.register(w);
+for (const a of [...MELEE_ATTACKS, ...RANGED_ATTACKS, ...FIREARM_ATTACKS, ...ENEMY_SHOTS]) attacks.register(a);
+for (const w of [...WEAPONS, ...FIREARMS]) weapons.register(w);
+export { FIREARMS };

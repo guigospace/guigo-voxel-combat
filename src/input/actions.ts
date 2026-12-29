@@ -7,6 +7,13 @@ export class ActionState {
   crouching = false;
   /** The weapon draws as soon as the button goes down (bows). */
   draw = false;
+  /** A firearm: the attack button is a trigger. */
+  gun = false;
+  prone = false;
+  /** Buttons that are not about the fight: camera, menus. */
+  onView: ((action: Action) => void) | null = null;
+  /** The crouch button found it crouched or lying: only its release, or the hold, decides. */
+  private low = false;
   /** Action → what is holding it down (two keys can hold the same action). */
   private readonly held = new Map<Action, Set<string>>();
   private readonly time = new Map<Action, number>();
@@ -16,9 +23,11 @@ export class ActionState {
 
   has(action: Action): boolean { return (this.held.get(action)?.size ?? 0) > 0; }
   /** Holding an attack that has a bar. */
-  get charging(): boolean { return this.has('light') || this.has('heavy'); }
+  get charging(): boolean { return (this.has('light') && !this.gun) || this.has('heavy'); }
   get sprinting(): boolean { return this.has('sprint') || this.has('dodge') && (this.time.get('dodge') ?? 0) >= this.bindings.hold.sprint; }
 
+  /** Upright again: running, jumping, dodging, or attacking with something that needs standing. */
+  stand(): void { this.prone = false; if (this.bindings.crouchToggle) this.crouching = false; }
   /** `quick`: the device has its own heavy button, so light does not wait to know if it is a hold. */
   down(action: Action, source: string, quick = false): void {
     let set = this.held.get(action); if (!set) this.held.set(action, set = new Set());
@@ -26,21 +35,26 @@ export class ActionState {
     if (!first) return;
     this.time.set(action, 0); this.spent.delete(action);
     switch (action) {
-      case 'light': if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
+      case 'light': if (this.gun) { this.commands.push({ type: 'light' }); this.spent.add('light'); } else if (this.draw) { this.commands.push({ type: 'charge' }); this.spent.add('light'); } else if (quick) { this.commands.push({ type: 'light' }); this.spent.add('light'); } break;
       case 'heavy': this.commands.push({ type: 'charge', heavy: true }); break;
-      case 'sprint': if (this.bindings.crouchToggle) this.crouching = false; break;
-      case 'dodge': case 'jump': this.commands.push({ type: action }); if (this.bindings.crouchToggle) this.crouching = false; break;
+      case 'sprint': this.stand(); break;
+      case 'reload': case 'sight': case 'swap': this.commands.push({ type: action }); break;
+      case 'shoulder': case 'camera': this.onView?.(action); break;
+      case 'prone': this.prone = !this.prone; this.crouching = false; break;
+      case 'dodge': case 'jump': this.commands.push({ type: action }); this.stand(); break;
       case 'lock': this.commands.push({ type: 'lock' }); break;
       case 'next': this.commands.push({ type: 'lock', direction: 1 }); break;
       case 'previous': this.commands.push({ type: 'lock', direction: -1 }); break;
-      case 'crouch': this.crouching = this.bindings.crouchToggle ? !this.crouching : true; break;
+      case 'crouch': this.low = this.crouching || this.prone; if (!this.low) this.crouching = true; break;
     }
   }
   up(action: Action, source: string): void {
     const set = this.held.get(action);
     if (!set?.delete(source) || set.size) return;
-    if (action === 'crouch' && !this.bindings.crouchToggle) this.crouching = false;
+    if (action === 'crouch' && !this.bindings.crouchToggle && !this.prone) this.crouching = false;
     if (this.spent.has(action)) return;
+    // a tap: from lying to crouched, from crouched to upright
+    if (action === 'crouch' && this.low) { this.crouching = this.prone && this.bindings.crouchToggle; this.prone = false; }
     if (action === 'light') this.commands.push({ type: 'light' });
     const slot = slotOf(action); if (slot >= 0) this.commands.push({ type: 'cast', slot, self: false });
   }
@@ -50,6 +64,7 @@ export class ActionState {
       const t = (this.time.get(action) ?? 0) + dt; this.time.set(action, t);
       if (this.spent.has(action)) continue;
       if (action === 'light' && t >= this.bindings.hold.heavy) { this.spent.add(action); this.commands.push({ type: 'charge', heavy: true }); }
+      if (action === 'crouch' && t >= this.bindings.hold.prone) { this.spent.add(action); this.prone = !this.prone; this.crouching = false; }
       const slot = slotOf(action); if (slot >= 0 && t >= this.bindings.hold.self) { this.spent.add(action); this.commands.push({ type: 'cast', slot, self: true }); }
     }
   }

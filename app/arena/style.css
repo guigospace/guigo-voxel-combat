@@ -22,6 +22,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2019; col
 #menu .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #menu .row label { color: #cfc6b0; }
 /* the touch controls rest while the menu is open */
-body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause) { visibility: hidden; }
+body:has(#menu:not([hidden])) :is(.gvt, .gvh, #pause, #tune) { visibility: hidden; }
 #pause { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 16px/1 inherit; cursor: pointer; }
-@media not (pointer: coarse) { #pause { display: none; } }
+#tune { position: fixed; z-index: 40; top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 52px); height: 44px; padding: 0 14px; border: 0; background: rgb(18 21 28 / .66); color: #fff; font: 700 14px/1 inherit; cursor: pointer; }
+body.tuning :is(#tune, #pause, .gvh-spells, .gvh-tip, .gvh-gun) { visibility: hidden; }
+@media not (pointer: coarse) { #pause { display: none; } #tune { right: 8px; } }

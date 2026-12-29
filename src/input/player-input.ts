@@ -25,6 +25,8 @@ export class PlayerInput {
   /** Off: ignores everything (menus). */
   enabled = true;
   onDevice: ((device: Device) => void) | null = null;
+  /** Buttons that do not go to the combatant: `shoulder` (which side the camera is on) and `camera` (its panel). */
+  set onView(run: ((action: Action) => void) | null) { this.actions.onView = run; }
   private current: Device = 'keyboard';
   private readonly actions: ActionState; private readonly touch: TouchControls | null = null;
   private readonly undo: (() => void)[] = [];
@@ -55,6 +57,8 @@ export class PlayerInput {
       if (this.current === 'touch' && (e as { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents) return;
       e.preventDefault(); if (!this.enabled) return;
       if (!captured()) { this.setDevice('keyboard'); this.capture(); return; }
+      // browsers refuse the lock for a moment after Esc: try again at the next click
+      if (capture && this.lockFailed && doc.pointerLockElement !== element) this.capture();
       key(`Mouse${e.button}`, true);
     }, false);
     on(win, 'mouseup', (e: MouseEvent) => { key(`Mouse${e.button}`, false); });
@@ -64,7 +68,7 @@ export class PlayerInput {
     on(element, 'contextmenu', (e: Event) => { e.preventDefault(); }, false);
     on(win, 'blur', () => this.release());
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.release(); });
-    on(doc, 'pointerlockchange', () => { if (doc.pointerLockElement !== element) this.release(); });
+    on(doc, 'pointerlockchange', () => { if (doc.pointerLockElement !== element) this.release(); else this.lockFailed = false; });
     if (options.touch !== false) {
       this.touch = new TouchControls(element, this.actions, () => this.setDevice('touch'));
       if (options.touch === true || win.matchMedia?.('(hover: none) and (pointer: coarse)').matches) this.setDevice('touch');
@@ -106,7 +110,10 @@ export class PlayerInput {
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
     i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
-    i.guard = a.has('guard'); i.charge = a.charging; a.draw = c.weapon?.draw ?? false; i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint;
+    i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging;
+    // only firearms fight lying down
+    if (a.prone && !a.gun && (i.guard || a.commands.some((o) => o.type !== 'lock' && o.type !== 'swap'))) a.stand();
+    i.sprint = a.sprinting; i.crouch = a.crouching && !i.sprint; i.prone = a.prone; this.touch?.show(a.gun, c.loadout.length > 1);
     // flicking the right stick changes target
     if (c.lock && Math.abs(this.flickX) > 0.8) { if (!this.flicked) c.press({ type: 'lock', direction: this.flickX > 0 ? 1 : -1 }); this.flicked = true; } else if (Math.abs(this.flickX) < 0.4) this.flicked = false;
     for (const command of a.commands) c.press(command);
@@ -119,6 +126,8 @@ export class PlayerInput {
     const actuator = (this.gamepads()[this.padIndex] as { vibrationActuator?: GamepadHapticActuator } | null | undefined)?.vibrationActuator;
     void actuator?.playEffect?.('dual-rumble', { duration: seconds * 1000, strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength * 0.7) })?.catch?.(() => undefined);
   }
+  /** For a new game: lets go of everything and stands up. */
+  reset(): void { this.release(); this.actions.prone = this.actions.crouching = false; }
   /** Lets go of every button. */
   release(): void { this.actions.clear(); this.pad.clear(); this.mouseX = this.mouseY = 0; this.move.x = this.move.y = 0; this.touch?.release(); }
   dispose(): void { this.release(); for (const f of this.undo) f(); this.touch?.dispose(); this.onDevice = null; const doc = this.element.ownerDocument; if (doc.pointerLockElement === this.element) doc.exitPointerLock(); }
@@ -132,17 +141,17 @@ export class PlayerInput {
     const all = this.gamepads(), pad = all[this.padIndex] ?? all.find((p) => p?.connected) ?? null;
     if (!pad) { for (const [i, action] of this.pad) this.actions.up(action, `pad${i}`); this.pad.clear(); return null; }
     this.padIndex = pad.index;
-    const { gamepad, gamepadModifier: m } = this.bindings, shifted = Boolean(pad.buttons[m.button]?.pressed);
+    const { gamepad, gamepadGun, gamepadModifier: m } = this.bindings, shifted = Boolean(pad.buttons[m.button]?.pressed);
     for (let i = 0; i < pad.buttons.length; i++) {
       const down = pad.buttons[i]!.pressed, active = this.pad.get(i);
       if (down && active === undefined) {
-        const action = find(shifted ? m.actions : gamepad, i) ?? (shifted ? find(gamepad, i) : undefined);
+        const action = (shifted ? find(m.actions, i) : undefined) ?? (this.actions.gun ? find(gamepadGun, i) : undefined) ?? find(gamepad, i);
         if (i !== m.button) { if (!action) continue; this.setDevice('gamepad'); this.pad.set(i, action); this.actions.down(action, `pad${i}`, true); }
       } else if (!down && active !== undefined) { this.pad.delete(i); this.actions.up(active, `pad${i}`); }
     }
     return pad;
   }
 }
-const find = (map: Partial<Record<Action, number>>, button: number): Action | undefined => { for (const k in map) if (map[k as Action] === button) return k as Action; return undefined; };
+const find = (map: Partial<Record<Action, number | readonly number[]>>, button: number): Action | undefined => { for (const k in map) { const b = map[k as Action]; if (typeof b === 'number' ? b === button : b?.includes(button)) return k as Action; } return undefined; };
 const typing = (t: EventTarget | null): boolean => { const e = t as HTMLElement | null; return Boolean(e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName ?? '') || e.isContentEditable)); };
 export const createPlayerInput = (options: PlayerInputOptions): PlayerInput => new PlayerInput(options);

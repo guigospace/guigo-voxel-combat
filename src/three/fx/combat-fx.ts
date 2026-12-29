@@ -1,5 +1,5 @@
 import { Euler, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
-import { clamp, effects, timeToContact, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
+import { clamp, effects, muzzleOf, timeToContact, type Combatant, type CombatWorld, type HitResult, type Projectile, type Zone } from '../../core/index.js';
 import type { ActorLookup } from '../contracts.js';
 import { CubeBatch, CubeParticles } from './batch.js';
 import { COMBAT_COLORS as C, lookOf, statusOf, TELEGRAPH_GLYPHS, THREADS, threadOf, type Look } from './palette.js';
@@ -22,7 +22,7 @@ interface Ghost { x: number; y: number; z: number; yaw: number; height: number; 
 interface Ring { x: number; y: number; z: number; from: number; to: number; age: number; life: number; color: number; size: number; lift: number }
 interface Beam { a: Combatant; b: Combatant; age: number; life: number; color: number }
 interface Lag { x: number; y: number; z: number }
-const TAU = Math.PI * 2, TRAILS = 12, Q = new Quaternion(), Q2 = new Quaternion(), E = new Euler(), V = new Vector3(), BASE = new Vector3(), TIP = new Vector3(), RIGHT = new Vector3(), UPWARD = new Vector3(), ALONG = new Vector3(0, 0, 1);
+const TAU = Math.PI * 2, TRAILS = 12, Q = new Quaternion(), Q2 = new Quaternion(), E = new Euler(), V = new Vector3(), BASE = new Vector3(), TIP = new Vector3(), AT = new Vector3(), RIGHT = new Vector3(), UPWARD = new Vector3(), ALONG = new Vector3(0, 0, 1);
 
 /** Everything that flies, shines or breaks. Reads the fight and listens to its events; never changes it. */
 export class CombatFx {
@@ -60,7 +60,19 @@ export class CombatFx {
         if (e.target && e.target !== e.caster) { if (this.beams.length < 8) this.beams.push({ a: e.caster, b: e.target, age: 0, life: 0.35, color }); this.burst(e.target.center, 16, 2.4, color, 0xffffff, 0.08, 0.5, 2); }
       }),
       events.on('resonance', ({ target }) => this.onResonance(target)),
-      events.on('projectileEnd', ({ projectile: p }) => { const l = lookOf(p.definition.look); this.burst(p.position, 8, 2, l.color, l.second, 0.07, 0.4, 7); }),
+      events.on('shot', ({ combatant: c, weapon }) => this.onShot(c, weapon.id)),
+      events.on('projectile', ({ projectile: p }) => {
+        // the rules shoot from in front of the body; the eye expects the tip of the barrel
+        if (!p.owner.weapon?.gun || !this.actors(p.owner)?.muzzle(TIP)) return;
+        const d = { x: TIP.x - p.position.x, y: TIP.y - p.position.y, z: TIP.z - p.position.z }; if (Math.hypot(d.x, d.y, d.z) < 1.6) this.fromBarrel.set(p, d);
+        if (p.attack) this.onShot(p.owner, p.owner.weapon.id);
+      }),
+      events.on('zone', ({ zone: z }) => { if (z.definition.look === 'explosion') this.onExplosion(z); }),
+      events.on('projectileEnd', ({ projectile: p, struck }) => {
+        const l = lookOf(p.definition.look);
+        if (p.definition.look === 'bullet') { if (!struck && p.age < p.definition.life - 0.02) this.burst(p.position, 4, 2.2, l.second, 0xfff0c0, 0.05, 0.3, 7); return; }
+        this.burst(p.position, 8, 2, l.color, l.second, 0.07, 0.4, 7);
+      }),
     ];
   }
 
@@ -87,6 +99,21 @@ export class CombatFx {
   private ghost(c: Combatant, color: number, life: number): void { let g = this.ghosts[0]!; for (const o of this.ghosts) if (o.age >= o.life) { g = o; break; } g.x = c.position.x; g.y = c.position.y; g.z = c.position.z; g.yaw = c.yaw; g.height = c.height; g.radius = c.radius; g.color = color; g.life = life; g.age = 0; }
   private puff(c: Combatant, count: number, speed: number): void { for (let i = 0, n = this.amount(count); i < n; i++) { const a = (i / n) * TAU + Math.random() * 0.4; this.dust.emit(c.position.x + Math.cos(a) * 0.2, c.position.y + 0.05, c.position.z + Math.sin(a) * 0.2, Math.cos(a) * speed, 0.5 + Math.random() * 0.6, Math.sin(a) * speed, 0.07 + Math.random() * 0.06, 0.45, C.dust, 1.5, 4); } }
   private rise(c: Combatant, count: number, color: number, second: number): void { for (let i = 0, n = this.amount(count); i < n; i++) { const a = Math.random() * TAU, r = c.radius + 0.15; this.dust.emit(c.position.x + Math.cos(a) * r, c.position.y + Math.random() * c.height * 0.6, c.position.z + Math.sin(a) * r, 0, 0.8, 0, 0.06, 0.7, i % 3 ? color : second, -1.5); } }
+
+  private readonly fromBarrel = new WeakMap<Projectile, { x: number; y: number; z: number }>();
+  /** Smoke at the tip and the empty case that jumps to the right. */
+  private onShot(c: Combatant, weapon: string): void {
+    const from = this.actors(c)?.muzzle(TIP); if (!from) return;
+    const s = Math.sin(c.yaw), n = Math.cos(c.yaw), big = weapon === 'shotgun' || weapon === 'sniper' || weapon === 'rocketLauncher';
+    for (let i = 0, k = this.amount(big ? 7 : 1); i < k; i++) this.dust.emit(from.x, from.y, from.z, s * (1 + Math.random() * 2) + (Math.random() - 0.5), 0.3 + Math.random() * 0.5, n * (1 + Math.random() * 2) + (Math.random() - 0.5), big ? 0.09 : 0.05, 0.4, C.dust, -0.6, 4);
+    if (weapon === 'rocketLauncher') { for (let i = 0, k = this.amount(10); i < k; i++) this.dust.emit(from.x - s * 1.2, from.y, from.z - n * 1.2, -s * (2 + Math.random() * 3), Math.random(), -n * (2 + Math.random() * 3), 0.13, 0.6, C.dust, -0.4, 3); return; }
+    const size = big ? 0.045 : 0.03, out = 1.3 + Math.random() * 0.6; this.dust.emit(from.x - s * 0.45, from.y + 0.03, from.z - n * 0.45, -n * out, 1.6 + Math.random() * 0.6, s * out, size, 0.6, weapon === 'shotgun' ? 0xc4302b : 0xe0b050, 9, 0.6);
+  }
+  private onExplosion(z: Zone): void {
+    const p = { x: z.position.x, y: z.position.y + 0.5, z: z.position.z }, r = z.definition.radius;
+    this.burst(p, 40, r * 2.6, 0xff8a2b, 0xffd24a, 0.24, 0.5, 2); this.burst(p, 26, r * 1.3, 0x5a5048, 0x3a342e, 0.3, 1.1, -1.2); this.burst(p, 14, r * 2, 0x6a6458, 0x8d8678, 0.12, 0.9, 11);
+    this.ring(p.x, p.y, p.z, 0.3, r, 0.28, 0xffd24a, 0.3); this.ring(p.x, z.position.y + 0.08, p.z, 0.5, r * 1.15, 0.4, C.dust, 0.22);
+  }
 
   // ---- events ------------------------------------------------------------------------------------------------------
   private onHit(h: HitResult): void {
@@ -156,12 +183,19 @@ export class CombatFx {
     }
   }
   private breathing = 0;
+  /** Who aims a shot that cannot be stopped shows where with a line, which ends at walls. */
+  private drawSight(c: Combatant, left: number, color: number): void {
+    if (!c.weapon?.gun || !c.attack!.definition.motion.startsWith('shoot') || c.attack!.definition.steps.every((s) => s.do !== 'projectile')) return;
+    const m = muzzleOf(c), t = c.lock, pitch = t ? Math.atan2(t.center.y - m.y, Math.max(0.5, Math.hypot(t.position.x - m.x, t.position.z - m.z))) : 0, l = Math.max(0.1, this.world.raycast(c, m, c.yaw, pitch, 40)), cp = Math.cos(pitch), x = Math.sin(c.yaw) * cp, y = Math.sin(pitch), z = Math.cos(c.yaw) * cp;
+    const size = left < 0.22 ? 0.05 : 0.018; this.glow.oriented(m.x + x * l / 2, m.y + y * l / 2, m.z + z * l / 2, size, size, l, color, Q.setFromUnitVectors(ALONG, V.set(x, y, z)));
+  }
   private drawTelegraph(c: Combatant): void {
     const a = c.attack, kind = a?.definition.telegraph; if (!a || !kind || !c.brain || a.contacted) return;
     const left = timeToContact(a), u = clamp(1 - left / Math.max(a.definition.windup, (a.definition.charge?.seconds ?? 0) + 0.4), 0, 1), now = left < 0.22, color = kind === 'dodge' ? C.telegraphDodge : C.telegraphParry, rows = TELEGRAPH_GLYPHS[kind];
     const size = (0.028 + 0.02 * u) * (now && !this.options.reducedMotion ? 1.45 : 1) * Math.max(1, Math.sqrt(c.height / 1.6)), x = c.position.x, y = c.position.y + c.height + 0.45, z = c.position.z;
     this.glyph(rows, x, y, z, size, now ? 0xffffff : color, color);
     // the ground also tells the direction of what cannot be parried
+    if (kind === 'dodge') this.drawSight(c, left, color);
     if (kind === 'dodge') this.circle(this.glow, x, c.position.y + 0.05, z, c.radius + 0.25 + (1 - u) * 0.9, 0.08, 0.04, color, 22, this.time);
   }
   /** Pixel drawing that faces the camera. */
@@ -196,7 +230,7 @@ export class CombatFx {
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (((i + j) & 1) === 0 && (i * i + j * j) * step * step <= radius * radius) this.glow.box(x + i * step, y, z + j * step, step * 0.92 * k, height, step * 0.92 * k, color);
   }
   private drawProjectile(p: Projectile, dt: number): void {
-    const look: Look = lookOf(p.definition.look), v = p.velocity, l = Math.hypot(v.x, v.y, v.z) || 1, at = p.position; Q.setFromUnitVectors(ALONG, V.set(v.x / l, v.y / l, v.z / l)); if (look.roll) Q.multiply(Q2.setFromEuler(E.set(p.age * look.roll, 0, p.age * look.roll * 0.7)));
+    const look: Look = lookOf(p.definition.look), v = p.velocity, l = Math.hypot(v.x, v.y, v.z) || 1, d = this.fromBarrel.get(p), near = d ? Math.max(0, 1 - (p.age * l) / 9) : 0, at = d ? AT.set(p.position.x + d.x * near, p.position.y + d.y * near, p.position.z + d.z * near) : p.position; Q.setFromUnitVectors(ALONG, V.set(v.x / l, v.y / l, v.z / l)); if (look.roll) Q.multiply(Q2.setFromEuler(E.set(p.age * look.roll, 0, p.age * look.roll * 0.7)));
     const k = Math.max(1, p.definition.radius / 0.16);
     for (const part of look.parts) { V.set(part[0] * k, part[1] * k, part[2] * k).applyQuaternion(Q); this.solid.oriented(at.x + V.x, at.y + V.y, at.z + V.z, part[3] * k, part[4] * k, part[5] * k, part[6], Q); }
     if (Math.random() < look.trail * dt * (this.options.density ?? 1)) this.dust.emit(at.x, at.y, at.z, 0, 0, 0, 0.05 * k, 0.3, Math.random() < 0.5 ? look.color : look.second, 0);

@@ -8,7 +8,7 @@ registerStep('strike', {
   update({ world, attacker, attack, step, memory }) {
     for (const target of world.enemiesOf(attacker)) {
       if (memory.hit.has(target.id)) continue;
-      if (!shapeHits(step.shape, attacker.position, attacker.yaw, attacker.stat('reach'), { ...target.position, radius: target.radius, height: target.crouching ? target.height * 0.7 : target.height })) continue;
+      if (!shapeHits(step.shape, attacker.position, attacker.yaw, attacker.stat('reach'), { ...target.position, radius: target.radius, height: target.top })) continue;
       if (!world.arena.clear(attacker.center, target.center)) continue;
       memory.hit.add(target.id);
       world.hit(attacker, target, step.hit, { attack, power: attacker.attack?.power ?? 1 });

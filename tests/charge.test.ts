@@ -23,7 +23,7 @@ describe('heavy attack', () => {
   it('is stopped by a blow', () => { const { world, a, b } = setup('sword1H'); a.intent.charge = true; a.press({ type: 'charge', heavy: true }); run(world, 0.4); b.press({ type: 'light' }); run(world, 0.3); expect(a.attack).toBeNull(); });
   it('fills and leaves by itself for who has no button', () => { const { world, a, hits } = setup('sword2H'); a.press({ type: 'heavy' }); run(world, 1.6); expect(hits[0]!.attack!.id).toBe('sword2H_heavy1'); });
   it('exists for every enemy, with time to react after the bar is full', () => {
-    for (const e of enemies.list()) {
+    for (const e of enemies.list().filter((x) => x.brain !== 'dummy')) {
       const id = e.attacks.find((x) => attacks.get(x).charge); expect(id, e.id).toBeDefined();
       const world = new CombatWorld({ arena: flatArena() }), c = spawnEnemy(world, e.id, { x: 0, y: 0, z: 0 }), attack = attacks.get(id!); c.brain = { think() {} }; let full = 0, contact = 0;
       world.events.on('charged', () => { full = world.time; }); world.events.on('attackContact', () => { contact = world.time; });

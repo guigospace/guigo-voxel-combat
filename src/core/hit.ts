@@ -31,6 +31,8 @@ export interface HitResult {
   /** 'crouch': from a crouch. 'unseen': the target had not noticed. */
   stealth: 'none' | 'crouch' | 'unseen';
   counter: boolean;
+  /** Struck the head. */
+  head: boolean;
   /** In a parry: 0 to 1, how well the weapon stood up to the other one. */
   parryStrength: number;
   killed: boolean;
@@ -47,6 +49,8 @@ export interface HitOptions {
   area?: boolean;
   /** Multiplies damage and guard damage: how much a shot was drawn. */
   power?: number;
+  /** It struck the head: only information, `power` already counts it. */
+  head?: boolean;
 }
 
 /** Tunable numbers of the rules. Games change them directly: `RULES.parryWindow = 0.25`. */
@@ -118,7 +122,7 @@ export function dealHit(world: CombatWorld, attacker: Combatant, target: Combata
   const push = (spec.push ?? 1.5) * (parried ? 0.3 : blocked ? 0.5 : 1);
   damage = Math.max(0, damage); target.health = Math.max(0, target.health - damage);
   const point = { x: target.position.x - Math.sin(yaw) * target.radius, y: clamp((options.from?.y ?? from.y + attacker.height * 0.6), target.position.y + 0.2, target.position.y + target.height), z: target.position.z - Math.cos(yaw) * target.radius };
-  const result: HitResult = { attacker, target, spec, attack: options.attack ?? null, outcome: parried ? 'parry' : blocked ? 'block' : 'hit', damage, guardDamage, stun, stealth, counter, parryStrength: strength, killed: target.health <= 0, yaw, point };
+  const result: HitResult = { attacker, target, spec, attack: options.attack ?? null, outcome: parried ? 'parry' : blocked ? 'block' : 'hit', damage, guardDamage, stun, stealth, counter, head: options.head ?? false, parryStrength: strength, killed: target.health <= 0, yaw, point };
   target.awareness.set(attacker.id, 1);
   if (guardDamage > 0) { world.damageGuard(target, guardDamage, attacker); }
   if (!parried && !result.killed) { if (target.state !== 'broken' || STUN_LEVEL[stun] >= 3) world.stagger(target, stun, yaw, push); else { const [x, z] = forward(yaw); target.velocity.x += x * push * 0.4; target.velocity.z += z * push * 0.4; } }

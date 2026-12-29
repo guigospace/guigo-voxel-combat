@@ -11,6 +11,7 @@ import { effects, type EffectDefinition } from '../core/effect.js';
 import { enemies, type EnemyDefinition } from '../core/enemy.js';
 import { spells } from '../core/spell.js';
 import { BASE_STATS, type Stats } from '../core/stats.js';
+import { sights } from '../core/firearm.js';
 import { weapons, type WeaponDefinition } from '../core/weapon.js';
 import { arr, bool, check, closest, free, id, int, num, obj, one, str, type Fields, type Rule } from './check.js';
 
@@ -35,7 +36,7 @@ const hitEffects = arr(obj({ 'effect!': id, seconds: num(0.05, 600), chance: num
 const HIT: Fields = { 'damage!': num(0, 100), guard: num(0, 1000), stun: STUN, push: num(-40, 40), blockable: bool, parryable: bool, tier: num(0, 10), kind: HIT_KIND, stop: num(0, 0.5), effects: hitEffects };
 const zoneFields: Fields = { 'radius!': size, grow: num(-30, 60), band: num(0, 20), delay: time, 'duration!': num(0, 120), interval: num(0.05, 60), height: num(0, 50), 'look!': str(40) };
 const ZONE = obj({ ...zoneFields, 'hit!': obj(HIT) });
-const projectileFields: Fields = { 'speed!': num(0.1, 200), 'radius!': num(0.01, 10), 'life!': num(0.05, 60), gravity: num(-50, 50), homing: num(0, 30), pierce: int(0, 100), 'look!': str(40), zone: ZONE };
+const projectileFields: Fields = { 'speed!': num(0.1, 200), 'radius!': num(0.01, 10), 'life!': num(0.05, 60), gravity: num(-50, 50), homing: num(0, 30), head: num(0, 100), falloff: arr(num(0, 1000), 3, 3), pierce: int(0, 100), 'look!': str(40), zone: ZONE };
 const PROJECTILE = obj({ ...projectileFields, 'hit!': obj(HIT) });
 const heights: Fields = { low: num(-20, 20), high: num(-20, 40) };
 const SHAPES: Record<string, Fields> = {
@@ -67,8 +68,13 @@ const EFFECT: Fields = {
   perTick: obj({ damage: num(0, 1e4), heal: num(0, 1e4), stamina: num(-1000, 1000), mana: num(-1000, 1000), guard: num(0, 1000) }),
 };
 const ids = (min: number): Rule => arr(id, min, 24);
+const GUN = obj({
+  'magazine!': int(1, 1000), 'reserve!': int(0, 1e5), 'mode!': one('auto', 'semi'), 'rate!': num(0.05, 30), pellets: int(1, 40), 'projectile!': PROJECTILE, 'reload!': num(0.05, 30), reloadEach: bool,
+  'spread!': obj({ 'hip!': num(0, 45), 'aim!': num(0, 45), 'bloom!': num(0, 45), 'max!': num(0, 45), 'recover!': num(0, 1000) }), 'recoil!': obj({ 'up!': num(0, 45), 'side!': num(0, 45) }),
+  spinUp: num(0, 10), aimSpeed: num(0, 2), 'sights!': arr(id, 1, 12), noise: num(0, 100),
+});
 const WEAPON: Fields = {
-  'id!': id, 'name!': str(80), 'model!': str(64), 'hands!': one('one', 'two', 'left'), 'stats!': stats(num(-1e4, 1e5)), 'block!': num(0, 1), shield: bool, ranged: bool, draw: bool,
+  'id!': id, 'name!': str(80), 'model!': str(64), 'hands!': one('one', 'two', 'left'), 'stats!': stats(num(-1e4, 1e5)), 'block!': num(0, 1), shield: bool, ranged: bool, draw: bool, gun: GUN,
   'moves!': obj({ 'light!': ids(1), 'heavy!': ids(1), 'airLight!': id, 'airHeavy!': id, 'sneak!': id, 'dash!': id, 'finisher!': id, empty: id }),
 };
 const ENEMY: Fields = {
@@ -197,6 +203,7 @@ export function validateContent(input: unknown, options: ContentOptions = {}): s
   all.weapons.forEach((o, i) => {
     const path = label('weapons', o, i); check(o, obj(WEAPON), path, problems);
     const m = o['moves']; if (typeof m === 'object' && m) for (const [k, v] of Object.entries(m)) for (const a of Array.isArray(v) ? v : [v]) refer('attacks', a, `${path}.moves.${k}`);
+    for (const [n, s] of ((o['gun'] as { sights?: unknown[] } | undefined)?.sights ?? []).entries()) if (typeof s === 'string' && !sights.has(s)) problems.push(`${path}.gun.sights[${n}]: sight "${s}" does not exist. Known: ${sights.list().map((x) => x.id).join(', ')}`);
   });
   const brains = new Set([...Object.keys(BEHAVIOURS), ...enemies.list().map((e) => e.brain), ...options.brains ?? []]), spellIds = spells.list().map((s) => s.id);
   all.enemies.forEach((o, i) => {

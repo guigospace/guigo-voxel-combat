@@ -81,9 +81,32 @@ effects.register({
 **Uma arma a partir de outra:** `weapons.extend('sword1H', { id: 'florete', name: 'Florete', stats: { tier: 1, power: 9, reach: 1.2 } })`. O campo
 `stats` é trocado inteiro, então repita o que quiser manter.
 
+**Uma arma de fogo a partir de outra:** o campo `gun` também é trocado inteiro.
+
+```ts
+import { sights, weapons } from 'guigo-voxel-combat';
+
+const fuzil = weapons.get('rifle');
+sights.register({ id: 'luneta2x', name: 'Luneta 2×', fov: 26, time: 0.22, spread: 0.6, scope: { sway: 0.15 } });
+weapons.extend('rifle', { id: 'carabina', name: 'Carabina', gun: { ...fuzil.gun!, magazine: 20, rate: 6, sights: ['iron', 'luneta2x'] } });
+```
+
+O jogador carrega várias armas com `world.spawn({ loadout: [{ weapon: fuzil }, { weapon: espada, offhand: escudo }] })`.
+
 ## 3. Módulos
 
+- **Câmera:** abra o painel, ajuste jogando e copie o resultado para o código.
+
+```ts
+import { CameraTuner, FollowCamera, loadCameraOptions } from 'guigo-voxel-combat/three';
+
+const follow = new FollowCamera(camera, arena, loadCameraOptions('meu-jogo'));   // ou { distance: 4, gunShoulder: 0.8 }
+const painel = new CameraTuner(follow, { container: document.body, storage: 'meu-jogo' });
+input.onView = (acao) => { if (acao === 'camera') painel.open = !painel.open; };
+```
+
 - **Regras gerais:** mude `RULES` (janela do parry, tabela de hierarquia, desequilíbrio, guarda, tempos).
+- **Armas de fogo:** mude `GUN_RULES` (dispersão por postura, munição por inimigo, tempos de deitar e trocar).
 - **Lutas em grupo:** mude `BRAIN_RULES` (`meleeTokens`, `attackGap`, `crowdPause`, `fromBehind`).
 - **Regras extras:** `world.use({ start(world) { … }, update(world, dt) { … } })`.
 - **Aparência e som:** ouça `world.events` (`hit`, `parry`, `guardBreak`, `resonance`…). Nada visual precisa mexer na simulação.

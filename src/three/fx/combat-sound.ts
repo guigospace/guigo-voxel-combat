@@ -27,6 +27,21 @@ export const SOUNDS: Record<string, readonly Part[]> = {
   telegraphParry: [{ tone: { wave: 'triangle', from: 1318, time: 0.16, gain: 0.16 } }, { tone: { wave: 'triangle', from: 1975, time: 0.2, gain: 0.13, delay: 0.07 } }],
   telegraphDodge: [{ tone: { wave: 'sawtooth', from: 233, to: 220, time: 0.16, gain: 0.16 } }, { tone: { wave: 'sawtooth', from: 233, to: 208, time: 0.22, gain: 0.18, delay: 0.19 } }],
   shoot: [{ noise: { from: 2400, to: 700, q: 1.2, time: 0.09, gain: 0.25 } }, { tone: { wave: 'triangle', from: 380, to: 160, time: 0.08, gain: 0.2 } }],
+  // firearms: `gun_` and the id of the weapon; others use `gun_rifle`
+  gun_pistol: [{ noise: { from: 2600, to: 500, q: 0.5, time: 0.12, gain: 0.6 } }, { tone: { wave: 'triangle', from: 320, to: 70, time: 0.1, gain: 0.5 } }],
+  gun_smg: [{ noise: { from: 3000, to: 900, q: 0.6, time: 0.07, gain: 0.42 } }, { tone: { wave: 'square', from: 240, to: 90, time: 0.05, gain: 0.2 } }],
+  gun_rifle: [{ noise: { from: 2200, to: 350, q: 0.5, time: 0.13, gain: 0.6 } }, { tone: { wave: 'triangle', from: 220, to: 55, time: 0.11, gain: 0.5 } }],
+  gun_shotgun: [{ noise: { from: 1500, to: 140, q: 0.4, time: 0.34, gain: 0.95 } }, { tone: { wave: 'sine', from: 160, to: 38, time: 0.3, gain: 0.9 } }],
+  gun_sniper: [{ noise: { from: 3200, to: 160, q: 0.4, time: 0.5, gain: 0.9 } }, { tone: { wave: 'sine', from: 200, to: 36, time: 0.35, gain: 0.9 } }, { noise: { from: 700, to: 200, q: 0.8, time: 0.9, gain: 0.16, delay: 0.12 } }],
+  gun_rocketLauncher: [{ noise: { from: 500, to: 1800, q: 0.5, time: 0.6, gain: 0.6, attack: 0.03 } }, { tone: { wave: 'sine', from: 120, to: 45, time: 0.3, gain: 0.8 } }],
+  gun_minigun: [{ noise: { from: 2500, to: 700, q: 0.7, time: 0.06, gain: 0.4 } }, { tone: { wave: 'square', from: 190, to: 80, time: 0.05, gain: 0.2 } }],
+  explosion: [{ noise: { from: 900, to: 60, q: 0.4, time: 1, gain: 1 } }, { tone: { wave: 'sine', from: 110, to: 26, time: 0.7, gain: 1 } }],
+  dryFire: [{ tone: { wave: 'square', from: 900, to: 700, time: 0.03, gain: 0.12 } }, { noise: { from: 3200, q: 2, time: 0.03, gain: 0.15 } }],
+  reloadStart: [{ noise: { from: 1800, to: 900, q: 3, time: 0.06, gain: 0.3 } }, { noise: { from: 900, to: 500, q: 2, time: 0.08, gain: 0.25, delay: 0.14 } }],
+  reloadRound: [{ noise: { from: 1300, to: 800, q: 4, time: 0.06, gain: 0.35 } }, { tone: { wave: 'square', from: 420, to: 300, time: 0.04, gain: 0.08 } }],
+  reloadEnd: [{ noise: { from: 1500, to: 2600, q: 3, time: 0.06, gain: 0.35 } }, { noise: { from: 2400, to: 1200, q: 3, time: 0.06, gain: 0.35, delay: 0.1 } }],
+  swap: [{ noise: { from: 700, to: 1500, q: 1.2, time: 0.14, gain: 0.18, attack: 0.05 } }], sight: [{ tone: { wave: 'square', from: 1200, time: 0.025, gain: 0.07 } }], ammo: [{ noise: { from: 1700, q: 4, time: 0.05, gain: 0.25 } }, { noise: { from: 2100, q: 4, time: 0.05, gain: 0.25, delay: 0.07 } }],
+  prone: [{ noise: { from: 500, to: 160, q: 0.7, time: 0.25, gain: 0.25, attack: 0.06 } }], headshot: [{ tone: { wave: 'triangle', from: 1568, to: 1500, time: 0.12, gain: 0.22 } }],
   wave: [{ noise: { from: 240, to: 90, q: 0.5, time: 0.6, gain: 0.5 } }, { tone: { wave: 'sine', from: 70, to: 34, time: 0.5, gain: 0.6 } }],
   warn: [{ tone: { wave: 'sine', from: 180, to: 330, time: 0.4, gain: 0.12, attack: 0.2 } }],
   castStart: [{ tone: { wave: 'sine', from: 330, to: 520, time: 0.25, gain: 0.1, attack: 0.08 } }],
@@ -61,7 +76,12 @@ export class CombatSound {
       events.on('attackStart', ({ attacker, attack }) => { if (attack.charge && attacker.attack?.charge) this.play('charging', at(attacker)); }),
       events.on('guardBreak', (e) => this.play('guardBreak', at(e.combatant))), events.on('dodge', (e) => this.play(e.perfect ? 'dodgePerfect' : 'dodge', at(e.combatant))),
       events.on('jump', (e) => this.play('jump', at(e.combatant))), events.on('land', (e) => { if (e.speed > 3.5) this.play('land', at(e.combatant), Math.min(1.5, e.speed / 7)); }),
-      events.on('projectile', (e) => this.play('shoot', at(e.projectile.owner))), events.on('zone', ({ zone }) => this.play(zone.definition.band ? 'wave' : zone.definition.delay ? 'warn' : 'whooshHeavy', zone.position)),
+      events.on('projectile', ({ projectile: { owner, attack } }) => { const gun = owner.weapon?.gun ? owner.weapon.id : ''; if (!gun) this.play('shoot', at(owner)); else if (attack) this.play(gunSound(gun), at(owner)); }),
+      events.on('shot', (e) => this.play(gunSound(e.weapon.id), at(e.combatant))), events.on('dryFire', (e) => this.play('dryFire', at(e.combatant))),
+      events.on('reload', (e) => { if (e.phase !== 'cancel') this.play(e.phase === 'start' ? 'reloadStart' : e.phase === 'round' ? 'reloadRound' : 'reloadEnd', at(e.combatant)); }),
+      events.on('swap', (e) => this.play('swap', at(e.combatant))), events.on('sight', (e) => { if (mine(e.combatant)) this.play('sight', at(e.combatant)); }), events.on('ammo', (e) => { if (mine(e.combatant)) this.play('ammo', at(e.combatant)); }), events.on('prone', (e) => this.play('prone', at(e.combatant))),
+      events.on('hit', (h) => { if (h.head && h.attacker && mine(h.attacker)) this.play('headshot'); }),
+      events.on('zone', ({ zone }) => this.play(zone.definition.look === 'explosion' ? 'explosion' : zone.definition.band ? 'wave' : zone.definition.delay ? 'warn' : 'whooshHeavy', zone.position)),
       events.on('castStart', (e) => this.play('castStart', at(e.caster))), events.on('castEnd', (e) => { if (!e.interrupted) { const id = e.self ? e.spell.onSelf?.effect : e.spell.onTarget?.effect; this.play(threadIn(e.spell.id, id ? [...e.caster.effects, ...e.target?.effects ?? []].find((x) => x.definition.id === id)?.definition.tags : undefined), at(e.target ?? e.caster)); } }),
       events.on('resonance', (e) => this.play('resonance', at(e.target))), events.on('death', (e) => this.play('death', at(e.combatant), 1, e.combatant.height)),
       events.on('heal', (e) => { if (e.amount >= 4) this.play('heal', at(e.combatant)); }), events.on('alert', (e) => { if (e.noticed) this.play('alert', at(e.combatant)); }), events.on('denied', (e) => { if (mine(e.combatant)) this.play('denied', at(e.combatant)); }),
@@ -102,6 +122,7 @@ export class CombatSound {
   };
   private applyVolume(): void { if (this.master) this.master.gain.value = this.silent ? 0 : this.level; }
 }
+const gunSound = (id: string): string => (SOUNDS[`gun_${id}`] ? `gun_${id}` : 'gun_rifle');
 function threadIn(id: string, tags: readonly string[] | undefined): string { const t = threadOf([...tags ?? [], id]); return t && SOUNDS[t] ? t : 'magic'; }
 /** True when a look has its own drawing (handy to check custom projectiles). */
 export const hasLook = (name: string): boolean => lookOf(name) !== LOOKS['default'];

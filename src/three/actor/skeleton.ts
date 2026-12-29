@@ -22,6 +22,8 @@ export class Skeleton {
   /** Arm length of the body relative to its shoulders: short arms need the hands closer to the middle. */
   readonly armUnit: number;
   second: SecondHand | null = null;
+  /** 0 upright, 1 lying face down: where the elbows go. */
+  prone = 0;
 
   constructor(readonly root: Object3D) {
     const get = (name: string): Object3D | undefined => root.getObjectByName(name), need = (name: string): Object3D => { const o = get(name); if (!o) throw new Error(`The body has no bone "${name}"`); return o; };
@@ -95,7 +97,7 @@ export class Skeleton {
   private arm(a: Arm, target: Vector3, shoulder: Vector3, p: Pose, turn: number, elbowOut: number, follow: number): void {
     this.reach(target, shoulder, a); v.subVectors(target, shoulder); const d = Math.min(Math.max(v.length(), Math.abs(a.l1 - a.l2) + 0.8), a.length * 0.99); v.normalize();
     // the elbow points down, out and a little back
-    pole.set(a.side * (0.55 + elbowOut), -1, -0.45); pole.addScaledVector(v, -pole.dot(v)); if (pole.lengthSq() < 1e-4) pole.set(a.side, 0, 0).addScaledVector(v, -a.side * v.x); pole.normalize();
+    pole.set(a.side * (0.55 + elbowOut), -1 + 0.8 * this.prone, -0.45 + 1.6 * this.prone); pole.addScaledVector(v, -pole.dot(v)); if (pole.lengthSq() < 1e-4) pole.set(a.side, 0, 0).addScaledVector(v, -a.side * v.x); pole.normalize();
     const cos = Math.min(1, Math.max(-1, (a.l1 * a.l1 + d * d - a.l2 * a.l2) / (2 * a.l1 * d))), sin = Math.sqrt(1 - cos * cos);
     mid.copy(shoulder).addScaledVector(v, cos * a.l1).addScaledVector(pole, sin * a.l1);
     // upper arm: turns through a comfortable direction (ahead, down and out), so the only place where it could flip is behind the back

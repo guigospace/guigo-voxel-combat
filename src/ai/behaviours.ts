@@ -20,6 +20,8 @@ export const BEHAVIOURS: Readonly<Record<string, Partial<BrainStyle>>> = {
   /** Gets faster at each phase. */
   boss: { distance: [2.8, 4.2], circle: 0.4, pause: 0.9, chain: 0.3, phases: [0.66, 0.33], spells: 0.2, wander: 0 },
 };
+/** For targets: does nothing and heals when nobody hits it for a moment. */
+registerBrain('dummy', () => { let last = 0, calm = 0; return { think(_world, self, dt) { calm = self.health < last ? 0 : calm + dt; if (calm > 2.5) self.health = Math.min(self.stat('maxHealth'), self.health + 120 * dt); last = self.health; } }; });
 /** A brain without registering anything: `world.spawn({ brain: createBrain('melee', ['bite']) })`. */
 export function createBrain(behaviour: string, attackIds: readonly string[], options: Partial<BrainStyle> = {}): FighterBrain {
   const preset = BEHAVIOURS[behaviour]; if (!preset) throw new Error(`behaviour "${behaviour}" not found. Available: ${Object.keys(BEHAVIOURS).join(', ')}`);

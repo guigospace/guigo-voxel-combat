@@ -3,7 +3,7 @@ export const BRAIN_RULES = {
   /** Metres and half angle (radians) of the vision cone. */
   viewRange: 15, viewAngle: 1.1,
   /** Crouching multiplies how visible you are. */
-  crouchVisibility: 0.5,
+  crouchVisibility: 0.5, proneVisibility: 0.32,
   /** Felt without looking, unless crouched. */
   touchRange: 1.4,
   /** Awareness per second, far and near. */

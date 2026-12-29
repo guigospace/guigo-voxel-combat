@@ -13,14 +13,16 @@ npm install
 npm run dev
 ```
 
-Abra `http://localhost:5178/arena/`, escolha arma, magias e adversários. Em `/lab/` dá para ver cada animação quadro a quadro.
+Abra `http://localhost:5178/arena/`, escolha até duas armas, magias e adversários. A tecla `K` abre o painel para ajustar a câmera durante a luta. Em `/lab/` dá para ver cada animação quadro a quadro.
 
 ## O que vem pronto
 
 - **Combate:** combos sem recompensa para spam, golpes pesados e arco com barra de carga, esquiva em salto, parry com hierarquia de armas, quebra de guarda, trava de mira, ataques no ar, furtividade,
   stamina e mana.
-- **10 armas** e **152 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
-- **19 inimigos**, dois deles chefes, em **10 encontros**: bandidos, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **10 armas medievais** e **162 ataques** reutilizáveis. O mesmo ataque serve para uma pessoa, um lobo ou um dragão, porque dano e alcance são relativos a quem usa.
+- **22 inimigos**, dois deles chefes, em **12 encontros**: bandidos, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
+- **Armas de fogo:** pistola, submetralhadora, fuzil, escopeta, rifle de precisão, lança-míssil e minigun, com munição, recarga, coice, dispersão, tiro na
+  cabeça, quatro miras (duas com luneta) e troca entre duas armas. Dá para atirar andando, agachado e deitado.
 - **Magia:** cinco fios, cada um com um debuff no inimigo e um buff em você, e dez ressonâncias. Veja [docs/MAGIC.md](docs/MAGIC.md).
 - **Apresentação:** animações, câmera, rastros, partículas, som e interface; teclado e mouse, controle e toque.
 

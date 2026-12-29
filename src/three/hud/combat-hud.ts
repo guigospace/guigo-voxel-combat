@@ -1,5 +1,5 @@
-import { Vector3, type Camera } from 'three';
-import { enemies, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
+import { Vector3, type Camera, type PerspectiveCamera } from 'three';
+import { enemies, scoped, sightOf, spreadOf, spells, type ActiveEffect, type Combatant, type CombatWorld, type HitResult } from '../../core/index.js';
 import type { Action, Device } from '../../input/bindings.js';
 import type { ActorLookup } from '../contracts.js';
 import { COMBAT_COLORS as C, statusOf, THREADS, threadOf } from '../fx/palette.js';
@@ -14,13 +14,20 @@ export interface HudOptions { world: CombatWorld; player: Combatant; camera: Cam
 
 /** Texts, to translate or rename. */
 export const HUD_TEXT = {
-  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar' },
+  denied: { stamina: 'Sem fôlego', mana: 'Mana insuficiente', cooldown: 'Ainda recarregando', target: 'Nenhum alvo', offBalance: 'Desequilibrado: não dá para atacar', ammo: 'Sem munição' },
   charge: 'Carga', offBalance: 'Desequilibrado', broken: 'Guarda quebrada', counter: 'Contra-ataque', unseen: 'Furtivo', parry: 'Aparado', block: 'Defendido', perfect: 'Esquiva perfeita', spellTip: 'toque: no inimigo · segure: em você',
+  head: 'Cabeça', crouching: 'Agachado', prone: 'Deitado', reloading: 'Recarregando', reload: 'Recarregue', empty: 'Sem munição',
   health: 'Vida', stamina: 'Fôlego', mana: 'Mana', guard: 'Guarda',
 };
 export const CONTROL_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
   keyboard: [['WASD', 'mover'], ['Clique', 'atacar'], ['Segurar clique', 'encher a barra: golpe pesado ou arco'], ['Botão direito', 'defender, aparar ou mirar'], ['Alt', 'esquivar'], ['Shift', 'correr'], ['Espaço', 'pular'], ['Ctrl ou C', 'agachar'], ['Q ou roda', 'travar ou trocar alvo'], ['1 a 4', 'magias (segure: em você)']],
   gamepad: [['X / segurar Y', 'leve / pesado'], ['LB', 'defender, aparar ou mirar'], ['B', 'esquivar (segure: correr)'], ['A', 'pular'], ['Analógico esq.', 'agachar'], ['Analógico dir.', 'travar alvo'], ['RB + A B X Y', 'magias (segure: em você)']],
+  touch: [],
+};
+/** Shown instead while a firearm is in the hands. */
+export const GUN_HINTS: Record<Device, readonly (readonly [string, string])[]> = {
+  keyboard: [['WASD', 'mover'], ['Clique', 'atirar'], ['Botão direito', 'mirar'], ['R', 'recarregar'], ['V', 'trocar de mira'], ['X', 'trocar de arma'], ['F', 'coronhada'], ['Ctrl ou C', 'agachar (segure: deitar)'], ['Z', 'deitar'], ['Alt / Shift', 'esquivar / correr'], ['B', 'trocar de ombro'], ['K', 'ajustar a câmera']],
+  gamepad: [['RT', 'atirar'], ['LT ou LB', 'mirar'], ['X', 'recarregar'], ['Direcional ↑ / ↓', 'trocar de arma / mira'], ['Y', 'coronhada'], ['Analógico esq.', 'agachar (segure: deitar)'], ['B', 'esquivar (segure: correr)']],
   touch: [],
 };
 interface Foe { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; charge: HTMLElement; marks: Marks; eye: HTMLElement; fill: HTMLElement; bars: HTMLElement; alert: number; hurt: number; dead: number }
@@ -35,18 +42,23 @@ export class CombatHud {
   private readonly foes = new Map<Combatant, Foe>(); private readonly numbers: Floating[] = []; private nextNumber = 0;
   private readonly lock: HTMLElement; private readonly cross: HTMLElement; private readonly charge: HTMLElement; private readonly note: HTMLElement; private readonly banner: HTMLElement; private readonly low: HTMLElement; private readonly help: HTMLElement; private readonly tip: HTMLElement;
   private readonly boss: { root: HTMLElement; name: HTMLElement; health: Bar; guard: Bar; marks: Marks }; private bossId = 0;
+  private readonly gun: { root: HTMLElement; name: HTMLElement; ammo: HTMLElement; reserve: HTMLElement; sight: HTMLElement; posture: HTMLElement; other: HTMLElement; warn: HTMLElement; load: HTMLElement }; private readonly aim: HTMLElement; private readonly mark: HTMLElement; private readonly scope: HTMLElement; private markTime = 0; private gap = -1;
+  /** Fast guns add up on one number instead of covering the screen. */
+  private readonly sums = new Map<Combatant, { n: Floating; total: number; head: boolean; label: string }>(); private hinted: readonly unknown[] | null = null;
   private noteTime = 0; private bannerTime = 0; private device: Device | null = null; private width = 1; private height = 1; private measured = 9;
 
   constructor(private readonly o: HudOptions) {
     this.accessibility = { ...DEFAULT_ACCESSIBILITY, ...o.accessibility }; this.doc = o.container.ownerDocument;
     this.style = this.doc.createElement('style'); this.style.textContent = HUD_CSS; this.root = this.el('gvh'); o.container.append(this.style, this.root);
-    this.low = this.el('gvh-low', this.root);
+    this.low = this.el('gvh-low', this.root); this.scope = this.el('gvh-scope', this.root); this.scope.hidden = true;
     const panel = this.el('gvh-panel', this.root), row = (): HTMLElement => this.el('gvh-row', panel); this.own = new Marks(this, panel, 'gvh-self', 6);
     const h = row(), healthBar = new Bar(this, h, C.health, 'big', true, HUD_TEXT.health); this.count = this.el('gvh-num', h);
     this.bars = { health: healthBar, stamina: new Bar(this, panel, C.stamina, '', false, HUD_TEXT.stamina), mana: new Bar(this, panel, C.mana, '', false, HUD_TEXT.mana), guard: new Bar(this, panel, C.guard, '', false, HUD_TEXT.guard) };
     this.spellBox = this.el('gvh-spells', this.root); this.tip = this.el('gvh-tip', this.root); this.tip.textContent = HUD_TEXT.spellTip;
     for (let i = 0; i < 28; i++) { const el = this.el('gvh-at gvh-hit', this.root); el.hidden = true; this.numbers.push({ el, x: 0, y: 0, z: 0, dx: 0, age: 1, life: 0 }); }
     this.lock = this.el('gvh-at', this.root); this.el('gvh-lock', this.lock); this.lock.hidden = true; this.cross = this.el('gvh-cross', this.root); this.cross.hidden = true;
+    this.aim = this.el('gvh-aim', this.root); for (let i = 0; i < 5; i++) this.aim.append(this.doc.createElement('i')); this.aim.hidden = true; this.mark = this.el('gvh-mark-hit', this.root); this.mark.style.opacity = '0';
+    const g = this.el('gvh-gun', this.root), line = this.el('line', g); g.hidden = true; this.gun = { root: g, ammo: this.el('ammo', line), reserve: this.el('reserve', line), name: this.el('name', g), sight: this.el('sight', g), posture: this.el('posture', g), other: this.el('other', g), warn: this.el('gvh-warn', this.root), load: this.el('gvh-load', this.root) }; this.gun.load.append(this.doc.createElement('i')); this.gun.load.hidden = this.gun.warn.hidden = true;
     this.charge = this.el('gvh-charge self', this.root); this.charge.append(this.doc.createElement('i')); this.charge.hidden = true;
     const boss = this.el('gvh-boss', this.root); boss.hidden = true; this.boss = { root: boss, name: this.el('name', boss), health: new Bar(this, boss, C.health, '', true), guard: new Bar(this, boss, C.guard, 'guard'), marks: new Marks(this, boss, 'gvh-marks', 2) };
     this.note = this.el('gvh-note', this.root); this.banner = this.el('gvh-banner', this.root); this.help = this.el('gvh-help', this.root);
@@ -72,7 +84,7 @@ export class CombatHud {
     const max = p.stat('maxHealth'), share = p.health / max; this.bars.health.set(share, dt); this.bars.health.low(share < 0.3 && p.alive);
     this.bars.stamina.set(p.stamina / p.stat('maxStamina'), dt); this.bars.stamina.low(p.exhausted); this.bars.mana.set(p.mana / p.stat('maxMana'), dt); this.bars.guard.set(p.guard / p.stat('maxGuard'), dt); this.bars.guard.low(p.state === 'broken');
     text(this.count, `${Math.ceil(p.health)}`); opacity(this.low, p.alive && share < 0.35 ? (0.35 - share) * 2.4 : 0); this.own.set(p.effects, true);
-    this.updateSpells(); this.cross.hidden = !p.aiming; showCharge(this.charge, p);
+    this.updateSpells(); this.updateGun(dt); this.cross.hidden = !p.aiming || p.gun !== null; showCharge(this.charge, p);
     if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) this.note.style.opacity = '0'; if (this.bannerTime > 0 && (this.bannerTime -= dt) <= 0) this.banner.style.opacity = '0';
     let boss: Combatant | null = null;
     for (const c of world.combatants) if (c.team !== p.team) { if (c.alive && enemies.has(c.kind) && enemies.get(c.kind).boss && !boss) boss = c; this.updateFoe(c, dt); }
@@ -102,9 +114,9 @@ export class CombatHud {
   }
   private showDevice(device: Device): void {
     const hint = this.accessibility.controlsHint && CONTROL_HINTS[device].length > 0; if (this.help.hidden === hint) this.help.hidden = !hint;
-    if (device === this.device) return;
-    this.device = device; this.root.classList.toggle('touch', device === 'touch'); this.spellKey = ''; this.help.textContent = '';
-    for (const [key, what] of CONTROL_HINTS[device]) { const b = this.doc.createElement('b'), s = this.doc.createElement('span'); b.textContent = key; s.textContent = what; this.help.append(b, s); }
+    const hints = (this.o.player.gun ? GUN_HINTS : CONTROL_HINTS)[device]; if (device === this.device && hints === this.hinted) return;
+    this.hinted = hints; this.device = device; this.root.classList.toggle('touch', device === 'touch'); this.spellKey = ''; this.help.textContent = '';
+    for (const [key, what] of hints) { const b = this.doc.createElement('b'), s = this.doc.createElement('span'); b.textContent = key; s.textContent = what; this.help.append(b, s); }
   }
   private updateSpells(): void {
     const p = this.o.player, key = p.spells.join(); this.tip.hidden = !p.spells.length;
@@ -123,12 +135,26 @@ export class CombatHud {
       s.poor = poor; s.cd = cd; for (const e of [s.root, this.o.input?.touchButton?.(`spell${i + 1}` as Action)]) if (e) { e.classList.toggle('poor', poor); e.style.setProperty('--cd', `${cd}`); }
     }
   }
+  private updateGun(dt: number): void {
+    const p = this.o.player, g = p.gun, d = p.weapon?.gun, { root, name, ammo, reserve, sight, posture, other, warn, load } = this.gun, several = p.loadout.length > 1;
+    root.hidden = !g && !several && !p.prone; text(posture, p.prone ? HUD_TEXT.prone : p.crouching ? HUD_TEXT.crouching : ''); text(name, p.weapon?.name ?? '');
+    if (several) { const next = p.loadout[(p.slot + 1) % p.loadout.length]!.weapon; text(other, `⇄ ${next?.name ?? '—'}`); }
+    if (this.markTime > 0 && (this.markTime -= dt) <= 0) this.mark.style.opacity = '0';
+    const glass = g !== null && scoped(p); this.scope.hidden = !glass; this.root.classList.toggle('scoped', glass);
+    if (!g || !d) { ammo.hidden = reserve.hidden = sight.hidden = warn.hidden = load.hidden = this.aim.hidden = true; return; }
+    ammo.hidden = reserve.hidden = sight.hidden = false; text(ammo, `${g.ammo}`); text(reserve, `/ ${g.reserve}`); ammo.classList.toggle('low', g.ammo <= d.magazine * 0.25); text(sight, sightOf(p)!.name);
+    load.hidden = g.reload < 0; if (g.reload >= 0) (load.firstChild as HTMLElement).style.setProperty('--v', `${Math.min(1, g.reload / g.reloadTotal).toFixed(3)}`);
+    const empty = g.ammo === 0 && g.reload < 0; warn.hidden = !empty; if (empty) text(warn, g.reserve > 0 ? HUD_TEXT.reload : HUD_TEXT.empty);
+    // locked from the hip, the mark on the target already says where shots go
+    this.aim.hidden = glass || p.sprinting || (p.lock !== null && !p.aiming); if (this.aim.hidden) return;
+    const fov = (this.o.camera as PerspectiveCamera).fov || 55, gap = Math.round(3 + (Math.tan((spreadOf(p) * Math.PI) / 180) / Math.tan((fov * Math.PI) / 360)) * (this.height / 2)); if (gap !== this.gap) { this.gap = gap; this.aim.style.setProperty('--g', `${gap}px`); }
+  }
   private foe(c: Combatant): Foe {
     let f = this.foes.get(c); if (f) return f;
     const root = this.el('gvh-at', this.root), box = this.el('gvh-foe', root), eye = this.el('gvh-eye', box), fill = this.doc.createElement('span'), marks = new Marks(this, box, 'gvh-marks', 2), bars = this.el('', box), name = this.el('name', bars); eye.append(fill); name.textContent = c.name; root.hidden = true;
     f = { root, name, eye, fill, marks, bars, health: new Bar(this, bars, C.health, '', true), guard: new Bar(this, bars, C.guard, 'guard'), charge: this.el('gvh-charge', box), alert: 0, hurt: 0, dead: 0 }; this.foes.set(c, f); return f;
   }
-  private forget(c: Combatant): void { this.foes.get(c)?.root.remove(); this.foes.delete(c); }
+  private forget(c: Combatant): void { this.foes.get(c)?.root.remove(); this.foes.delete(c); this.sums.delete(c); }
   private updateFoe(c: Combatant, dt: number): void {
     const p = this.o.player, f = this.foe(c), d = Math.hypot(c.position.x - p.position.x, c.position.z - p.position.z); f.alert = Math.max(0, f.alert - dt); f.hurt = Math.max(0, f.hurt - dt); if (!c.alive) f.dead += dt;
     const seen = c.awareness.get(p.id) ?? 0, sneaking = c.brain !== null && seen < 1, boss = c.id === this.bossId && !this.boss.root.hidden, bars = !boss && (p.lock === c || f.hurt > 0 || (d < 14 && seen >= 1)), eye = c.alive && (f.alert > 0 || (sneaking && (seen > 0.02 || p.crouching) && d < 20));
@@ -143,10 +169,16 @@ export class CombatHud {
   private showHit(r: HitResult): void {
     const p = this.o.player; if (r.target !== p && r.attacker !== p && r.target.team === p.team) return;
     if (r.target !== p) this.foe(r.target).hurt = 4;
+    if (r.attacker === p && p.gun && r.spec.kind !== 'light' && r.spec.damage > 0 && r.outcome === 'hit') { this.markTime = 0.16; this.mark.className = `gvh-mark-hit${!r.target.alive ? ' kill' : r.head ? ' head' : ''}`; this.mark.style.opacity = '1'; }
     if (!this.accessibility.numbers) return;
     const amount = Math.round(r.damage), mine = r.target === p;
     if (r.outcome === 'parry') { this.number(r.target, amount ? `${HUD_TEXT.parry} ${amount}` : HUD_TEXT.parry, C.parry, r.parryStrength > 0.6 ? 'big' : '', 0.9); return; }
     if (r.outcome === 'block') { this.number(r.target, amount ? `${HUD_TEXT.block} ${amount}` : HUD_TEXT.block, C.block, 'small'); return; }
+    if (r.attacker === p && r.spec.kind === 'ranged' && p.gun && !mine && r.stealth === 'none') {
+      const old = this.sums.get(r.target), going = old && old.n.age < 0.4 && old.n.el.textContent === old.label ? old : null, total = (going?.total ?? 0) + r.damage, head = (going?.head ?? false) || Boolean(r.head), n = going?.n ?? this.numbers[this.nextNumber]!, label = head ? `${HUD_TEXT.head} ${Math.round(total)}` : `${Math.round(total)}`;
+      if (going) { n.age = Math.min(n.age, 0.12); n.el.textContent = label; n.el.className = `gvh-at gvh-hit ${head || total >= 25 ? 'big' : ''}`; n.el.style.setProperty('--c', css(head ? C.parry : 0xffffff)); } else this.number(r.target, label, head ? C.parry : 0xffffff, head || total >= 25 ? 'big' : '');
+      this.sums.set(r.target, { n, total, head, label }); return;
+    }
     if (amount < 1) return;
     const label = r.stealth === 'unseen' ? `${HUD_TEXT.unseen} ${amount}` : r.counter ? `${HUD_TEXT.counter} ${amount}` : `${amount}`;
     this.number(r.target, label, mine ? C.hurt : r.stealth !== 'none' ? C.stealth : r.counter ? C.counterTrail : r.spec.damage === 0 ? 0xe8a0ff : 0xffffff, r.stealth === 'unseen' || r.counter || r.spec.damage >= 1.8 ? 'big' : r.spec.damage === 0 ? 'small' : '');

@@ -16,7 +16,7 @@ export class Senses {
   sees(world: CombatWorld, self: Combatant, other: Combatant): number {
     const sight = self.stat('sight') * other.stat('visibility'), d = flatDistance(self.position, other.position) - other.radius - self.radius;
     if (sight <= 0) return 0;
-    const range = R.viewRange * sight * (other.crouching ? R.crouchVisibility : 1);
+    const range = R.viewRange * sight * (other.prone ? R.proneVisibility : other.crouching ? R.crouchVisibility : 1);
     if (d > range) return 0;
     // in a fight it keeps an eye on whom it already knows; from behind, only touch gives someone away
     const known = this.tracks.get(other.id)?.aware ?? false, angle = Math.abs(angleDelta(self.yaw, yawTo(self.position, other.position)));
@@ -32,7 +32,7 @@ export class Senses {
       // the rules set awareness to 1 when it is hit
       if (before >= 1 && !t.aware) { t.hurt = R.hurtMemory; t.sinceSeen = 0; this.lastKnown = { ...other.position }; }
       t.hurt -= dt; t.sinceSeen = seen > 0 ? 0 : t.sinceSeen + dt;
-      if (seen > 0) { now = Math.min(1, now + (R.noticeFar + (R.noticeNear - R.noticeFar) * seen ** 1.5) * (other.crouching ? 0.6 : 1) * dt); if (now > 0.4) this.lastKnown = { ...other.position }; }
+      if (seen > 0) { now = Math.min(1, now + (R.noticeFar + (R.noticeNear - R.noticeFar) * seen ** 1.5) * (other.crouching || other.prone ? 0.6 : 1) * dt); if (now > 0.4) this.lastKnown = { ...other.position }; }
       else if (t.aware || now >= 1) { if (hidden ? t.hurt <= 0 : t.sinceSeen > R.memory) now = 0.55; else if (!hidden && t.sinceSeen < 1) this.lastKnown = { ...other.position }; }
       else now = Math.max(0, now - R.forget * dt);
       self.awareness.set(other.id, now);

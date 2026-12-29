@@ -3,7 +3,7 @@
 | Import | Has |
 |---|---|
 | `guigo-voxel-combat` | rules, attacks, weapons, enemies, magic, `loadContent`. No Three.js |
-| `guigo-voxel-combat/three` | `createActor`, `FollowCamera`, `CombatFx`, `CombatSound`, `CombatHud` |
+| `guigo-voxel-combat/three` | `createActor`, `FollowCamera`, `CameraTuner`, `CombatFx`, `CombatSound`, `CombatHud` |
 | `guigo-voxel-combat/input` | `createPlayerInput`: keyboard and mouse, gamepad, touch |
 | `guigo-voxel-combat/scenery` | `createSceneryArena`: adapter for guigo-voxel-world-creator |
 | `guigo-voxel-combat/node` | simulator, timelines, MCP server |
@@ -55,7 +55,10 @@ renderer.setAnimationLoop((now) => {
 
 - Order of a frame: input, simulation, bodies, camera, effects, interface, render.
 - Never move `combatant.position` by hand during a fight: use `world.move`. Teleports and scene changes may set it.
-- Change weapons outside an attack: `player.weapon = weapons.get('spear')`, then create the actor again.
+- Weapons carried: `world.spawn({ loadout: [{ weapon }, { weapon, offhand }] })`; the player swaps with `press({ type: 'swap' })` and the actor shows the right body. Outside of that, set `player.weapon` when not attacking.
+- Firearms need `follow.listen(world, player)` (recoil) and `follow.aim(player)` (shots go under the crosshair). Hide the player's actor while `follow.firstPerson` (scopes). Ammunition found in the game: `addAmmo(world, player, 30)`. Numbers: `GUN_RULES`.
+- Camera: `new CameraTuner(follow, { container, storage })` is a panel to adjust every number while playing; put what "Copiar" gives in `new FollowCamera(camera, arena, { ... })`. `input.onView` receives its key (`camera`) and the shoulder swap (`shoulder`).
+- New fight with the same input: `input.reset()`.
 - Scenery: `createSceneryArena({ terrain, solids, bounds })` with `createTerrain` and `createCollisionWorld` of the world creator, or any object with `floor(x, z, limit)`, `pushOut(x, z, radius, feet, head)` and `clear(from, to)`.
 - Pause by not calling `world.update`; slow motion by passing a smaller time.
 - Your sound, quests and drops listen to `world.events`: attackStart, attackContact, hit, block, parry, dodge, guardBreak, death, effectStart, castEnd, resonance, alert, denied...

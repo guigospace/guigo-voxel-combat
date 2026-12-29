@@ -57,3 +57,29 @@ describe('gamepad', () => {
   it('changes target once per flick', () => { const p = newPad(); player.lock = player; p.axes = [0, 0, 1, 0]; frame(0.3); expect(commands).toEqual([{ type: 'lock', direction: 1 }]); });
   it('lets go when unplugged', () => { const p = newPad(); p.buttons[4]!.pressed = true; frame(); expect(player.intent.guard).toBe(true); pad = null; frame(); expect(player.intent.guard).toBe(false); });
 });
+
+describe('firearms and lying down', () => {
+  const tap = (code: string): void => { press(code); frame(0.1); release(code); frame(); };
+  it('the attack button becomes a trigger, without charging', () => {
+    player.weapon = weapons.get('smg'); frame(); fire(element, 'mousedown', { button: 0 }); frame(0.6); expect(player.intent.trigger).toBe(true); expect(player.intent.charge).toBe(false); expect(commands).toEqual([{ type: 'light' }]);
+    fire(win, 'mouseup', { button: 0 }); frame(); expect(player.intent.trigger).toBe(false); expect(commands).toHaveLength(1);
+  });
+  it('reloads, changes sight and weapon', () => { tap('KeyR'); tap('KeyV'); tap('KeyX'); expect(commands).toEqual([{ type: 'reload' }, { type: 'sight' }, { type: 'swap' }]); });
+  it('a tap crouches and a hold lies down; then a tap crouches and a hold stands', () => {
+    const now = (): string => (player.intent.prone ? 'prone' : player.intent.crouch ? 'crouch' : 'stand');
+    tap('KeyC'); expect(now()).toBe('crouch'); tap('KeyC'); expect(now()).toBe('stand');
+    press('KeyC'); frame(0.5); expect(now()).toBe('prone'); release('KeyC'); frame(); expect(now()).toBe('prone');
+    tap('KeyC'); expect(now()).toBe('crouch'); press('KeyC'); frame(0.5); release('KeyC'); frame(); expect(now()).toBe('prone');
+    press('KeyC'); frame(0.5); release('KeyC'); frame(); expect(now()).toBe('stand');
+    tap('KeyZ'); expect(now()).toBe('prone'); press('Space'); frame(); release('Space'); expect(now()).toBe('stand');
+  });
+  it('attacking with a sword gets up; shooting does not', () => {
+    tap('KeyZ'); fire(element, 'mousedown', { button: 0 }); frame(0.1); fire(win, 'mouseup', { button: 0 }); frame(); expect(player.intent.prone).toBe(false);
+    player.weapon = weapons.get('rifle'); frame(); tap('KeyZ'); fire(element, 'mousedown', { button: 0 }); frame(0.1); expect(player.intent.prone).toBe(true);
+  });
+  it('tells the game about the camera buttons and stands up for a new game', () => { const seen: string[] = []; input.onView = (a) => seen.push(a); tap('KeyK'); tap('KeyB'); expect(seen).toEqual(['camera', 'shoulder']); tap('KeyZ'); input.reset(); frame(); expect(player.intent.prone).toBe(false); });
+  it('the gamepad reloads with X only with a gun, and shoots with the right trigger', () => {
+    const p = newPad(); player.weapon = weapons.get('rifle'); frame(); p.buttons[2]!.pressed = true; frame(); p.buttons[2]!.pressed = false; frame(); expect(commands).toEqual([{ type: 'reload' }]);
+    p.buttons[7]!.pressed = true; frame(); expect(player.intent.trigger).toBe(true);
+  });
+});

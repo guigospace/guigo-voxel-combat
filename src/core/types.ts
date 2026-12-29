@@ -20,21 +20,29 @@ export type Command =
   /** Slot in `combatant.spells`. `self`: cast on yourself instead of on the target. */
   | { type: 'cast'; slot: number; self: boolean }
   /** Any attack by id. What enemies use. */
-  | { type: 'attack'; attack: string };
+  | { type: 'attack'; attack: string }
+  /** Firearms: fills the magazine; mounts the next sight that fits. */
+  | { type: 'reload' | 'sight' }
+  /** Next set of `combatant.loadout`, or a certain one. */
+  | { type: 'swap'; slot?: number };
 
 /** What a player or a brain wants right now. Commands (one-time presses) go through `combatant.press`. */
 export interface Intent {
   /** Wanted direction on the ground, in world axes, length 0 to 1. */
   x: number; z: number;
   sprint: boolean; crouch: boolean;
+  /** Lies down. */
+  prone: boolean;
   /** Raises the guard; with a ranged weapon, aims. */
   guard: boolean;
   /** Holds the attack started with the `charge` command. */
   charge: boolean;
+  /** Finger on the trigger of a firearm. */
+  trigger: boolean;
   /** Where the camera (or the eyes) point: free aim and target choice. */
   aimYaw: number; aimPitch: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, guard: false, charge: false, aimYaw: 0, aimPitch: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, aimYaw: 0, aimPitch: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';

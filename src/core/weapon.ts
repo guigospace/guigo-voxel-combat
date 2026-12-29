@@ -1,3 +1,4 @@
+import type { GunDefinition } from './firearm.js';
 import { Registry } from './registry.js';
 import type { Stats } from './stats.js';
 
@@ -31,5 +32,7 @@ export interface WeaponDefinition {
   ranged?: boolean;
   /** Holding the attack button draws at once, without waiting to know if it is a tap (bows). */
   draw?: boolean;
+  /** Firearm: the attack button is a trigger, and `moves` are what it does up close. */
+  gun?: GunDefinition;
 }
 export const weapons = new Registry<WeaponDefinition>('weapon');

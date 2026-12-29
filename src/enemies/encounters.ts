@@ -20,6 +20,8 @@ for (const e of [
   { id: 'drake_lair', name: 'Covil dos dragões', enemies: [at('fire_drake', -3, 0), at('frost_wyvern', 3, 2)] },
   { id: 'knight_boss', name: 'O cavaleiro caído', enemies: [at('fallen_knight', 0, 0)] },
   { id: 'dragon_boss', name: 'O dragão das sombras', enemies: [at('shadow_dragon', 0, 0)] },
+  { id: 'gun_gang', name: 'Bando armado', enemies: [at('raider', -2.5, 2), at('breacher', 2, 0), at('marksman', 1, 9)] },
+  { id: 'shooting_range', name: 'Campo de tiro', enemies: [at('dummy', -3, -4), at('dummy', 0, 1), at('dummy', 3.5, 6), at('dummy', -2, 9)] },
 ]) encounters.replace(e);
 
 /** Creates the group around a point, looking at `look` (default: towards -Z). */

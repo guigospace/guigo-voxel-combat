@@ -20,6 +20,10 @@ export interface ProjectileDefinition {
   gravity?: number;
   /** Radians per second it can turn towards the target. */
   homing?: number;
+  /** Multiplies the damage on the head of who stands upright. */
+  head?: number;
+  /** Loses damage with distance: metres where it starts and ends, and the part that is left. */
+  falloff?: readonly [from: number, to: number, least: number];
   /** Extra targets it goes through. */
   pierce?: number;
   hit: HitSpec;

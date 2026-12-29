@@ -1,7 +1,8 @@
 /** People: decides the pose from the state of the combatant. The pose of an attack depends only on the time of the attack, so the blade arrives exactly at contact. */
-import { Vector3, type Mesh, type Object3D } from 'three';
-import { clamp, type Combatant } from '../../core/index.js';
+import { Quaternion, Vector3, type Mesh, type Object3D } from 'three';
+import { clamp, muzzleOf, type Combatant } from '../../core/index.js';
 import { CH, CHANNELS, compileMotion, Inertia, mixPose, sampleMotion, toPose, type Motion, type MotionKey, type Pose, type PoseSpec } from './pose.js';
+import { GUN_POSES, gunShoot, holdPose, pronePose, type GunPose } from './guns.js';
 import { GUARDS, HUMAN_FALLBACK, MOTIONS_BY_STYLE, SECOND, SHIELD_GUARD, STANCES, styleOf, withShield, type Style } from './motions.js';
 import { Skeleton, VOXEL } from './skeleton.js';
 
@@ -42,6 +43,7 @@ const BROKEN: PoseSpec = { hip: [0, -6.5, -1.5], hipRot: [6, 0, 0], chest: [34, 
 const SPRINT: PoseSpec = { R: [-0.98, -0.55, -0.2], tipR: [-0.35, 0.18, -0.92], edgeR: [-0.2, -1, 0], grip: 0 };
 const RISE: PoseSpec = { hip: [0, 0, 0], hipRot: [4, 0, 0], chest: [6, 0, 0], footR: [-1, 3, -5], footL: [1, 9, 4], cape: 2 }, DROP: PoseSpec = { hip: [0, 0, 0], hipRot: [0, 0, 0], chest: [14, 0, 0], footR: [-2.5, 5, -3], footL: [2.5, 3, 3], cape: 46 };
 
+const TURN = new Quaternion(), HELD = new Quaternion(), TIPPED = new Vector3(), SIDE = new Vector3(1, 0, 0);
 const enum Mode { Free, Attack, Dodge, Air, Cast, Release, Hurt, Down, Broken, Dead }
 
 export class Humanoid {
@@ -55,6 +57,8 @@ export class Humanoid {
   private guardK = 0; private offK = 0; private crouchK = 0; private moveK = 0; private sprintK = 0; private vx = 0; private vz = 0; private release = 9; private castMotion = 'cast';
   private readonly bounce = new Spring(420, 24); private readonly recoil = new Spring(300, 20); private readonly leanX = new Spring(120, 13); private readonly leanZ = new Spring(120, 13); private readonly cloth = new Spring(60, 7);
   private grounded = true; private wasFrozen = false; private lastCounter = 0; private fallSpeed = 0; private lastYaw = 0; private lastHealth = 1;
+  private readonly gun: GunPose | null; private readonly prone: Pose; private readonly reloading: Pose; private readonly parts: Record<'Ferrolho' | 'Telha' | 'Canos' | 'Missil' | 'Clarao', { node: Object3D; y: number } | null>;
+  private proneK = 0; private reloadK = 0; private pitch = 0; private shots = 0; private sinceShot = 9; private swapped = 9; private readonly kick = new Spring(520, 30);
   private readonly rightMesh: Mesh | null; private readonly leftMesh: Mesh | null;
 
   constructor(private readonly c: Combatant, private readonly root: Object3D, private readonly scale: number) {
@@ -63,22 +67,25 @@ export class Humanoid {
     this.rightMesh = mesh('ArmaD'); this.leftMesh = mesh('ArmaE');
     const r = this.rightMesh?.userData['archetype'] as string | undefined, l = this.leftMesh?.userData['archetype'] as string | undefined;
     this.leftStyle = styleOf(l); this.style = l === 'bow' ? 'bow' : r ? styleOf(r) : l === 'shield' ? 'shield' : styleOf(l);
-    const second = SECOND[this.style]; if (second) this.skeleton.second = { point: new Vector3(...second), bow: this.style === 'bow' };
-    const shield = l === 'shield' && this.style !== 'shield', spec = STANCES[this.style]; let s = shield || this.style === 'shield' ? withShield(spec) : spec;
+    this.gun = this.style === 'gun' ? GUN_POSES[r!]! : null; const part = (n: string): { node: Object3D; y: number } | null => { const node = this.gun && root.getObjectByName(n); return node ? { node, y: node.position.y } : null; };
+    this.parts = { Ferrolho: part('Ferrolho'), Telha: part('Telha'), Canos: part('Canos'), Missil: part('Missil'), Clarao: part('Clarao') };
+    const second = this.gun?.second ?? SECOND[this.style]; if (second) this.skeleton.second = { point: new Vector3(...second), bow: this.style === 'bow' };
+    const shield = l === 'shield' && this.style !== 'shield', spec = this.gun ? holdPose(this.gun.hold) : STANCES[this.style]; let s = shield || this.style === 'shield' ? withShield(spec) : spec;
     if (this.leftStyle === 'dagger') s = { ...s, L: [0.55, -0.42, 0.68], tipL: [-0.35, 0.45, 0.85], edgeL: [-0.3, -1, 0.3] };
-    this.stance = toPose(s); this.guard = toPose(GUARDS[this.style], this.stance); if (shield) this.guard = toPose(SHIELD_GUARD, this.stance);
+    this.stance = toPose(s); this.guard = toPose(this.gun ? holdPose(this.gun.aim) : GUARDS[this.style], this.stance); this.prone = toPose(pronePose(this.gun), this.stance); this.reloading = toPose(this.gun ? { ...holdPose(this.gun.reload), L: this.gun.pouch, grip: 0, head: [22, 10, 0] } : {}, this.stance); if (shield) this.guard = toPose(SHIELD_GUARD, this.stance);
     const trail = this.style === 'one' || this.style === 'dagger' || this.style === 'two' || this.style === 'axe';
-    this.sprint = toPose(trail ? SPRINT : {}, this.stance);
-    const arms: PoseSpec = this.style === 'bow' || this.style === 'crossbow' ? {} : { R: [-1.0, -0.05, 0.4], ...(shield ? {} : { L: [1.0, 0.05, 0.3] }), grip: this.style === 'two' || this.style === 'axe' ? 1 : 0 };
+    this.sprint = toPose(this.gun ? holdPose(this.gun.run) : trail ? SPRINT : {}, this.stance);
+    const arms: PoseSpec = this.style === 'bow' || this.style === 'crossbow' || this.gun ? {} : { R: [-1.0, -0.05, 0.4], ...(shield ? {} : { L: [1.0, 0.05, 0.3] }), grip: this.style === 'two' || this.style === 'axe' ? 1 : 0 };
     this.rise = toPose({ ...RISE, ...arms, ...(arms.grip ? { R: [-0.4, -0.2, 0.85] } : {}) }, this.stance); this.drop = toPose({ ...DROP, ...arms, ...(arms.grip ? { R: [-0.4, 0, 0.85] } : arms.R ? { R: [-1.05, 0.25, 0.3] } : {}) }, this.stance);
     this.broken = toPose(this.style === 'bow' ? { ...BROKEN, tipR: undefined as never, R: [-0.65, -0.85, 0.35] } : BROKEN, this.stance);
     this.back = compileMotion(FALL_BACK, this.stance); this.front = compileMotion(FALL_FRONT, this.stance);
-    this.target = Float64Array.from(this.stance); this.shown = Float64Array.from(this.stance); this.lastYaw = c.yaw; this.lastHealth = c.health; this.grounded = c.grounded;
+    this.target = Float64Array.from(this.stance); this.shown = Float64Array.from(this.stance); this.lastYaw = c.yaw; this.lastHealth = c.health; this.grounded = c.grounded; this.shots = c.gun?.shots ?? 0;
   }
 
   private motion(name: string): Motion {
     let m = this.motions.get(name); if (m) return m;
     const table = MOTIONS_BY_STYLE[this.style]; let keys = table[name] ?? table[HUMAN_FALLBACK[name] ?? ''] ?? table['slashRight']!;
+    if (this.gun && name.startsWith('shoot')) keys = gunShoot(this.gun);
     const left = name === 'bash' || name === 'stabLeft';
     // what the left hand carries stays with it, unless it is what strikes
     if (this.leftStyle !== 'empty' && this.style !== 'bow' && !left) keys = keys.map(({ L: _l, tipL: _t, edgeL: _e, ...k }) => k);
@@ -90,7 +97,7 @@ export class Humanoid {
 
   update(dt: number): void {
     const c = this.c, p = this.target, frozen = c.freeze > 0; if (!frozen) this.time += dt;
-    this.react(dt, frozen);
+    this.react(dt, frozen); this.stepGun(dt);
     // ---- what is it doing ----
     let mode: Mode, token: unknown = null; const run = c.attack;
     if (c.state === 'dead') mode = Mode.Dead; else if (c.state === 'broken') mode = Mode.Broken;
@@ -113,7 +120,7 @@ export class Humanoid {
       case Mode.Dodge: this.dodge(p); break;
       case Mode.Hurt: this.hurt(p); break;
       case Mode.Down: { const away = Math.cos(c.stunYaw - c.yaw) <= 0.2, f = c.stateTime / Math.max(0.1, c.stateDuration); sampleMotion(away ? this.back : this.front, -1 + 3 * (c.stun === 'launch' && !c.grounded ? Math.min(f, 0.2) : f), p); break; }
-      case Mode.Dead: { const away = Math.cos(c.stunYaw - c.yaw) <= 0.2; sampleMotion(away ? this.back : this.front, Math.min(0.02, -1 + c.stateTime * 1.7), p); break; }
+      case Mode.Dead: if (c.prone) { p.set(this.prone); p[CH.chest] = -4; p[CH.head] = -12; p[CH.head + 1] = 40; p[CH.grip] = 0; break; } else { const away = Math.cos(c.stunYaw - c.yaw) <= 0.2; sampleMotion(away ? this.back : this.front, Math.min(0.02, -1 + c.stateTime * 1.7), p); break; }
       case Mode.Broken: {
         p.set(this.broken); const t = this.time * 3.2, a = Math.min(1, c.stateTime * 4);
         p[CH.hip]! += Math.sin(t) * 1.4 * a; p[CH.hip + 2]! += Math.cos(t) * 0.8; p[CH.chest + 2]! += Math.sin(t) * 8; p[CH.chest]! += Math.cos(t) * 4; p[CH.head + 2]! += Math.sin(t - 0.7) * 14; p[CH.head]! += Math.cos(t - 0.7) * 8; p[CH.handR]! += Math.sin(t - 0.5) * 0.05; p[CH.handL]! += Math.sin(t - 0.5) * 0.05; break;
@@ -127,12 +134,67 @@ export class Humanoid {
     }
     this.shown.set(p); this.inertia.apply(this.shown, frozen ? 0 : dt);
     // ---- what follows the movement ----
-    const o = this.out; o.set(this.shown); const b = this.bounce.x, r = this.recoil.x;
+    this.pointGun(this.shown, mode);
+    const o = this.out; o.set(this.pointed); const b = this.bounce.x, r = this.recoil.x;
     o[CH.hip + 1]! += b; o[CH.chest]! -= b * 1.6 - this.leanZ.x + r * 9; o[CH.chest + 2]! -= this.leanX.x; o[CH.head]! -= b * 0.8; o[CH.hip + 2]! -= r * 2.2; o[CH.handR + 1]! -= b * 0.012; o[CH.handL + 1]! -= b * 0.012; o[CH.handR + 2]! -= r * 0.12; o[CH.handL + 2]! -= r * 0.12;
     o[CH.cape]! += this.cloth.x;
     this.root.rotation.set((o[CH.tiltX]! * Math.PI) / 180, (o[CH.spin]! * Math.PI) / 180, (o[CH.tiltZ]! * Math.PI) / 180, 'YXZ');
     this.root.position.set(frozen && c.state !== 'attack' ? Math.sin(performance.now() * 0.13) * 0.014 : 0, o[CH.lift]! * VOXEL, 0);
-    this.skeleton.apply(o, this.time);
+    // lying, the hips stay where the feet were
+    if (this.proneK > 0) this.root.position.z = -Math.sin((o[CH.tiltX]! * Math.PI) / 180) * this.skeleton.hip.position.y * this.proneK;
+    this.skeleton.prone = this.proneK; this.skeleton.apply(o, this.time);
+  }
+
+  /** Moving parts of the gun, its flash and its recoil. */
+  private stepGun(dt: number): void {
+    const c = this.c, g = c.gun, near = (now: number, to: number, rate: number): number => now + (to - now) * (1 - Math.exp(-dt * rate)); this.sinceShot += dt; this.swapped += dt;
+    const total = c.prone ? 0.6 : 0.5; this.proneK = c.postureTime > 0 ? (c.prone ? smooth(1 - c.postureTime / total) : smooth(c.postureTime / total)) : near(this.proneK, c.prone ? 1 : 0, 18); if (this.proneK < 0.002) this.proneK = 0;
+    if (!this.gun) return;
+    // enemies shoot with attacks: each step that starts is a shot
+    const run = c.attack, shots = run?.definition.motion.startsWith('shoot') ? run.started.size + 1e6 : g?.shots ?? 0;
+    if (shots !== this.shots) { if (shots > this.shots && shots !== 1e6) { this.sinceShot = 0; this.kick.v += 30; } this.shots = shots; }
+    this.kick.step(Math.min(dt, 1 / 30)); this.reloadK = near(this.reloadK, g && g.reload >= 0 ? 1 : 0, 12);
+    const { Ferrolho, Telha, Canos, Missil, Clarao } = this.parts, t = this.sinceShot, cycle = this.gun.cycle, open = cycle ? Math.sin(Math.PI * clamp((t - cycle[0]) / (cycle[1] - cycle[0]), 0, 1)) : 0;
+    if (Clarao) { Clarao.node.visible = t < 0.045; if (t < 0.045) { Clarao.node.rotation.y = this.shots * 2.4; Clarao.node.scale.setScalar(0.8 + ((this.shots * 7) % 5) * 0.12); } }
+    if (Ferrolho) Ferrolho.node.position.y = Ferrolho.y - VOXEL * (cycle ? 3 * open : 2 * Math.max(0, 1 - t / 0.09));
+    if (Telha) Telha.node.position.y = Telha.y - VOXEL * 3 * open;
+    if (this.skeleton.second) this.skeleton.second.point.y = this.gun.second[1] - (Telha ? 3 * open : 0);
+    if (Canos && g) Canos.node.rotation.y += dt * 40 * g.spin;
+    if (Missil) Missil.node.visible = !g || g.ammo > 0 || (g.reload >= 0 && g.reload / g.reloadTotal > 0.62);
+  }
+  /** Just changed to this weapon. */
+  drawWeapon(): void { this.swapped = 0; }
+  private readonly pointed = new Float64Array(CHANNELS);
+  /** Raises and lowers the gun to where it points: both hands turn around the shoulders. */
+  private pointGun(shown: Pose, mode: Mode): void {
+    const o = this.pointed, c = this.c; o.set(shown); if (!this.gun) return;
+    let wanted = c.brain ? 0 : c.intent.aimPitch; if (c.lock && !c.aiming) { const at = c.lock.center, m = muzzleOf(c); wanted = Math.atan2(at.y - m.y, Math.max(0.5, Math.hypot(at.x - m.x, at.z - m.z))); }
+    const firing = mode === Mode.Attack && c.attack!.definition.motion.startsWith('shoot'), k = mode === Mode.Free ? Math.max(this.guardK, this.proneK) * (1 - this.reloadK) : firing ? 1 : 0;
+    this.pitch += (clamp(wanted, this.proneK > 0.5 ? -0.12 : -1, this.proneK > 0.5 ? 0.45 : 1) * k - this.pitch) * 0.35;
+    const kick = this.kick.x, a = this.pitch + ((kick * this.gun.up * Math.PI) / 180), s = Math.sin(a), n = Math.cos(a), y = o[CH.handR + 1]!, z = o[CH.handR + 2]!;
+    // upright, looking up turns +Z towards +Y; the same turn works for who lies, whose body is already turned
+    o[CH.handR + 1] = y * n + z * s; o[CH.handR + 2] = z * n - y * s;
+    TURN.setFromAxisAngle(SIDE, -a); HELD.set(o[CH.turnR]!, o[CH.turnR + 1]!, o[CH.turnR + 2]!, o[CH.turnR + 3]!).premultiply(TURN); o[CH.turnR] = HELD.x; o[CH.turnR + 1] = HELD.y; o[CH.turnR + 2] = HELD.z; o[CH.turnR + 3] = HELD.w;
+    TIPPED.set(0, 1, 0).applyQuaternion(HELD); const back = kick * this.gun.back; o[CH.handR]! -= TIPPED.x * back; o[CH.handR + 1]! -= TIPPED.y * back; o[CH.handR + 2]! -= TIPPED.z * back;
+    o[CH.chest]! -= ((this.pitch * 180) / Math.PI) * 0.25 + kick * this.gun.up * 0.35; o[CH.head]! -= ((this.pitch * 180) / Math.PI) * 0.7 * (1 - 0.5 * this.proneK);
+  }
+  /** The left hand leaves the gun, finds the ammunition and brings it. Guns that take one round at a time repeat it. */
+  private reload(p: Pose): void {
+    const g = this.c.gun; if (!g) return;
+    const u = g.reload >= 0 ? clamp(g.reload / g.reloadTotal, 0, 1) : 1, away = smooth((u - 0.12) / 0.2) * (1 - smooth((u - 0.55) / 0.2)), grip = p[CH.grip]!, k = this.reloadK;
+    mixPose(p, this.reloading, k * (this.proneK > 0.5 ? 0 : 1), p); p[CH.grip] = grip * (1 - away * k);
+    const push = Math.sin(Math.PI * clamp((u - 0.72) / 0.14, 0, 1)) * k; p[CH.handR + 1]! += 0.05 * push; p[CH.chest]! += 3 * push;
+  }
+  /** Lying and crawling. */
+  private lie(p: Pose, speed: number, dt: number): void {
+    const k = this.proneK, middle = Math.sin(Math.PI * k); mixPose(p, this.prone, k, p);
+    p[CH.hip + 1]! -= 9 * middle; p[CH.chest]! += 18 * middle;
+    if (this.c.gun && this.reloadK > 0.01) p[CH.grip] = this.prone[CH.grip]! * (1 - this.reloadK * Math.sin(Math.PI * clamp(this.c.gun.reload / this.c.gun.reloadTotal, 0, 1)));
+    if (this.moveK < 0.02 || k < 0.5) return;
+    this.phase = (this.phase + speed * dt * 0.9) % 1; const a = Math.sin(this.phase * Math.PI * 2) * this.moveK, b = Math.cos(this.phase * Math.PI * 2) * this.moveK;
+    p[CH.hipRot + 1]! += a * 9; p[CH.hipRot + 2]! += a * 7; p[CH.chest + 2]! -= a * 7; p[CH.chest + 1]! += a * 6; p[CH.hip]! += a * 0.8;
+    p[CH.footR]! -= Math.max(0, a) * 4; p[CH.footR + 1]! += Math.max(0, a) * 1.4; p[CH.footL]! += Math.max(0, -a) * 4; p[CH.footL + 1]! += Math.max(0, -a) * 1.4;
+    p[CH.handR + 1]! += b * 0.05; p[CH.handL + 1]! -= b * 0.16;
   }
 
   private bowAt = -1; private bowTime = -0.1;
@@ -158,10 +220,12 @@ export class Humanoid {
 
   private ground(p: Pose, mode: Mode, dt: number): void {
     const c = this.c, speed = Math.hypot(this.vx, this.vz), near = (now: number, to: number, rate: number): number => now + (to - now) * (1 - Math.exp(-dt * rate));
-    this.guardK = near(this.guardK, c.guarding ? 1 : 0, 22); this.crouchK = near(this.crouchK, c.crouching ? 1 : 0, 13); this.sprintK = near(this.sprintK, c.sprinting ? 1 : 0, 9);
+    this.guardK = near(this.guardK, this.gun ? ((c.guarding || (c.gun?.hot ?? 0) > 0) && c.postureTime <= 0 ? 1 : 0) : c.guarding ? 1 : 0, 22); this.crouchK = near(this.crouchK, c.crouching ? 1 : 0, 13); this.sprintK = near(this.sprintK, c.sprinting ? 1 : 0, 9);
     mixPose(this.stance, this.sprint, this.sprintK, p); if (this.guardK > 0.001) mixPose(p, this.guard, this.guardK, p);
     // parried: the weapon hangs until it can attack again
     this.offK = near(this.offK, c.offBalance > 0.12 && !c.guarding ? 0.55 : 0, 12); if (this.offK > 0.01) mixPose(p, this.broken, this.offK, p);
+    if (this.reloadK > 0.01) this.reload(p);
+    if (this.swapped < 0.4) { const q = 1 - smooth(this.swapped / 0.4); p[CH.handR + 1]! -= 0.7 * q; p[CH.handL + 1]! -= 0.7 * q; p[CH.handR + 2]! -= 0.3 * q; p[CH.chest]! += 14 * q; }
     if (mode === Mode.Cast || mode === Mode.Release) {
       const at = mode === Mode.Cast ? -1 + 0.72 * smooth(c.stateTime / Math.max(0.05, c.stateDuration)) : 1.5 * outCubic(this.release / 0.34);
       sampleMotion(this.motion(this.castMotion), at, this.scratch); mixPose(p, this.scratch, 1, p);
@@ -169,7 +233,8 @@ export class Humanoid {
     const breath = Math.sin(this.time * 2.1), still = 1 - Math.min(1, speed);
     p[CH.chest]! += breath * 1.3; p[CH.hip + 1]! += (breath * 0.35 - 0.35) * still; p[CH.handR + 1]! += breath * 0.018; p[CH.handL + 1]! += Math.sin(this.time * 2.1 - 0.4) * 0.018; p[CH.hip]! += Math.sin(this.time * 0.9) * 0.5 * still; p[CH.head + 1]! += Math.sin(this.time * 0.6) * 4 * still * (1 - this.guardK);
     if (this.crouchK > 0.001) { const q = this.crouchK; p[CH.hip + 1]! -= 8.5 * q; p[CH.hip + 2]! -= 2 * q; p[CH.chest]! += 24 * q; p[CH.hipRot]! += 10 * q; p[CH.footR + 2]! -= 3 * q; p[CH.footL + 2]! += 3 * q; p[CH.footR]! -= q; p[CH.footL]! += q; p[CH.handR + 1]! += 0.05 * q; p[CH.head]! += 4 * q; }
-    this.moveK = near(this.moveK, speed > 0.25 ? 1 : 0, 14); if (this.moveK > 0.01) this.legs(p, this.vz, this.vx, speed, dt, this.moveK);
+    this.moveK = near(this.moveK, speed > (c.prone ? 0.12 : 0.25) ? 1 : 0, 14); if (this.moveK > 0.01 && this.proneK < 0.9) this.legs(p, this.vz, this.vx, speed, dt, this.moveK * (1 - this.proneK));
+    if (this.proneK > 0.001) this.lie(p, speed, dt);
   }
 
   /** Feet that stick to the ground: during its support, each foot goes back exactly as fast as the body goes ahead. */
@@ -190,7 +255,7 @@ export class Humanoid {
     let turn = Math.atan2(dx, dz); if (Math.abs(turn) > Math.PI / 2 + 0.01) turn = wrap(turn + Math.PI); turn = clamp(turn * 28, -36, 36);
     p[CH.hipRot + 1]! += k * (turn - sway * (5 + 6 * run)); p[CH.toeR] = p[CH.toeL] = k * turn * 0.3; p[CH.hipRot + 2]! += k * Math.sin(Math.PI * 2 * this.phase) * 3 * run;
     p[CH.chest + 1]! += k * sway * (5 + 11 * run) * calm; p[CH.chest]! += k * dz * (3 + 9 * run + 9 * fast) * calm; p[CH.chest + 2]! -= k * dx * 6 * run; p[CH.hipRot]! += k * dz * (2 + 4 * run + 4 * fast);
-    const armed = this.style === 'two' || this.style === 'axe' || this.style === 'spear' || this.style === 'crossbow' ? 0.25 : this.style === 'bow' || this.style === 'staff' ? 0.5 : 0.8, arm = k * (0.12 + 0.3 * run + 0.08 * fast) * calm;
+    const armed = this.style === 'two' || this.style === 'axe' || this.style === 'spear' || this.style === 'crossbow' || this.gun ? 0.25 : this.style === 'bow' || this.style === 'staff' ? 0.5 : 0.8, arm = k * (0.12 + 0.3 * run + 0.08 * fast) * calm;
     p[CH.handR + 2]! += sway * arm * armed * (1 - 0.6 * this.sprintK); p[CH.handR + 1]! += (Math.abs(sway) * 0.1 * run + Math.cos(mid) * 0.02) * k * calm;
     const free = this.leftStyle === 'shield' ? 0.3 : this.leftStyle === 'empty' ? 1 : 0.6; p[CH.handL + 2]! -= sway * arm * free * 1.2; p[CH.handL + 1]! += (Math.max(0, -sway) * 0.28 * run * free) * k * calm; p[CH.handL]! -= Math.max(0, -sway) * 0.15 * run * free * k * calm;
     p[CH.cape]! += k * (speed * 5);

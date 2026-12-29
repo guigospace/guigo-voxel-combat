@@ -2,10 +2,11 @@
  * How people stand and strike. Positions of hands are in arm lengths from the middle of the shoulders, seen from the
  * character: x left, y up, z ahead. `tip` is where the weapon points and `edge` where its edge goes.
  */
+import { GUN_POSES, gunShoot, holdPose, isGun } from './guns.js';
 import type { MotionKey, PoseSpec, V3 } from './pose.js';
 
-export type Style = 'empty' | 'one' | 'dagger' | 'two' | 'axe' | 'spear' | 'staff' | 'wand' | 'bow' | 'crossbow' | 'shield';
-export const styleOf = (archetype: string | undefined): Style => (({ sword1H: 'one', dagger: 'dagger', sword2H: 'two', axe2H: 'axe', spear: 'spear', staff: 'staff', wand: 'wand', bow: 'bow', crossbow: 'crossbow', shield: 'shield' }) as Record<string, Style>)[archetype ?? ''] ?? (archetype ? 'one' : 'empty');
+export type Style = 'empty' | 'one' | 'dagger' | 'two' | 'axe' | 'spear' | 'staff' | 'wand' | 'bow' | 'crossbow' | 'shield' | 'gun';
+export const styleOf = (archetype: string | undefined): Style => isGun(archetype) ? 'gun' : (({ sword1H: 'one', dagger: 'dagger', sword2H: 'two', axe2H: 'axe', spear: 'spear', staff: 'staff', wand: 'wand', bow: 'bow', crossbow: 'crossbow', shield: 'shield' }) as Record<string, Style>)[archetype ?? ''] ?? (archetype ? 'one' : 'empty');
 /** Voxels along the weapon where the second hand goes. */
 export const SECOND: Partial<Record<Style, V3>> = { two: [0, -4, 0], axe: [0, -4, 0], spear: [0, 11, 0], crossbow: [0, 4, -1], bow: [0, 0, -5] };
 
@@ -24,6 +25,7 @@ export const STANCES: Record<Style, PoseSpec> = {
   wand: { chest: [2, -14, 0], R: [-0.6, -0.4, 0.66], tipR: [0.15, 0.65, 0.8], edgeR: [0, -1, 0.6], ...FREE, footR: [-1, 0, -2], footL: [1, 0, 2] },
   bow: { chest: [2, -26, 0], L: [0.6, -0.55, 0.55], tipL: [0.55, 0.75, 0.1], edgeL: [0.45, -0.4, 0.85], R: [-0.55, -0.6, 0.45], grip: 0, footR: [-1.5, 0, -2.5], footL: [1.5, 0, 2.5] },
   crossbow: { chest: [3, -34, 0], R: [-0.32, -0.5, 0.55], tipR: [0.45, -0.25, 0.9], edgeR: [0, 1, 0.3], grip: 1, footR: [-1.5, 0, -2.5], footL: [1.5, 0, 2.5] },
+  gun: holdPose(GUN_POSES['rifle']!.hold),
   shield: { chest: [4, 18, 0], R: [-0.65, -0.5, 0.45], footR: [-1, 0, -2.5], footL: [1, 0, 2.5], hip: [0, -0.8, 0] },
 };
 export const withShield = (s: PoseSpec): PoseSpec => ({ ...s, ...SHIELD_REST });
@@ -40,6 +42,7 @@ export const GUARDS: Record<Style, PoseSpec> = {
   wand: { chest: [8, -20, 0], R: [-0.25, -0.1, 0.88], tipR: [0.8, 0.55, 0.2], edgeR: [0, 0, 1], L: [0.5, -0.3, 0.7], hip: [0, -2.4, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
   bow: { chest: [0, -62, 0], head: [0, 0, 0], L: [-0.36, -0.14, 0.98], tipL: [-0.12, 1, 0], edgeL: [0, 0, 1], grip: 1, draw: 0.85, footR: [-2, 0, -4], footL: [2, 0, 3], hipRot: [0, -30, 0] },
   crossbow: { chest: [0, -42, 0], R: [-0.32, -0.16, 0.62], tipR: [0.12, 0, 1], edgeR: [0, 1, 0], grip: 1, footR: [-2, 0, -4], footL: [2, 0, 3], hipRot: [0, -20, 0] },
+  gun: holdPose(GUN_POSES['rifle']!.aim),
   shield: { chest: [10, 16, 0], L: [0.1, -0.12, 0.92], tipL: [0, 1, 0.05], edgeL: [0.05, 0, 1], hip: [0, -3, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] },
 };
 export const SHIELD_GUARD: PoseSpec = { chest: [10, 20, 0], L: [0.12, -0.12, 0.92], tipL: [0, 1, 0.05], edgeL: [0.05, 0, 1], R: [-0.95, -0.35, 0.25], hip: [0, -3, -0.8], footR: [-1.5, 0, -4], footL: [1.5, 0, 3] };
@@ -366,7 +369,7 @@ const FISTS: Motions = { ...ONE, slashRight: STAB, slashLeft: DAGGER['stabLeft']
 
 export const MOTIONS_BY_STYLE: Record<Style, Motions> = {
   empty: { ...SHOOT_ONE, ...FISTS }, one: { ...SHOOT_ONE, ...ONE }, dagger: { ...SHOOT_ONE, ...DAGGER }, two: { ...SHOOT_ONE, ...two() }, axe: { ...SHOOT_ONE, ...two() }, spear: { ...SHOOT_ONE, ...SPEAR },
-  staff: { ...STAFF, shoot: STAFF['cast']!, shootAir: airborne(STAFF['cast']!) }, wand: { ...WAND, shoot: WAND['cast']!, shootAir: airborne(WAND['cast']!) }, bow: BOW, crossbow: CROSSBOW,
+  staff: { ...STAFF, shoot: STAFF['cast']!, shootAir: airborne(STAFF['cast']!) }, wand: { ...WAND, shoot: WAND['cast']!, shootAir: airborne(WAND['cast']!) }, bow: BOW, crossbow: CROSSBOW, gun: { ...two(), shoot: gunShoot(GUN_POSES['rifle']!), shootAir: gunShoot(GUN_POSES['rifle']!) },
   shield: { ...SHOOT_ONE, ...FISTS, bash: ONE['bash']!, slashRight: ONE['bash']!, slashLeft: ONE['bash']!, overhead: ONE['bash']! },
 };
 /** Motions written for creatures, done by a person. */

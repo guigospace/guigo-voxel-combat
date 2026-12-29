@@ -2,17 +2,17 @@
 import { DEFAULT_CONFIG, RACES } from 'guigo-voxel-character-creator';
 import { BIRD_PRESETS, DRAGON_PRESETS, OCTOPUS_PRESETS, QUADRUPED_PRESETS, SERPENT_PRESETS } from 'guigo-voxel-creature-creator';
 import { AmbientLight, BufferGeometry, Color, DirectionalLight, GridHelper, Group, HemisphereLight, Line, LineBasicMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
-import { CombatWorld, flatArena, MOTIONS, STEP, type BodySpec, type Combatant, type WeaponDefinition } from '../../src/core/index.js';
+import { CombatWorld, FIREARMS, flatArena, MOTIONS, STEP, type BodySpec, type Combatant, type WeaponDefinition } from '../../src/index.js';
 import { createActor } from '../../src/three/actor/index.js';
 import type { Actor } from '../../src/three/contracts.js';
 
 const PEOPLE: Record<string, Record<string, unknown>> = Object.fromEntries([['hero', { ...DEFAULT_CONFIG }], ['knight', { ...DEFAULT_CONFIG, outfit: 'knight', bottom: 'pants', breasts: false, hair: 'short', accessories: ['cape'] }], ...Object.entries(RACES as Record<string, { config: object }>).map(([k, r]) => [k, { ...DEFAULT_CONFIG, ...r.config }])]);
 const CREATURES: Record<string, Record<string, object>> = { quadruped: QUADRUPED_PRESETS, dragon: DRAGON_PRESETS, bird: BIRD_PRESETS, serpent: SERPENT_PRESETS, octopus: OCTOPUS_PRESETS };
-const LEFT = new Set(['bow', 'shield']), WEAPONS = ['', 'sword1H', 'dagger', 'spear', 'sword2H', 'axe2H', 'bow', 'crossbow', 'staff', 'wand', 'shield'];
-export const STATES = ['idle', 'walk', 'run', 'sprint', 'strafe', 'backwards', 'crouch', 'guard', 'guardWalk', 'jump', 'dodgeF', 'dodgeB', 'dodgeL', 'dodgeR', 'flinch', 'staggerF', 'staggerL', 'knockdown', 'launch', 'broken', 'cast', 'castSelf', 'death'] as const;
+const LEFT = new Set(['bow', 'shield']), WEAPONS = ['', 'sword1H', 'dagger', 'spear', 'sword2H', 'axe2H', 'bow', 'crossbow', 'staff', 'wand', 'shield', ...FIREARMS.map((w) => w.id)];
+export const STATES = ['idle', 'walk', 'run', 'sprint', 'strafe', 'backwards', 'crouch', 'guard', 'guardWalk', 'jump', 'dodgeF', 'dodgeB', 'dodgeL', 'dodgeR', 'flinch', 'staggerF', 'staggerL', 'knockdown', 'launch', 'broken', 'cast', 'castSelf', 'death', 'aim', 'aimUp', 'aimDown', 'fire', 'reload', 'lie', 'prone', 'crawl', 'proneFire', 'proneReload', 'rise', 'proneDeath'] as const;
 interface Options { body?: string; weapon?: string; offhand?: string; motion?: string; state?: (typeof STATES)[number]; view?: 'front' | 'side' | 'back' | 'top' | 'three'; frames?: number; from?: number; to?: number; windup?: number; active?: number; recovery?: number; columns?: number; size?: number; trail?: boolean }
 
-const held = (id: string | undefined, left = false): WeaponDefinition | null => (id ? ({ id, name: id, model: id, hands: LEFT.has(id) ? 'left' : id === 'sword2H' || id === 'axe2H' || id === 'crossbow' ? 'two' : 'one', stats: {}, block: 0.5, ...(id === 'shield' ? { shield: true } : {}), ...(id === 'bow' || id === 'crossbow' ? { ranged: true } : {}), moves: { light: [], heavy: [], airLight: '', airHeavy: '', sneak: '', dash: '', finisher: '' } } satisfies WeaponDefinition) : left ? null : null);
+const held = (id: string | undefined, left = false): WeaponDefinition | null => FIREARMS.find((w) => w.id === id) ?? (id ? ({ id, name: id, model: id, hands: LEFT.has(id) ? 'left' : id === 'sword2H' || id === 'axe2H' || id === 'crossbow' ? 'two' : 'one', stats: {}, block: 0.5, ...(id === 'shield' ? { shield: true } : {}), ...(id === 'bow' || id === 'crossbow' ? { ranged: true } : {}), moves: { light: [], heavy: [], airLight: '', airHeavy: '', sneak: '', dash: '', finisher: '' } } satisfies WeaponDefinition) : left ? null : null);
 function bodyOf(name: string): BodySpec { const [type, preset] = name.split(':'); if (type && CREATURES[type]) return { kind: 'creature', type, config: { ...(preset ? CREATURES[type][preset] : Object.values(CREATURES[type])[0]) } as Record<string, unknown>, scale: 1.2 }; return { kind: 'character', config: PEOPLE[name] ?? PEOPLE['hero']! }; }
 
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(renderer.domElement);
@@ -33,10 +33,15 @@ function take(o: Options): Take {
   }
   const s = o.state ?? 'idle'; let begun = false; const speed: Record<string, [number, number]> = { walk: [0, 1.4], run: [0, 3.6], sprint: [0, 5.9], strafe: [1.9, 0], backwards: [0, -1.8], guardWalk: [1.4, 1] };
   return {
-    actor, world, c, start: 0, end: { knockdown: 1.7, launch: 1.8, death: 1.4, broken: 2, idle: 2, cast: 0.9, castSelf: 0.9 }[s as string] ?? 0.8,
+    actor, world, c, start: 0, end: { knockdown: 1.7, launch: 1.8, death: 1.4, broken: 2, reload: 2.4, proneReload: 2.4, lie: 0.7, rise: 0.6, crawl: 1.6, proneDeath: 0.8, idle: 2, cast: 0.9, castSelf: 0.9 }[s as string] ?? 0.8,
     at(t, dt) {
       const v = speed[s]; if (v) { c.velocity.x = v[0]; c.velocity.z = v[1]; c.sprinting = s === 'sprint'; c.guarding = s === 'guardWalk'; return; }
       if (s === 'crouch') { c.crouching = true; c.velocity.z = 1.2; return; } if (s === 'guard') { c.guarding = true; return; }
+      if (/^(aim|fire|reload|lie|prone|crawl|rise)/.test(s)) {
+        const low = /^(prone|crawl|rise)/.test(s), g = c.gun; if (!begun) { begun = true; if (low) { c.prone = true; c.intent.prone = true; } if (g && s.toLowerCase().includes('reload')) { g.ammo = 1; c.press({ type: 'reload' }); } }
+        c.intent.guard = s.startsWith('aim') || s === 'fire'; c.intent.aimPitch = s === 'aimUp' ? 0.6 : s === 'aimDown' ? -0.6 : 0; c.intent.trigger = /fire$/i.test(s) && Math.floor(t * 8) % 2 === 0; c.intent.prone = s === 'lie' ? t > 0.03 : s === 'rise' ? t < 0.03 : low; c.intent.z = s === 'crawl' ? 1 : 0;
+        if (s === 'proneDeath' && t > 0.05 && c.alive) world.kill(c, null); world.step(); c.position.x = c.position.z = 0; return;
+      }
       if (s === 'jump') { if (!begun) { begun = true; c.press({ type: 'jump' }); } world.step(); return; }
       if (s.startsWith('dodge')) { if (!begun) { begun = true; const a = { F: 0, B: Math.PI, L: Math.PI / 2, R: -Math.PI / 2 }[s[5] as 'F']; c.intent.x = Math.sin(a); c.intent.z = Math.cos(a); c.press({ type: 'dodge' }); } world.step(); c.intent.x = c.intent.z = 0; if (c.state === 'free') c.yaw = 0; c.position.x = c.position.z = 0; return; }
       if (s.startsWith('cast')) { if (t < 0.3) { c.state = 'cast'; c.casting ??= { spell: 'x', slot: 0, self: s === 'castSelf' }; c.stateDuration = 0.3; c.stateTime = t; } else { c.casting = null; c.state = 'free'; } return; }
@@ -57,7 +62,7 @@ function sheet(options: Options | Options[]): string {
   rows.forEach((o, r) => {
     const t = take(o), from = o.from ?? t.start, to = o.to ?? t.end; let now = t.start - 0.2, k = 0; look(o.view); const path: Vector3[] = [], base = new Vector3(), tip = new Vector3();
     // half a second of rest before, so that what is seen starts from a real stance
-    const run = t.c.attack, state = t.c.state; if (run) { t.c.attack = null; t.c.state = 'free'; } for (let i = 0; i < 30; i++) t.actor.update(STEP); if (run) { t.c.attack = run; t.c.state = state; } now = t.start;
+    const run = t.c.attack, state = t.c.state; if (run) { t.c.attack = null; t.c.state = 'free'; } for (let i = 0; i < 30; i++) { if (/^(prone|crawl|rise)/.test(o.state ?? '')) t.c.prone = true; t.actor.update(STEP); } if (run) { t.c.attack = run; t.c.state = state; } now = t.start;
     const line = new Line(new BufferGeometry(), new LineBasicMaterial({ color: 0xffd060, depthTest: false })); if (o.trail !== false) stage.add(line);
     while (k < n && now < to + 0.5) {
       const due = from + ((to - from) * k) / (n - 1); t.at(now, STEP); t.actor.update(STEP);

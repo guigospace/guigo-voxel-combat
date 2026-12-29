@@ -1,5 +1,6 @@
 import type { AttackDefinition, StepContext } from './attack.js';
 import type { ActiveEffect } from './effect.js';
+import { newGun, type GunState } from './firearm.js';
 import { BASE_STATS, type StatName, type Stats } from './stats.js';
 import { idleIntent, type Command, type Intent, type Stun, type Vec3 } from './types.js';
 import type { WeaponDefinition } from './weapon.js';
@@ -26,6 +27,7 @@ export interface AttackRun {
 /** Decides what a combatant without a player does. */
 export interface Brain { think(world: CombatWorld, self: Combatant, dt: number): void }
 
+export interface Loadout { weapon: WeaponDefinition | null; offhand?: WeaponDefinition | null }
 export interface CombatantOptions {
   name?: string; team: string;
   position?: Partial<Vec3>; yaw?: number;
@@ -33,6 +35,8 @@ export interface CombatantOptions {
   height?: number; radius?: number;
   stats?: Partial<Stats>;
   weapon?: WeaponDefinition | null; offhand?: WeaponDefinition | null;
+  /** Sets of weapons to change between with the `swap` command. The first one is in the hands. */
+  loadout?: readonly Loadout[];
   spells?: readonly string[];
   brain?: Brain | null;
   /** Enemy definition or anything the game wants to remember. */
@@ -50,6 +54,12 @@ export class Combatant {
   readonly flying: number;
   base: Stats;
   weapon: WeaponDefinition | null; offhand: WeaponDefinition | null;
+  loadout: Loadout[]; slot = 0;
+  /** Seconds left of changing weapons: no attacks, shots or guard. */
+  swapTime = 0;
+  /** Lying on the ground, and the seconds left of lying down or getting up. */
+  prone = false; postureTime = 0;
+  private readonly guns = new Map<string, GunState>();
   spells: string[];
   brain: Brain | null;
 
@@ -86,9 +96,9 @@ export class Combatant {
   taunt: Combatant | null = null;
 
   intent: Intent = idleIntent();
-  /** Only one command waits: pressing ten times is the same as pressing once. */
   /** Target changes wait apart: they are not blows, so they neither replace nor are replaced by one. */
   readonly lockCommands: Command[] = [];
+  /** Only one command waits: pressing ten times is the same as pressing once. */
   buffered: { command: Command; age: number } | null = null;
   staminaDelay = 0; guardDelay = 0; exhausted = false;
   airAttacked = false; stunChain = 0; stunChainTime = 0; resilience = 0; sinceDodge = 9; sinceGuard = 9; unseenLock = 0;
@@ -98,7 +108,8 @@ export class Combatant {
     this.position = { x: 0, y: 0, z: 0, ...options.position }; this.yaw = options.yaw ?? 0;
     this.height = options.height ?? 1.6; this.radius = options.radius ?? 0.35; this.flying = options.flying ?? 0;
     this.base = { ...BASE_STATS, ...options.stats };
-    this.weapon = options.weapon ?? null; this.offhand = options.offhand ?? null;
+    this.loadout = options.loadout?.length ? [...options.loadout] : [{ weapon: options.weapon ?? null, offhand: options.offhand ?? null }];
+    this.weapon = this.loadout[0]!.weapon; this.offhand = this.loadout[0]!.offhand ?? null;
     this.spells = [...options.spells ?? []]; this.brain = options.brain ?? null;
     this.health = this.stat('maxHealth'); this.stamina = this.stat('maxStamina'); this.mana = this.stat('maxMana') * 0.4; this.guard = this.stat('maxGuard');
   }
@@ -107,12 +118,18 @@ export class Combatant {
   aimedShot = false;
   /** Bar of the attack being held, 0 to 1; null when there is none. */
   get chargeLevel(): number | null { const h = this.attack?.charge; return h ? Math.min(1, h.time / h.seconds) : null; }
+  /** Magazine, sight and the rest of the firearm in the hands. */
+  get gun(): GunState | null { return this.weapon?.gun ? this.gunOf(this.weapon) : null; }
+  /** The same for any firearm it carries: the magazine stays as it was when the weapon is put away. */
+  gunOf(w: WeaponDefinition): GunState { let g = this.guns.get(w.id); if (!g) this.guns.set(w.id, g = newGun(w.gun!)); return g; }
   get alive(): boolean { return this.state !== 'dead'; }
   /** A shield in either hand. */
   get shield(): WeaponDefinition | null { return this.offhand?.shield ? this.offhand : this.weapon?.shield ? this.weapon : null; }
   get aiming(): boolean { return (this.guarding || (this.attack !== null && (this.intent.guard || (this.attack.charge?.auto === false && this.attack.charge.time > 0.25 && !this.lock)) || this.aimedShot)) && Boolean(this.weapon?.ranged); }
+  /** Metres from the ground to the top of the body in its posture. */
+  get top(): number { return this.prone ? 0.5 : this.height * (this.crouching ? 0.7 : 1); }
   /** Middle of the body. */
-  get center(): Vec3 { return { x: this.position.x, y: this.position.y + this.height * 0.55, z: this.position.z }; }
+  get center(): Vec3 { return { x: this.position.x, y: this.position.y + (this.prone ? 0.25 : this.height * 0.55), z: this.position.z }; }
 
   /**
    * Final value: weapon → effects. The base of the combatant scales the weapon: someone with half the base power hits

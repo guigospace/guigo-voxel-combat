@@ -117,6 +117,23 @@ Zerada: guarda aberta por 2,5 s, com mais dano recebido e um golpe finalizador d
 Sem trava, o golpe corrige um pouco a direção para o alvo mais provável. Com trava, a câmera enquadra os dois e o movimento passa a ser em volta do alvo. A
 troca de alvo é por direção. Paredes e distância soltam a trava.
 
+### Armas de fogo
+
+- **Atirar não prende:** dá para andar, mirar e atirar ao mesmo tempo. Correr, esquivar ou levar um golpe forte interrompe; o golpe cancela a recarga.
+- **Dispersão:** menor mirando, agachado e deitado; maior andando e no ar. Cada tiro abre um pouco a mira, e a cruz na tela mostra o cone real.
+- **Mira:** o tiro vai para o que está sob a cruz, a qualquer distância. Sem mirar e com alvo travado, vai para o alvo.
+- **Munição:** pente e reserva. Cada inimigo derrotado devolve meio pente; o jogo pode dar mais com `addAmmo`.
+- **Deitar:** leva 0,6 s, deixa o corpo abaixo dos tiros na altura do peito, melhora a precisão e reduz a chance de ser visto. Rastejar é lento. Só armas de fogo
+  atacam deitadas; as outras levantam antes.
+- **Inimigos** atiram com ataques comuns: aviso, tiro mais lento e intervalo entre atacantes. O atirador de elite mostra uma linha vermelha antes do disparo.
+
+Os números gerais ficam em `GUN_RULES`; os de cada arma, em `src/weapons/firearms.ts`.
+
+### Câmera
+
+`FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado e deitado. O `CameraTuner` mostra todos em controles
+deslizantes, com prévia de cada situação, pontos de partida e botão para copiar o resultado para o código.
+
 ### Controles
 
 | Ação | Teclado e mouse | Controle | Celular |
@@ -126,9 +143,14 @@ troca de alvo é por direção. Paredes e distância soltam a trava.
 | Defesa e parry | botão direito | LB | botão |
 | Esquiva / pulo | Alt / Espaço | B / A | botões |
 | Correr | Shift | segurar B | segurar a esquiva |
-| Agachar | Ctrl | analógico esquerdo | botão |
+| Agachar / deitar | Ctrl ou C: tocar / segurar (Z deita) | analógico esquerdo: tocar / segurar | botão: tocar / segurar |
 | Travar / trocar alvo | botão do meio / roda | analógico direito | botão / deslizar nele |
 | Magias | 1 a 4 | RB + A, B, X, Y | 4 botões em arco |
+| Atirar / mirar | clique / botão direito | RT / LT ou LB | botão grande (arraste para mirar) / tocar no botão de defesa liga e desliga |
+| Recarregar | R | X | botão |
+| Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |
+| Coronhada | F | Y | não tem |
+| Trocar de ombro / painel da câmera | B / K | não tem | botão Câmera |
 
 Arco e besta miram com o botão de defesa; o arco também mira enquanto é puxado. Tudo pode ser remapeado.
 

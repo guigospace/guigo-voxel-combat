@@ -110,6 +110,13 @@ class Player {
       const slot = Math.floor(this.random() * me.spells.length), spell = spellRegistry.get(me.spells[slot]!), self = !spell.onTarget || (Boolean(spell.onSelf) && this.random() < 0.4);
       if (me.mana >= spell.mana * me.stat('manaCost') && !me.cooldowns.has(spell.id) && d < spell.range) { me.press({ type: 'cast', slot, self }); this.next = world.time + 0.3; return; }
     }
+    if (me.gun) {
+      // hands shake: the aim wanders around the target, more in bad players
+      const off = (4.5 - 3.6 * skill) * (Math.PI / 180), t = world.time * 2.3; world.setLock(me, null);
+      i.aimYaw = yaw + off * Math.sin(t) * Math.min(1, 5 / d); i.aimPitch = Math.atan2(target.center.y - me.position.y - me.height * 0.78, d) + off * 0.6 * Math.cos(t * 1.4) * Math.min(1, 5 / d);
+      i.trigger = d < 22 && (me.weapon!.gun!.mode === 'auto' || Math.floor(world.time * 12) % 2 === 0); if (d < 1.8 && !me.buffered) me.press({ type: 'heavy' });
+      return;
+    }
     if (gap > (ranged ? 12 : reach) || me.buffered) return;
     const a = me.attack; if (a ? a.time < a.definition.active : me.state !== 'free') return;
     if (me.stamina < (policy === 'aggressive' ? 14 : 34) && target.state !== 'broken') { if (!a) this.next = world.time + 0.35; return; }

@@ -4,6 +4,7 @@ export * from './brain.js';
 export * from './effect.js';
 export * from './enemy.js';
 export * from './events.js';
+export * from './firearm.js';
 export * from './hit.js';
 export * from './registry.js';
 export * from './shapes.js';
