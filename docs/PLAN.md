@@ -412,6 +412,9 @@ M, Start ou o botão ⌖ levam a câmera para cima da luta. O tempo cai para 5% 
 `FollowCamera` tem um conjunto de valores para cada situação: andando, com arma, mirando, alvo travado, deitado e na cobertura. O `CameraTuner` mostra todos em controles
 deslizantes, com prévia de cada situação, pontos de partida e botão para copiar o resultado para o código.
 
+Com arma de fogo na mão, P alterna entre terceira e primeira pessoa. Na primeira, aparecem só os braços e a arma, o corpo fica sempre virado para a mira e continua fazendo
+sombra. Espada, magia sem arma de fogo e quedas usam a terceira pessoa; a primeira volta sozinha.
+
 ### Controles
 
 | Ação | Teclado e mouse | Controle | Celular |
@@ -442,6 +445,7 @@ deslizantes, com prévia de cada situação, pontos de partida e botão para cop
 | Trocar de mira / de arma | V / X | direcional ↓ / ↑ | botões |
 | Escolher armas sem parar a luta | Tab (ou "Armas", na tela, e na pausa) | não tem | botão Armas |
 | Coronhada | F | Y | não tem |
+| Primeira ou terceira pessoa (com arma de fogo) | P | RB + Start | botão ◉ |
 | Trocar de ombro / painel da câmera | B / K (ou "Ajustar câmera", no menu e na pausa) | não tem | botão Câmera |
 
 Arco e besta miram com o botão de defesa; o arco também mira enquanto é puxado. Teclado e mouse são trocados na janela "Configurar botões"

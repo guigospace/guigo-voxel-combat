@@ -1,5 +1,6 @@
 import type { Object3D, Vector3 } from 'three';
 import type { Combatant } from '../core/index.js';
+import type { Eye } from './camera/follow-camera.js';
 
 /** The visible body of a combatant. The animation module creates it; camera, effects and interface only use this. */
 export interface Actor {
@@ -20,6 +21,8 @@ export interface Actor {
   outline?(color: number | null): void;
   /** 1 is solid; lower is see-through (hidden allies, dissolving corpses). */
   setOpacity(value: number): void;
+  /** First person: `actor.look(follow.eye, seconds)`, every frame after the camera. Draws the arms instead of the body, that keeps its shadow; null goes back to the body. */
+  look?(eye: Eye | null, seconds: number): void;
   dispose(): void;
 }
 export type ActorLookup = (combatant: Combatant) => Actor | undefined;

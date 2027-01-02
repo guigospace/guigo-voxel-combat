@@ -33,6 +33,7 @@ Para ligar o combate ao seu jogo, siga o [guia de integração](skills/voxel-com
 - **30 inimigos**, dois deles chefes, em **20 encontros** e um campo de tiro: bandidos, cavaleiros, atiradores, orcs, feiticeiros, lobos, serpentes, aves, kraken e dragões.
 - **Armas de fogo:** pistola, submetralhadora, fuzil, escopeta, rifle de precisão, lança-míssil e minigun, com munição, recarga, coice, dispersão, tiro na
   cabeça, quatro miras (duas com luneta) e troca entre duas armas. Dá para atirar andando, agachado e deitado.
+- **Primeira ou terceira pessoa:** com arma de fogo, a tecla `P` alterna entre as duas a qualquer momento, também na cobertura, deitado e a cavalo.
 - **Cobertura:** você encosta em qualquer parede baixa ou alta, sai para atirar e volta. Os atiradores inimigos fazem o mesmo: cada um acha o seu
   esconderijo, eles se espalham para cercar você e recarregam escondidos.
 - **Granada:** segure para mirar, solte para lançar. O arco, o ponto de queda e a área da explosão aparecem antes, em vermelho se alguém for atingido.

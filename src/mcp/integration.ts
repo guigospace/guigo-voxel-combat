@@ -47,7 +47,7 @@ renderer.setAnimationLoop((now) => {
   input.apply(player, follow.yaw, follow.pitch, follow.aim(player));
   world.update(dt);                                   // fixed steps inside
   for (const a of actors.values()) a.update(dt);
-  follow.update(dt, player); fx.update(dt); hud.update(dt);
+  follow.update(dt, player); actorOf(player)?.look?.(follow.eye, dt); fx.update(dt); hud.update(dt);
   renderer.render(scene, camera);
 });
 \`\`\`
@@ -71,6 +71,7 @@ renderer.setAnimationLoop((now) => {
 - Bosses (\`boss: true\`) grow with the group: \`PARTY_RULES.boss\`, and \`group\` in the enemy. Create the party with \`new Party(world, player)\`, before or after them.
 - Keys: \`new ControlsPanel(input, { container, storage })\` lets the player choose keys and mouse buttons; load them with \`Object.assign(input.bindings, loadBindings(storage)); input.rebind()\`. \`CombatHud\` hints follow the choice.
 - Weapons in the middle of the game: \`world.equip(player, { weapon, offhand }, slot)\` changes what is carried in a place of the loadout (default: the hands); false in the middle of a blow or a fall, so try again in the next frame. \`new Arsenal({ container, player: () => player, equip, onOpen })\` from \`/three\` is a window for it; \`input.onView('arsenal')\` (Tab) opens it.
+- First person: \`follow.view = 'first'\` or \`follow.toggleView()\` when \`input.onView\` gets \`'view'\` (P, RB + Start, touch button). It only happens with a firearm in the hands; with other weapons, or knocked down, the camera goes behind and comes back by itself. \`actor.look(follow.eye, dt)\`, each frame after the camera, draws the arms instead of the body, and also hides the body behind scopes; call \`look(null, 0)\` on whoever stops being the player. \`follow.aim()\` also returns \`face\`, that \`input.apply\` puts in \`intent.face\`: the body faces the aim while it walks sideways. Where each gun is held: \`VIEW_HOLDS\`.
 - Grenades: spawn with \`grenades: 4\`. \`intent.throw\` held aims (G, RB + RT, touch button) and the command \`{ type: 'throw' }\` lets go; without the command it is put away. \`throwPath(world, player)\` gives the arc, the landing point, the radius and who would be caught; \`CombatFx\` draws it. Give more with \`addGrenades\`; other kinds go in the \`grenades\` registry.
 - Lock: when the locked enemy dies it passes to the nearest one, or looks for one during \`RULES.relock\` seconds (0 turns it off).
 - Pause by not calling \`world.update\`; slow motion by passing a smaller time.
