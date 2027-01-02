@@ -45,6 +45,8 @@ export interface Intent {
   sprint: boolean; crouch: boolean;
   /** Lies down. */
   prone: boolean;
+  /** The body always faces where it aims, whatever way it walks: first person. */
+  face: boolean;
   /** Raises the guard; with a ranged weapon, aims. */
   guard: boolean;
   /** Holds the attack started with the `charge` command. */
@@ -62,7 +64,7 @@ export interface Intent {
   /** On a mount that flies: 1 goes up, -1 goes down, 0 stays at that height. */
   rise: number;
 }
-export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, guard: false, charge: false, trigger: false, throw: false, smoke: false, throwAt: null, aimYaw: 0, aimPitch: 0, rise: 0 });
+export const idleIntent = (): Intent => ({ x: 0, z: 0, sprint: false, crouch: false, prone: false, face: false, guard: false, charge: false, trigger: false, throw: false, smoke: false, throwAt: null, aimYaw: 0, aimPitch: 0, rise: 0 });
 
 /** Reaction strength of a hit; higher ones interrupt more. */
 export type Stun = 'none' | 'flinch' | 'stagger' | 'knockdown' | 'launch';

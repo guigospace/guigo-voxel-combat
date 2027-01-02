@@ -26,7 +26,7 @@ export class PlayerInput {
   /** Off: ignores everything (menus). */
   enabled = true;
   onDevice: ((device: Device) => void) | null = null;
-  /** Buttons that do not go to the combatant: `shoulder` (which side the camera is on) and `camera` (its panel). */
+  /** Buttons that do not go to the combatant: `shoulder` (which side the camera is on), `view` (first or third person) and `camera` (its panel). */
   set onView(run: ((action: Action) => void) | null) { this.actions.onView = run; }
   /** The buttons of the abilities of the companions: `input.onOrder = (n) => party.order(n)`. */
   set onOrder(run: ((companion: number) => void) | null) { this.actions.onOrder = run; }
@@ -137,13 +137,13 @@ export class PlayerInput {
   }
   private flickX = 0;
   /** Writes what the player wants in the combatant. `yaw` and `pitch` are where the camera looks. */
-  apply(c: Combatant, yaw: number, pitch: number, aim?: { yaw: number; pitch: number }): void {
+  apply(c: Combatant, yaw: number, pitch: number, aim?: { yaw: number; pitch: number; face?: boolean }): void {
     const a = this.actions, i = c.intent, m = c.mount, free = m !== null && (a.has('guard') || c.attack !== null || (c.gun?.hot ?? 0) > 0),
       // riding, who aims or strikes to a side keeps steering from the point of view of the mount
       [fx, fz] = forward(free ? m.yaw : yaw), { x, y } = this.move;
     // the right of the camera is a quarter turn less: (-cos, sin)
     i.x = fx * y - fz * x; i.z = fz * y + fx * x;
-    i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch;
+    i.aimYaw = aim?.yaw ?? yaw; i.aimPitch = aim?.pitch ?? pitch; i.face = aim?.face === true;
     i.guard = a.has('guard'); a.draw = c.weapon?.draw ?? false; a.gun = c.gun !== null; a.riding = c.mount !== null; i.trigger = a.gun && a.has('light'); i.charge = a.charging; i.smoke = a.has('smoke'); i.throw = i.smoke || a.has('grenade');
     // only firearms fight lying down
     const wings = m?.ride?.definition.fly !== undefined; a.flying = wings; i.rise = wings ? Number(a.has('jump')) - Number(a.has('crouch') || a.has('prone')) : 0;

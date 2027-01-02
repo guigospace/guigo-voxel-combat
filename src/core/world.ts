@@ -311,7 +311,7 @@ export class CombatWorld {
   /** Who an attack or spell goes to: the lock, or the most likely one in front. */
   targetOf(c: Combatant, range = 6): Combatant | null {
     if (c.lock?.alive) return c.lock;
-    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2, yaw = c.mount ? c.intent.aimYaw : moving ? Math.atan2(c.intent.x, c.intent.z) : c.aiming ? c.intent.aimYaw : c.yaw;
+    const moving = Math.hypot(c.intent.x, c.intent.z) > 0.2, yaw = c.mount || c.intent.face ? c.intent.aimYaw : moving ? Math.atan2(c.intent.x, c.intent.z) : c.aiming ? c.intent.aimYaw : c.yaw;
     return this.pickTarget(c, yaw, range, c.mount ? 1.8 : 1.4);
   }
   private switchLock(c: Combatant, direction: -1 | 1): void {
@@ -657,7 +657,7 @@ export class CombatWorld {
     const a = c.attack!, d = a.definition; let advance = dt * c.stat('attackSpeed') * (c.exhausted && !c.brain ? 0.7 : 1);
     // a plunge waits for the ground at the edge of contact
     if (d.air === 'plunge' && !c.grounded && a.time + advance >= 0 && !a.contacted) { advance = Math.max(0, -1e-3 - a.time); c.velocity.y = Math.min(c.velocity.y, -15); }
-    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : c.mount ? c.intent.aimYaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
+    const target = this.targetOf(c, 8), rate = a.time < 0 ? d.tracking ?? 420 : d.trackingActive ?? 40, wanted = c.aiming && !c.lock ? c.intent.aimYaw : target ? yawTo(c.position, target.position) : c.brain ? c.yaw : c.mount || c.intent.face ? c.intent.aimYaw : Math.hypot(c.intent.x, c.intent.z) > 0.2 && a.time < 0 ? Math.atan2(c.intent.x, c.intent.z) : c.yaw;
     const turn = angleDelta(c.yaw, wanted), max = ((rate * Math.PI) / 180) * advance; c.yaw += clamp(turn, -max, max);
     if (a.charge) { if (this.stepCharge(c, advance)) return; } else a.time += advance;
     if (!a.contacted && a.time >= 0) { a.contacted = true; this.events.emit('attackContact', { attacker: c, attack: d }); if (d.noise ?? 5) this.events.emit('noise', { position: c.position, radius: d.noise ?? 5, by: c }); }
@@ -718,7 +718,7 @@ export class CombatWorld {
     const hide = c.cover && (c.state === 'free' || c.state === 'attack' || c.state === 'cast') ? coverPoint(c.cover) : null;
     if (hide) { const n = Math.hypot(hide.x - p.x, hide.z - p.z), s = Math.min(6, n * 22) / (n || 1); v.x = (hide.x - p.x) * s; v.z = (hide.z - p.z) * s; } else { v.x += (wx - v.x) * k; v.z += (wz - v.z) * k; }
     if (c.state === 'free' || c.state === 'cast') {
-      const wanted = c.throwing ? c.throwing.yaw : c.cover && c.cover.out < 0.35 && !c.aiming ? c.cover.yaw + (c.cover.side * Math.PI) / 2 : c.gun && (c.aiming || c.gun.hot > 0 || c.prone) && !c.sprinting ? (c.lock && !c.aiming ? yawTo(p, c.lock.position) : i.aimYaw) : c.aiming ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
+      const wanted = c.throwing ? c.throwing.yaw : c.cover && c.cover.out < 0.35 && !c.aiming ? c.cover.yaw + (c.cover.side * Math.PI) / 2 : c.gun && (c.aiming || c.gun.hot > 0 || c.prone) && !c.sprinting ? (c.lock && !c.aiming ? yawTo(p, c.lock.position) : i.aimYaw) : c.aiming || i.face ? i.aimYaw : c.lock && !c.sprinting ? yawTo(p, c.lock.position) : strength > 0.1 ? Math.atan2(i.x, i.z) : c.yaw;
       c.yaw += angleDelta(c.yaw, wanted) * (1 - Math.exp(-dt * (c.prone ? 6 : c.gun ? 22 : 14)));
     }
   }

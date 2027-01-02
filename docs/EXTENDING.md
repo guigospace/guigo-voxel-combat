@@ -116,6 +116,16 @@ const painel = new CameraTuner(follow, { container: document.body, storage: 'meu
 input.onView = (acao) => { if (acao === 'camera') painel.open = !painel.open; };
 ```
 
+- **Primeira pessoa:** só com arma de fogo na mão. Com outras armas, ou derrubado, a câmera vai para trás e volta sozinha.
+
+```ts
+input.onView = (acao) => { if (acao === 'view') follow.toggleView(); };          // ou follow.view = 'first'
+// a cada quadro, depois da câmera: troca o corpo pelos braços
+follow.update(dt, player); actorOf(player)?.look?.(follow.eye, dt);
+```
+
+  Quando o jogador passa para outro personagem, chame `look(null, 0)` no anterior. A posição de cada arma na tela fica em `VIEW_HOLDS`; altura dos olhos, campo de visão e balanço, no painel da câmera.
+
 - **Botões:** a janela troca teclas e botões do mouse, guarda a escolha e atualiza as dicas da tela.
 
 ```ts

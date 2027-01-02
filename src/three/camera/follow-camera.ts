@@ -14,6 +14,8 @@ export const CAMERA_DEFAULTS = {
   coverDistance: 3.3, coverHeight: 0.98, coverShoulder: 0.75,
   /** Riding: distance, how much more at full gallop, shoulder, extra degrees of view at a gallop, and how fast it goes behind the mount. */
   rideDistance: 6.2, rideSpread: 1.4, rideShoulder: 0.55, rideFov: 10, rideTurn: 2,
+  /** First person, with a firearm: height of the eyes, field of view, that of the arms and the gun (it does not change with the sights), how much they swing, and seconds to go from one view to the other. */
+  eyeHeight: 0.92, eyeFov: 65, armsFov: 52, bob: 1, viewTime: 0.25,
   /** Which shoulder it looks over: 1 right, -1 left. */
   side: 1,
   /** Speed of the view, and that while aiming with no zoom; scopes slow it down by themselves. */
@@ -30,11 +32,19 @@ export const CAMERA_DEFAULTS = {
   reducedMotion: false, shake: 1,
 };
 export type CameraOptions = typeof CAMERA_DEFAULTS;
-export type CameraMode = 'walk' | 'gun' | 'aim' | 'scope' | 'lock' | 'prone' | 'cover' | 'ride';
+export type CameraMode = 'walk' | 'gun' | 'aim' | 'scope' | 'lock' | 'prone' | 'cover' | 'ride' | 'first';
+export type CameraView = 'third' | 'first';
+/** What `Actor.look` needs to draw the arms of who sees through its own eyes. */
+export interface Eye { readonly camera: PerspectiveCamera; /** False behind the glass of a scope. */ readonly arms: boolean; readonly fov: number; readonly bob: number }
+/** Nearer than this the camera is inside the head. */
+const INSIDE = 0.72;
 const damp = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt));
 
-/** Third person camera. Each frame: `rotate(look.yaw, look.pitch)`, then `update(seconds, player)`. */
+/** Third person camera that, with a firearm, can also be first person. Each frame: `rotate(look.yaw, look.pitch)`, then `update(seconds, player)`. */
 export class FollowCamera {
+  /** What the player prefers. First person only happens with a firearm in the hands and on its feet: the rest of the time it looks from behind and comes back by itself. */
+  view: CameraView = 'third';
+  toggleView(): CameraView { return (this.view = this.view === 'third' ? 'first' : 'third'); }
   readonly options: CameraOptions;
   /** Where it looks. Pitch is positive upwards. */
   yaw = 0; pitch = -0.28;
@@ -45,11 +55,17 @@ export class FollowCamera {
   mode: CameraMode = 'walk'; preview: CameraMode | null = null;
   /** This one is between the camera and `player`, too near to see past: do not draw it. */
   blocks(c: Combatant, player: Combatant): boolean {
-    if (c === player || c.team !== player.team || c.fallen || player.mount === c) return false; const a = this.camera.position, bx = player.position.x - a.x, bz = player.position.z - a.z, x = c.position.x - a.x, z = c.position.z - a.z, long = bx * bx + bz * bz, u = long > 0 ? (x * bx + z * bz) / long : 0;
+    if (c === player || c.team !== player.team || c.fallen || player.mount === c) return false; const a = this.camera.position; if (this.eyeK > INSIDE) return Math.hypot(c.position.x - a.x, c.position.z - a.z) < 0.35; const bx = player.position.x - a.x, bz = player.position.z - a.z, x = c.position.x - a.x, z = c.position.z - a.z, long = bx * bx + bz * bz, u = long > 0 ? (x * bx + z * bz) / long : 0;
     return Math.hypot(x, z) < 1.6 || (u > -0.1 && u < 0.85 && Math.hypot(x - bx * u, z - bz * u) < 0.75);
   }
-  /** Looking through a scope: hide the body of the player. */
-  get firstPerson(): boolean { return this.mode === 'scope'; }
+  /** Looking through its own eyes, or through a scope: the body of the player is not drawn. */
+  get firstPerson(): boolean { return this.mode === 'scope' || this.eyeK > INSIDE; }
+  /** For `Actor.look`, after `update`: null while the whole body is seen. */
+  get eye(): Eye | null { const { camera, options: o } = this; return this.firstPerson ? { camera, arms: this.mode !== 'scope', fov: o.armsFov, bob: o.reducedMotion ? 0 : o.bob } : null; }
+  /** 0 behind, 1 at the eyes. */
+  private eyeK = 0; private eyeY = 0; private near = false;
+  private eyes(c: Combatant): boolean { return (this.preview ? this.preview === 'first' : this.view === 'first') && c.gun !== null && c.alive && !this.flight && c.state !== 'broken' && !(c.state === 'stun' && (c.stun === 'knockdown' || c.stun === 'launch')); }
+  private tilt(pitch: number): number { const { minPitch, maxPitch } = this.options, k = this.eyeK; return clamp(pitch, minPitch + (Math.min(minPitch, -1.45) - minPitch) * k, maxPitch + (Math.max(maxPitch, 1.4) - maxPitch) * k); }
   private world: CombatWorld | null = null; private side: number; private back = 0; private time = 0; private swayYaw = 0; private swayPitch = 0;
   private readonly probe: Vec3 = { x: 0, y: 0, z: 0 };
 
@@ -58,10 +74,10 @@ export class FollowCamera {
   }
   rotate(yaw: number, pitch: number): void {
     if (!yaw && !pitch) return;
-    const o = this.options, k = o.sensitivity * (this.mode === 'aim' || this.mode === 'scope' ? o.aimSensitivity * Math.min(1, this.camera.fov / o.aimFov) : 1); yaw *= k; pitch *= k;
+    const o = this.options, k = o.sensitivity * (this.near ? o.aimSensitivity * Math.min(1, this.camera.fov / o.aimFov) : 1); yaw *= k; pitch *= k;
     // pulling down against the recoil uses it up
     if (pitch < 0) this.back = Math.max(0, this.back + pitch);
-    this.yaw = angleDelta(0, this.yaw + yaw); this.pitch = clamp(this.pitch + pitch, this.options.minPitch, this.options.maxPitch);
+    this.yaw = angleDelta(0, this.yaw + yaw); this.pitch = this.tilt(this.pitch + pitch);
     if (Math.abs(yaw) + Math.abs(pitch) > 1e-3) this.untouched = 0;
   }
   /** Jumps to the character (start, teleport). */
@@ -86,7 +102,7 @@ export class FollowCamera {
     const { events } = world, off = [
       events.on('shot', (e) => {
         if (e.combatant !== this.watched) return;
-        const k = (Math.PI / 180) * this.options.recoil, up = e.up * k; this.pitch = clamp(this.pitch + up, this.options.minPitch, this.options.maxPitch); this.back += up * 0.65; this.yaw = angleDelta(0, this.yaw + e.side * k);
+        const k = (Math.PI / 180) * this.options.recoil, up = e.up * k; this.pitch = this.tilt(this.pitch + up); this.back += up * 0.65; this.yaw = angleDelta(0, this.yaw + e.side * k);
         if (e.up > 2) { this.impulse(0.1 * e.up, this.yaw + Math.PI); this.fovKick(1.5); }
       }),
       events.on('zone', ({ zone }) => { if (zone.definition.look === 'explosion') this.impulse(clamp(1.6 - flatDistance(zone.position, this.watched!.position) / 9, 0, 1.4)); }),
@@ -101,7 +117,8 @@ export class FollowCamera {
     return () => { for (const f of off) f(); };
   }
   /** Direction for free aim: from the body to what is under the crosshair. */
-  aim(c: Combatant): { yaw: number; pitch: number } {
+  aim(c: Combatant): { yaw: number; pitch: number; face: boolean } { return { ...this.point(c), face: this.eyeK > INSIDE }; }
+  private point(c: Combatant): { yaw: number; pitch: number } {
     if (c.throwing) {
       // to the point of the ground under the crosshair, even with a wall in between: a grenade goes over it
       const p = this.camera.position, high = Math.max(0.3, p.y - c.position.y), t = Math.min(60, high / Math.max(0.005, Math.tan(-this.pitch))), x = p.x + Math.sin(this.yaw) * t - c.position.x, z = p.z + Math.cos(this.yaw) * t - c.position.z, ahead = x * Math.sin(this.yaw) + z * Math.cos(this.yaw);
@@ -120,10 +137,14 @@ export class FollowCamera {
   }
 
   update(seconds: number, c: Combatant): void {
-    const o = this.options, dt = clamp(seconds || 0, 0, 0.1), p = c.seen, target = c.lock, mode = this.mode = this.preview ?? (scoped(c) ? 'scope' : c.aiming ? 'aim' : c.mount && !c.lock ? 'ride' : c.cover ? 'cover' : c.prone ? 'prone' : c.lock ? 'lock' : c.gun ? 'gun' : 'walk'), aiming = mode === 'aim' || mode === 'scope', sight = c.gun && aiming ? sightOf(c) : null; const pace = c.mount ? paceOf(c.mount) : 0; this.untouched += dt; this.time += dt;
+    const o = this.options, dt = clamp(seconds || 0, 0, 0.1), p = c.seen, target = c.lock, first = this.eyes(c), mode = (this.preview === 'first' ? null : this.preview) ?? (scoped(c) ? 'scope' : c.aiming ? 'aim' : c.mount && !c.lock ? 'ride' : c.cover ? 'cover' : c.prone ? 'prone' : c.lock ? 'lock' : c.gun ? 'gun' : 'walk'), aiming = mode === 'aim' || mode === 'scope', sight = c.gun && aiming ? sightOf(c) : null; this.mode = first && mode !== 'scope' ? 'first' : mode; this.near = aiming; const pace = c.mount ? paceOf(c.mount) : 0; this.untouched += dt; this.time += dt;
     const lift = mode === 'cover' ? c.height * o.coverHeight : c.prone ? o.proneHeight : c.height * o.height - (c.crouching ? o.crouchDrop : 0), size = Math.max(0.8, c.height / 1.6), back = this.back * (1 - Math.exp(-7 * dt)); this.back -= back; this.pitch -= back;
     let px = p.x, py = p.y + lift, pz = p.z, distance = aiming ? o.aimDistance + (c.mount ? 1.3 : 0) : mode === 'ride' ? o.rideDistance + (c.mount?.ride?.aloft ? 1.6 : 0) + o.rideSpread * pace : mode === 'cover' ? o.coverDistance : mode === 'prone' ? o.proneDistance : mode === 'gun' ? o.gunDistance * size : o.distance * size, shoulder = aiming ? o.aimShoulder + (c.mount ? 0.35 : 0) : mode === 'ride' ? o.rideShoulder : mode === 'cover' ? o.coverShoulder : mode === 'prone' ? o.proneShoulder : mode === 'gun' ? o.gunShoulder : o.shoulder;
-    if (target && mode === 'lock') {
+    this.eyeK = o.reducedMotion || !this.ready ? Number(first) : clamp(this.eyeK + (first ? dt : -dt) / Math.max(0.01, o.viewTime), 0, 1); this.pitch = this.tilt(this.pitch);
+    if (first) {
+      // only the hand turns the view, except to keep a locked target in the middle
+      if (target && this.untouched > 0.2) { const t = target.center; this.yaw += angleDelta(this.yaw, yawTo(p, target.position)) * (1 - Math.exp(-10 * dt)); this.pitch = damp(this.pitch, Math.atan2(t.y - this.camera.position.y, flatDistance(p, t)), 8, dt); }
+    } else if (target && mode === 'lock') {
       const gap = flatDistance(p, target.position), k = clamp(0.35 - gap * 0.012, 0.12, 0.35);
       // looks at a point between both, and steps back as they separate or the target grows
       px += (target.position.x - p.x) * k; pz += (target.position.z - p.z) * k; py += (target.position.y + target.height * 0.5 - py) * k * 0.6;
@@ -158,15 +179,18 @@ export class FollowCamera {
     this.distance = room < this.distance ? damp(this.distance, room, 30, dt) : damp(this.distance, room, 5, dt); if (this.distance > room) this.distance = Math.min(this.distance, room + 0.25);
     let x = sx - sin * cp * this.distance, y = q.y - sp * this.distance, z = sz - cos * cp * this.distance;
     const floor = this.arena.floor(x, z, Math.max(y, p.y) + 0.6); if (Number.isFinite(floor)) y = Math.max(y, floor + 0.25);
+    // the eyes go down with the body, and look over whatever is low enough to shoot over
+    const high = c.prone ? 0.44 : Math.max(c.height * (o.eyeHeight - (c.crouching ? 0.22 : 0)), c.cover?.low ? c.cover.height + 0.12 : 0); this.eyeY = this.eyeK > 0 && this.ready ? damp(this.eyeY, high, 13, dt) : high;
+    if (this.eyeK > 0) { const k = this.eyeK * this.eyeK * (3 - 2 * this.eyeK); x += (p.x - x) * k; y += (p.y + this.eyeY - y) * k; z += (p.z - z) * k; }
     // the eye is behind the glass, where shots come from
-    if (mode === 'scope') { const eye = muzzleOf(c, yaw); x = p.x; y = eye.y + 0.06; z = p.z; }
+    else if (mode === 'scope') { const eye = muzzleOf(c, yaw); x = p.x; y = eye.y + 0.06; z = p.z; }
 
     // shake: a stiff damped spring
     const steps = Math.max(1, Math.ceil(dt / 0.008)), h = dt / steps, s = this.shakeOffset, v = this.shakeSpeed;
     for (let n = 0; n < steps; n++) for (let i = 0; i < 3; i++) { v[i]! += (-900 * s[i]! - 26 * v[i]!) * h; s[i]! += v[i]! * h; }
     this.kick = damp(this.kick, 0, 9, dt); x += s[0]!; y += s[1]!; z += s[2]!;
     const { camera } = this; camera.position.set(x, y, z); camera.lookAt(x + sin * cp, y + sp, z + cos * cp);
-    const fov = damp(camera.fov - this.lastKick, sight ? clamp(sight.fov * o.sightZoom, 3, 100) : aiming ? o.aimFov : c.sprinting && !o.reducedMotion ? o.fov + 4 : o.reducedMotion ? o.fov : o.fov + o.rideFov * pace ** 2, sight ? 14 : 9, dt) + this.kick; this.lastKick = this.kick;
+    const wide = first ? o.eyeFov : o.fov, fov = damp(camera.fov - this.lastKick, sight ? clamp(sight.fov * o.sightZoom, 3, 100) : aiming ? o.aimFov : c.sprinting && !o.reducedMotion ? wide + 4 : o.reducedMotion ? wide : wide + o.rideFov * pace ** 2, sight ? 14 : 9, dt) + this.kick; this.lastKick = this.kick;
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
   /** Behind a tall wall the view goes to the side that is open: 1 right, -1 left, 0 leaves it as chosen. */

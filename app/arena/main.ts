@@ -5,7 +5,7 @@ import { createAtmosphere, createWorldView, createWorldViewAsync } from 'guigo-v
 import { abilities, abilitiesOf, CombatWorld, GUN_ROLES, conditions, coverMapOf, createMagicSystem, createSummoner, decoyOwner, encounters, enemies, leaderOptions, mounts, Party, PartySwitcher, postures, responses, roles, RULE_ADVICE, ruleFits, spawnEncounter, spawnMount, spells, weapons, type Arena, type BodySpec, type Combatant, type Loadout, type Rule } from '../../src/index.js';
 import { ControlsPanel, createPlayerInput, keyName, loadBindings } from '../../src/input/index.js';
 import { createSceneryArena } from '../../src/scenery/index.js';
-import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, createCommandMode, FollowCamera, loadCameraOptions, type Actor, type CommandMode } from '../../src/three/index.js';
+import { Arsenal, CameraTuner, CombatFx, CombatHud, CombatSound, createActor, createCommandMode, FollowCamera, loadCameraOptions, type Actor, type CameraView, type CommandMode } from '../../src/three/index.js';
 import { createCountry, createField, createPlace, FIELD, ROAM } from './place.js';
 
 /** Phones draw less: no distant trees, smaller shadows. */
@@ -71,9 +71,12 @@ const LOOK_PANEL = { name: 'Aliados e inimigos', settings: [
   { label: 'Suavidade da linha', min: 0, max: 100, step: 5, unit: '%', get: () => look.softness, set: (v: number | boolean) => setLook({ softness: Number(v) }) },
   { label: 'Marcas no chão', get: () => look.marks, set: (v: number | boolean) => setLook({ marks: Boolean(v) }) },
 ] };
+/** First or third person, kept in the browser. */
+const VIEW_KEY = 'gvc-arena-view'; let eyes: CameraView = 'third'; try { if (localStorage.getItem(VIEW_KEY) === 'first') eyes = 'first'; } catch { /* nothing saved */ }
+const setView = (v: CameraView): void => { eyes = v; if (fight) fight.follow.view = v; try { localStorage.setItem(VIEW_KEY, v); } catch { /* private window */ } };
 const makeTuner = (follow: FollowCamera): CameraTuner => new CameraTuner(follow, { container: document.body, storage: CAMERA_KEY, extra: LOOK_PANEL, onOpen(open) { document.body.classList.toggle('tuning', open); if (open) { if (document.pointerLockElement) document.exitPointerLock(); } else if (fight && menu.hidden && !PHONE) input.capture(); } });
 input.onOrder = (n) => { if (fight && !fight.over) fight.party.order(n); };
-input.onView = (action) => { if (!fight || !tuner) return; if (action === 'command') { if (menu.hidden && !fight.over && !tuner.open && !arsenal.open) fight.above.toggle(); } else if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else { fight.follow.options.side *= -1; tuner.refresh(); } };
+input.onView = (action) => { if (!fight || !tuner) return; if (action === 'command') { if (menu.hidden && !fight.over && !tuner.open && !arsenal.open) fight.above.toggle(); } else if (action === 'arsenal') { if (menu.hidden && !fight.over) arsenal.open = true; } else if (action === 'camera') tuner.open = !tuner.open; else if (action === 'view') { if (menu.hidden && !fight.above.open) setView(fight.follow.toggleView()); } else { fight.follow.options.side *= -1; tuner.refresh(); } };
 
 const carried = (): Loadout[] => [choice.weapon, ...(choice.second && choice.second !== choice.weapon ? [choice.second] : [])].map((id) => { const weapon = weapons.get(id); return { weapon, offhand: choice.shield && weapon.hands === 'one' ? weapons.get('shield') : null }; });
 /** Changes asked in the middle of the fight, made as soon as the character is free to. */
@@ -101,7 +104,7 @@ function begin(): void {
   if (choice.mount) spawnMount(world, choice.mount, { x: 2, y: 5, z: -8.6 }, { owner: player });
   spawnEncounter(world, choice.encounter, { x: 0, y: 5, z: 4 });
   world.events.on('death', ({ combatant }) => { if (combatant !== player && !combatant.party) world.after(4, () => world.remove(combatant)); });
-  const follow = new FollowCamera(camera, arena, { ...loadCameraOptions(CAMERA_KEY), reducedMotion }); tuner ? tuner.attach(follow) : tuner = makeTuner(follow); follow.snap(player); follow.listen(world, player);
+  const follow = new FollowCamera(camera, arena, { ...loadCameraOptions(CAMERA_KEY), reducedMotion }); tuner ? tuner.attach(follow) : tuner = makeTuner(follow); follow.view = eyes; follow.snap(player); follow.listen(world, player);
   const fx = new CombatFx(world, scene, lookup, { camera, player, reducedMotion, outline: look.outline, marks: look.marks, softness: look.softness / 100 });
   const hud = new CombatHud({ world, player, camera, actors: lookup, container: game, input, party, switcher, accessibility: { reducedMotion } });
   const sound = new CombatSound(world, () => { const c = fight?.player ?? player; return { position: c.position, yaw: follow.yaw, combatant: c }; }, { muted: choice.mute });
@@ -193,7 +196,7 @@ function frame(dt: number): void {
     if (single && !wanted.size && dressing) { if (dressing.slot > 0) dressing.press({ type: 'swap', slot: 0 }); else { dressing.loadout.length = 1; single = false; } }
     if ((menu.hidden || fight.over) && !tuner?.frozen && !arsenal.open) world.update(slow);
     for (const a of actors.values()) a.update(slow);
-    follow.update(dt, player); const own = actors.get(player); if (own) own.group.visible = !follow.firstPerson; for (const c of party.companions) { const a = actors.get(c); if (a) a.group.visible = !follow.blocks(c, player); } above.draw(busy ? 0 : dt); fx.update(slow); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
+    follow.update(dt, player); const own = actors.get(player); if (own) { own.group.visible = true; own.look?.(above.open ? null : follow.eye, slow); } for (const c of party.companions) { const a = actors.get(c); if (a) { a.look?.(null, 0); a.group.visible = !follow.blocks(c, player); } } above.draw(busy ? 0 : dt); fx.update(slow); hud.update(dt); (sound as { update?(s: number): void }).update?.(dt);
     const won = choice.encounter !== FREE && !world.combatants.some((c) => c.alive && c.team === 'enemies' && !c.ride) && !world.combatants.some((c) => c.kind === 'dummy');
     if ((won || party.defeated) && menu.hidden && (fight.over += dt) > 2.5) showMenu(won ? 'Vitória' : party.companions.length ? 'O grupo caiu' : 'Você caiu', won ? 'Tente outra arma ou um encontro mais difícil.' : 'Observe o brilho antes do golpe: ele diz se dá para aparar.');
   } else { const a = seconds * 0.05; camera.position.set(Math.sin(a) * 13.5, 10.5, Math.cos(a) * 13.5); camera.lookAt(0, 6, 0); }
