@@ -20,7 +20,7 @@ Abra `http://localhost:5178/arena/`, escolha até duas armas, magias, aliados e 
 Instale junto com os outros pacotes. Eles não estão no npm, então instalar só este dá erro:
 
 ```powershell
-npm install github:guigospace/guigo-voxel-combat#v0.1.0 github:guigospace/guigo-voxel-character-creator#v0.5.1 github:guigospace/guigo-voxel-creature-creator#v0.2.0 github:guigospace/guigo-voxel-engine#v0.4.1 github:guigospace/guigo-voxel-rig#v0.4.0 three@0.187.0
+npm install github:guigospace/guigo-voxel-combat#v0.2.0 github:guigospace/guigo-voxel-character-creator#v0.5.1 github:guigospace/guigo-voxel-creature-creator#v0.2.0 github:guigospace/guigo-voxel-engine#v0.4.1 github:guigospace/guigo-voxel-rig#v0.4.0 three@0.187.0
 ```
 
 Para ligar o combate ao seu jogo, siga o [guia de integração](skills/voxel-combat/references/game-integration.md) (em inglês).
